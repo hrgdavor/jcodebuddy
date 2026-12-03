@@ -14,15 +14,12 @@ import hr.hrg.jcodebuddy.watch.PathFilter;
 import hr.hrg.jcodebuddy.watch.WatchBatch;
 
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.UncheckedIOException;
-import java.math.BigInteger;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
-import java.security.MessageDigest;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -528,18 +525,17 @@ public final class WatchedRegeneration implements AutoCloseable {
         return relatives;
     }
 
-    /** SHA-1 of a file's bytes, or {@code "unknown"} when it cannot be read. Kept for callers that report hashes. */
-    public static String sha1(Path file) {
+    /**
+     * The content identity of a file when a caller needs to report or compare one: {@code ContentHash}, i.e.
+     * WyHash64 over the LF-normalised bytes (AGENTS.md § 0.1), {@code "unknown"} when it cannot be read.
+     *
+     * <p>This replaced a SHA-1 helper. The watch system does not need its own hash: the fs-meta batch carries the
+     * changes, and when a hash is genuinely needed it is the repository's one identity, so the value compares
+     * with a module's class index and an incremental marker instead of being a third answer.</p>
+     */
+    public static String contentHash(Path file) {
         try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-1");
-            try (InputStream in = Files.newInputStream(file)) {
-                byte[] buffer = new byte[8192];
-                int read;
-                while ((read = in.read(buffer)) != -1) {
-                    digest.update(buffer, 0, read);
-                }
-            }
-            return String.format("%040x", new BigInteger(1, digest.digest()));
+            return hr.hrg.jcodebuddy.engine.index.ContentHash.of(file);
         } catch (Exception unreadable) {
             return "unknown";
         }

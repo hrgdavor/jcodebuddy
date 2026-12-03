@@ -20,6 +20,9 @@ jcodebuddy-parent (POM)
 │   ├── hipster-entity-test
 │   └── hipster-entity-tooling
 │
+├── hipster-sql/               the SQL generator (the hr.hrg:hipster-sql runtime stays external)
+│   └── hipster-sql-tooling
+│
 ├── jcodebuddy/                the JCodeBuddy libraries, the engine and the tools
 │   ├── jcodebuddy-core        the engine: one parse path, the model, the index, the queries, freshness
 │   ├── jcodebuddy-generated   the marker vocabulary and its parser — a leaf (DEC-035, step 3.0l)
@@ -28,8 +31,11 @@ jcodebuddy-parent (POM)
 │   ├── jcodebuddy-agent       the code-action server (was `java-watch-agent`; it left `watch/` at 3.0s)
 │   ├── jcodebuddy-builder
 │   ├── jcodebuddy-builder-api
+│   ├── jcodebuddy-compile     the standalone ECJ incremental compiler (a dev-time/benchmark helper; no watcher)
+│   ├── jcodebuddy-compile-plan  the parallel-compile planner's headless half: index a project into the class index so a plan can be computed from resolved type references (plans/ecj-parallel-compile.md P1)
 │   ├── jcodebuddy-meta        metadata serving: JSON-RPC and Fory over HTTP and Unix sockets (was `metadata-server`)
 │   ├── jcodebuddy-meta-mcp    the MCP tool surface over it (was `metadata-mcp-server`)
+│   ├── jcodebuddy-tool-hipster-sql  the agent tool over `hipster-sql-tooling` (preview/apply, no second generator)
 │   └── metadata-arena
 │
 ├── hipster-ioc/               the IoC product; its own `doc/` stays at the group root
@@ -77,12 +83,13 @@ assistant — never installed, never deployed, and not depended on by anything (
 ### Layer 2: Add-on Libraries
 These modules depend on Layer 1:
 
-| Module                   | Depends On                                          |
-| ------------------------ | --------------------------------------------------- |
-| `hipster-entity-core`    | `hipster-entity-api`                                |
-| `jcodebuddy-builder`     | `jcodebuddy-builder-api`                            |
-| `hipster-entity-tooling` | `hipster-entity-api` + `hipster-entity-core` (test) |
-| `hipster-ioc-api`        | `hipster-entity-api`                                |
+| Module                   | Depends On                                                                                      |
+| ------------------------ | ----------------------------------------------------------------------------------------------- |
+| `hipster-entity-core`    | `hipster-entity-api`                                                                            |
+| `jcodebuddy-builder`     | `jcodebuddy-builder-api`                                                                        |
+| `hipster-entity-tooling` | `hipster-entity-api` + `hipster-entity-core` (test)                                             |
+| `hipster-sql-tooling`    | `jcodebuddy-core`, `jcodebuddy-generated`; `hr.hrg:hipster-sql` provided (the external runtime) |
+| `hipster-ioc-api`        | `hipster-entity-api`                                                                            |
 | `jcodebuddy-core`        | OpenRewrite (`rewrite-core`, `rewrite-java`, `rewrite-java-25` — DEC-030's one representation) and Jackson (`tools.jackson.core:jackson-databind`, the metadata JSON); JUnit in test scope |
 
 `jcodebuddy-core` was a leaf with no dependencies at all until step 3.0f gave it the engine, which is what
@@ -107,6 +114,9 @@ These modules depend on Layer 1 and/or Layer 2, or are applications built from t
 | `jcodebuddy-tool-java`           | `jcodebuddy-tool-api`, `jcodebuddy-builder`, `jcodebuddy-core`                                     |
 | `jcodebuddy-tool-hipster-ioc`    | `jcodebuddy-tool-api`, `hipster-ioc-tooling`                                                       |
 | `jcodebuddy-tool-hipster-entity` | `jcodebuddy-tool-api`, `hipster-entity-tooling`                                                    |
+| `jcodebuddy-tool-hipster-sql`    | `jcodebuddy-tool-api`, `hipster-sql-tooling`                                                       |
+| `jcodebuddy-compile`             | `ecj` only — the standalone incremental compiler, deliberately dependency-light because it is bundled into the IntelliJ plugin |
+| `jcodebuddy-compile-plan`        | `jcodebuddy-core`, `jcodebuddy-compile` — the planner's indexer; not part of the IntelliJ bundle (`plans/ecj-parallel-compile.md` § R2) |
 | `jcodebuddy-meta-mcp`            | `jcodebuddy-meta` and the `mcp` library — the MCP tool surface over the metadata server (was `metadata-mcp-server`; step 3.0m) |
 | `hipster-ioc-tooling`            | `hipster-ioc-api`, `hipster-entity-tooling`, `jcodebuddy-core`                                     |
 | `merge-java`                     | OpenRewrite (`rewrite-core`, `rewrite-java`, `rewrite-java-25`, `rewrite-maven`) and `org.eclipse.jgit` — no workspace artifact |
@@ -117,7 +127,8 @@ These modules depend on Layer 1 and/or Layer 2, or are applications built from t
 | `hipster-ioc-test`               | `hipster-ioc-api`, `hipster-ioc-tooling` (test)                                                    |
 | `webview-eclipse`                | `webview-core` (core + Gson unpacked into the bundle jar; Eclipse platform bundles are provided)   |
 
-*This table describes the tree as of 2026-10-03 (step 3.0i). It is a description, not a check: nothing in the
+*This table describes the tree as of 2026-12-03 (the `hipster-sql-tooling` and
+`jcodebuddy-tool-hipster-sql` additions). It is a description, not a check: nothing in the
 build reads it, so a module that moves or gains a dependency has to be written here by hand in the same
 change — which is what did not happen for `java-watch-agent`'s rename, three steps before this correction.*
 

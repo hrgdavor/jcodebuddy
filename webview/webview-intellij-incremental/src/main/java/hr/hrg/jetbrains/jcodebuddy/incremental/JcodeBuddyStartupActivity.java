@@ -13,5 +13,11 @@ public final class JcodeBuddyStartupActivity implements StartupActivity {
     @Override
     public void runActivity(@NotNull Project project) {
         project.getService(IncrementalBuildService.class).start();
+        JcodeBuddySettings settings = JcodeBuddySettings.getInstance(project);
+        if (settings.isEnabled() && settings.isWarmupEnabled()) {
+            // The JIT cannot be told to compile code that has not run, so run the compiler's own path on a tiny
+            // fixture once, off the EDT, before the first build needs it.
+            CompilerWarmup.start(project, project.getService(IncrementalLogService.class));
+        }
     }
 }

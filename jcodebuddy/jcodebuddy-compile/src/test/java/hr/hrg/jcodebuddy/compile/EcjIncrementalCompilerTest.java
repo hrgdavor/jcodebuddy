@@ -45,6 +45,79 @@ class EcjIncrementalCompilerTest {
         binDir = tempDir.resolve("bin");
     }
 
+    /**
+     * A class that is recompiled must replace its cached reader.
+     *
+     * <p>Reproduces the reported sequence: B calls a method A does not have yet (error), A gains the method and is
+     * compiled, then B is compiled again — against the same compiler, as the IDE does — and must see the new A. The
+     * reader cache served the old A before this, so B was told the method was missing even after a rebuild.</p>
+     */
+    @Test
+    void aRewriteOfAClassReplacesItsCachedReader() throws IOException {
+        Path a = write("demo/A.java", """
+                package demo;
+                public class A {
+                }
+                """);
+        Path b = write("demo/B.java", """
+                package demo;
+                public class B {
+                    String call(A a) { return a.name(); }
+                }
+                """);
+        EcjIncrementalCompiler compiler = newCompiler();
+        assertTrue(!compiler.compile(Set.of(a, b)),
+                "B must not compile while A has no name() method");
+        assertEquals(1, compiler.lastErrors().stream().filter(error -> error.contains("name()")).count(),
+                () -> "expected one missing-method error, got:\n"
+                        + String.join("\n", compiler.lastErrors()));
+
+        write("demo/A.java", """
+                package demo;
+                public class A {
+                    public String name() { return "a"; }
+                }
+                """);
+        assertCompiles(compiler, a);
+        boolean bOk = compiler.compile(Set.of(b));
+        assertTrue(bOk, () -> "expected a clean compile, got:\\n" + String.join("\\n", compiler.lastErrors()));
+    }
+
+    /**
+     * A listener added by a caller must not replace the name environment's own.
+     *
+     * <p>The compiler caches the identity of every class it writes, and the plugin records the same bytes as the class
+     * file's identity. Composing the two is what lets the second compile below resolve B, which only exists as a class
+     * file written by the first compile.</p>
+     */
+    @Test
+    void aWrittenListenerSeesTheClassAndKeepsTheNameEnvironment() throws IOException {
+        Path a = write("demo/A.java", """
+                package demo;
+                public class A {
+                    public String name() { return "a"; }
+                }
+                """);
+        EcjIncrementalCompiler compiler = newCompiler();
+        java.util.Map<String, Integer> seen = new java.util.HashMap<>();
+        compiler.addWrittenListener((binDir, typeKey, bytes) ->
+                seen.merge(typeKey, bytes.length, Integer::sum));
+        assertCompiles(compiler, a);
+        assertEquals(1, seen.size(), () -> "expected one written class, got " + seen.keySet());
+        assertEquals("demo/A", seen.keySet().iterator().next());
+        assertTrue(seen.values().iterator().next() > 0, "the listener must receive the class bytes");
+
+        // The name environment still knows the class it wrote: B resolves A from the output, not from source.
+        Path b = write("demo/B.java", """
+                package demo;
+                public class B {
+                    String call(A a) { return a.name(); }
+                }
+                """);
+        assertCompiles(compiler, b);
+        assertEquals(2, seen.size(), () -> "expected both classes reported, got " + seen.keySet());
+    }
+
     private Path write(String relativePath, String source) throws IOException {
         Path file = sourceRoot.resolve(relativePath);
         Files.createDirectories(file.getParent());
@@ -93,6 +166,66 @@ class EcjIncrementalCompilerTest {
         assertTrue(compiler.compile(Set.of(source), true));
         assertNotEquals(marker, Files.getLastModifiedTime(classFile),
                 "a forced rebuild must rewrite the class");
+    }
+
+    /**
+     * The output accounting a build log reports: how many class files were produced, how many of them
+     * changed on disk, and how many were byte-identical. A rebuild rewrites the identical ones and must
+     * still report them as unchanged; an incremental compile leaves them alone.
+     */
+    @Test
+    void reportsChangedAndUnchangedOutputsForIncrementalAndRebuild() throws IOException {
+        Path source = write("demo/Counted.java", """
+                package demo;
+
+                public final class Counted {
+                    public static int value() {
+                        return 1;
+                    }
+                }
+                """);
+        EcjIncrementalCompiler compiler = newCompiler();
+        compiler.index();
+
+        assertCompiles(compiler, source);
+        EcjIncrementalCompiler.WriteStats first = compiler.lastWriteStats();
+        assertEquals(1, first.classes(), "one class file for one source");
+        assertEquals(1, first.changed(), "a new class file is a changed output");
+        assertEquals(0, first.unchanged());
+        assertEquals(1, first.written());
+        assertEquals(List.of("demo/Counted.class"), first.changedFiles(),
+                "the dump must be able to name what the count covers");
+        assertEquals(List.of(), first.unchangedFiles());
+
+        assertTrue(compiler.compile(Set.of(source), false));
+        EcjIncrementalCompiler.WriteStats incremental = compiler.lastWriteStats();
+        assertEquals(1, incremental.classes());
+        assertEquals(0, incremental.changed(), "identical bytes are not a changed output");
+        assertEquals(1, incremental.unchanged());
+        assertEquals(0, incremental.written(), "incremental mode does not rewrite identical classes");
+        assertEquals(List.of(), incremental.changedFiles());
+        assertEquals(List.of("demo/Counted.class"), incremental.unchangedFiles());
+
+        assertTrue(compiler.compile(Set.of(source), true));
+        EcjIncrementalCompiler.WriteStats rebuild = compiler.lastWriteStats();
+        assertEquals(1, rebuild.classes());
+        assertEquals(0, rebuild.changed(), "a rebuild of unchanged source changes no output");
+        assertEquals(1, rebuild.unchanged());
+        assertEquals(1, rebuild.written(), "a rebuild rewrites every produced class file");
+        assertEquals(List.of("demo/Counted.class"), rebuild.unchangedFiles());
+
+        Files.writeString(source, """
+                package demo;
+
+                public final class Counted {
+                    public static int value() {
+                        return 2;
+                    }
+                }
+                """, StandardCharsets.UTF_8);
+        assertTrue(compiler.compile(Set.of(source), false));
+        assertEquals(1, compiler.lastWriteStats().changed(),
+                "a changed method body still produces a changed class file");
     }
 
     @Test

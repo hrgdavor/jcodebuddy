@@ -28,6 +28,8 @@ public final class JcodeBuddySettings implements PersistentStateComponent<JcodeB
     public static final class State {
         public boolean enabled;
         public boolean socketEnabled = true;
+        public boolean warmupEnabled = true;
+        public boolean incrementalRebuild = true;
     }
 
     public boolean isEnabled() {
@@ -45,6 +47,27 @@ public final class JcodeBuddySettings implements PersistentStateComponent<JcodeB
 
     public void setSocketEnabled(boolean socketEnabled) {
         state.socketEnabled = socketEnabled;
+    }
+
+    /**
+     * Whether a manual rebuild compiles only what is stale (changed sources, missing class output) instead of
+     * every file. The outputs are identical; a clean rebuild is the ullCompileRequired path.
+     */
+    public boolean isIncrementalRebuild() {
+        return state.incrementalRebuild;
+    }
+
+    public void setIncrementalRebuild(boolean incrementalRebuild) {
+        state.incrementalRebuild = incrementalRebuild;
+    }
+
+    /** Whether the compiler's JIT warm-up runs at project open; see {@link CompilerWarmup}. */
+    public boolean isWarmupEnabled() {
+        return state.warmupEnabled;
+    }
+
+    public void setWarmupEnabled(boolean warmupEnabled) {
+        state.warmupEnabled = warmupEnabled;
     }
 
     public static JcodeBuddySettings getInstance(Project project) {

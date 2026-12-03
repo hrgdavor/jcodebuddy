@@ -69,20 +69,49 @@ import java.util.List;
 public final class SourceReader {
 
     /**
-     * The shared OpenRewrite parser, <strong>told about the project's own compiled classes</strong>.
+     * The OpenRewrite parser for <strong>this thread</strong>, told about the project's own compiled classes.
      *
-     * <p>Built once: constructing a parser resolves and reads a classpath, which is too expensive to
-     * repeat per file. Unlike JavaParser, OpenRewrite's parser carries no language-level setting — the
-     * level comes from the {@code rewrite-java-25} artifact on the classpath, which is why that
-     * dependency is pinned rather than left to the parent's managed version.</p>
+     * <p>Per thread because the javac visitor keeps state between {@code parse} calls: one shared instance is
+     * what made a file that parses alone fail after thousands of parses in the index pass (measured 2026-11-27),
+     * and it is also why that pass could not parse in parallel. A thread's first parse pays one classpath read;
+     * after that it is reused, and {@link #resetParser()} replaces only that thread's instance.</p>
+     *
+     * <p>Unlike JavaParser, OpenRewrite's parser carries no language-level setting — the level comes from the
+     * {@code rewrite-java-25} artifact on the classpath, which is why that dependency is pinned rather than left
+     * to the parent's managed version.</p>
      *
      * <p>{@code runtimeClasspath()} rather than the default empty classpath so JDK types attribute.
      * It is <em>not</em> a source-root classpath: a type that exists only as source in this tree stays
      * unattributed, so no caller may depend on {@code getType()} being non-null.</p>
      */
-    private static final JavaParser PARSER = JavaParser.fromJavaVersion()
-            .classpath(JavaParser.runtimeClasspath())
-            .build();
+    private static final ThreadLocal<JavaParser> PARSERS = ThreadLocal.withInitial(SourceReader::newParser);
+
+    /**
+     * A parser of the same kind as the shared one: same Java level, same classpath.
+     *
+     * <p>OpenRewrite's javac-visitor carries state between {@code parse} calls that {@code reset()} does not
+     * clear (the javac {@code Symtab}/{@code Log} and the visitor's Lombok table). Measured 2026-11-27: a file
+     * that parses in a fresh JVM fails with {@code NullPointerException … "node.sym" is null} after a few
+     * thousand parses in one JVM — the same input, a different answer. {@link #resetParser()} gives a caller a
+     * way to get a clean one without starting a process.</p>
+     */
+    private static JavaParser newParser() {
+        return JavaParser.fromJavaVersion()
+                .classpath(JavaParser.runtimeClasspath())
+                .build();
+    }
+
+    /**
+     * Replaces <strong>this thread's</strong> parser with a fresh one (same configuration).
+     *
+     * <p>The one caller is the index pass's retry: a file whose first parse failed is re-read on a clean
+     * parser, because a failure after thousands of parses can be the visitor's accumulated state rather than
+     * the file. A file that fails again really is unreadable. Other threads keep theirs, which is what makes a
+     * parallel pass safe without a lock around parsing.</p>
+     */
+    public static void resetParser() {
+        PARSERS.set(newParser());
+    }
 
     /**
      * Execution context for reading something that is <em>not required to print back to itself</em>.
@@ -228,6 +257,18 @@ public final class SourceReader {
      * text nobody parsed.</p>
      */
     public static Read readText(String source) {
+        return readText(source, true);
+    }
+
+    /**
+     * {@link #readText(String)} with the javac syntax check optional.
+     *
+     * <p>{@code checkSyntax=false} trusts OpenRewrite''s tree. It exists for a measurement pass that trades the
+     * F-34 guard for speed, never for a generator: OpenRewrite <em>recovers</em> from some syntax errors and
+     * returns a well-formed tree with no marker, so without javac a file with a broken declaration can be read as
+     * a complete one and its types silently go missing. The caller that disables it must say so in its output.
+     */
+    public static Read readText(String source, boolean checkSyntax) {
         if (source == null) {
             return Read.ofUnparseable();
         }
@@ -251,7 +292,8 @@ public final class SourceReader {
         }
         for (SourceFile sourceFile : outcome.files()) {
             if (sourceFile instanceof J.CompilationUnit unit) {
-                return JavaSyntaxCheck.isSyntacticallyValid(source) ? Read.of(unit) : Read.ofUnparseable();
+                return !checkSyntax || JavaSyntaxCheck.isSyntacticallyValid(source)
+                        ? Read.of(unit) : Read.ofUnparseable();
             }
         }
         // Nothing parsed, or nothing that is Java: "could not be read", never "empty file".
@@ -322,9 +364,10 @@ public final class SourceReader {
 
     private static ParseOutcome parse(String source, ExecutionContext context) {
         String text = source == null ? "" : source;
-        Path inputPath = PARSER.sourcePathFromSourceText(Path.of("SourceReader.java"), text);
+        JavaParser parser = PARSERS.get();
+        Path inputPath = parser.sourcePathFromSourceText(Path.of("SourceReader.java"), text);
         try {
-            List<SourceFile> files = PARSER.parseInputs(
+            List<SourceFile> files = parser.parseInputs(
                     List.of(input(inputPath, text)), null, context).toList();
             List<String> failures = new ArrayList<>();
             for (SourceFile sourceFile : files) {
@@ -343,7 +386,7 @@ public final class SourceReader {
             // any type fails and every generator sees "unparseable" for its own previous
             // output. merge-java/.../ResolvedTypeReader hit the same wall and chose a fresh
             // parser per read; resetting is the cheaper equivalent for a shared instance.
-            PARSER.reset();
+            parser.reset();
         }
     }
 

@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -31,6 +32,8 @@ class AgentToolsTest {
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> catalog = tools.list();
         assertTrue(catalog.stream().anyMatch(item -> "builder".equals(item.get("id"))));
+        assertTrue(catalog.stream().anyMatch(item -> "hipster-sql".equals(item.get("id"))),
+                "the hipster-sql generator is a first-class agent tool");
 
         @SuppressWarnings("unchecked")
         Map<String, Object> proposal = tools.preview(Map.of("tool", "builder",
@@ -48,6 +51,44 @@ class AgentToolsTest {
         Map<String, Object> rejected = tools.reject(proposalId, false);
         assertEquals("reverted", rejected.get("status"));
         assertEquals(source, Files.readString(file));
+    }
+
+    @Test
+    void hipsterSqlPreviewApplyAndRevertGoThroughTheCoordinator(@TempDir Path root) throws Exception {
+        Files.writeString(root.resolve("pom.xml"), "<project/>");
+        Path source = root.resolve("src/main/java/demo/User.java");
+        Files.createDirectories(source.getParent());
+        String entity = """
+                package demo;
+
+                import hr.hrg.hipster.entity.HipsterEntity;
+
+                @HipsterEntity
+                public interface User {
+                    Long getId();
+                }
+                """;
+        Files.writeString(source, entity);
+        AgentTools tools = new AgentTools(root);
+
+        Map<String, Object> proposal = tools.preview(Map.of("tool", "hipster-sql",
+                "file", "src/main/java/demo/User.java", "line", 1));
+        String proposalId = String.valueOf(proposal.get("proposalId"));
+        assertEquals(entity, Files.readString(source), "preview must not write the entity");
+        assertFalse(Files.exists(root.resolve("src/main/java/demo/UserMeta.java")),
+                "preview must not write generated source");
+
+        Map<String, Object> applied = tools.apply(proposalId);
+        assertEquals("applied", applied.get("status"));
+        assertTrue(Files.isRegularFile(root.resolve("src/main/java/demo/UserMeta.java")),
+                "apply writes the generated Meta");
+        assertTrue(Files.isRegularFile(root.resolve(".jcodebuddy/conf/hipster-sql/demo/User.ledger.json")),
+                "apply writes the tracked ordinal ledger");
+        assertEquals(entity, Files.readString(source));
+
+        tools.revertFile(proposalId, "src/main/java/demo/UserMeta.java");
+        assertFalse(Files.exists(root.resolve("src/main/java/demo/UserMeta.java")),
+                "revert removes a generated file it added");
     }
 
     @Test

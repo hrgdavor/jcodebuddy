@@ -282,8 +282,13 @@ public final class JavaSyntaxCheck {
      * <p>Fails safe toward "not valid, no positions": an unusable compiler, an IO failure or an
      * unrecognised error all report invalid, so a caller preserves the file rather than regenerating
      * over it.</p>
+     *
+     * <p>{@code synchronized} because the {@code JavaCompiler} and its file manager are shared statics and
+     * javac tasks are not safe to run concurrently on them. The index pass parses in parallel and this check is
+     * the serial part (measured 2026-11-27: ~24 % of a parse), which is why the parallel speedup is bounded
+     * rather than linear.</p>
      */
-    public static FileCheck inspect(String source) {
+    public static synchronized FileCheck inspect(String source) {
         if (source == null || source.isBlank() || COMPILER == null) {
             return FileCheck.invalid();
         }

@@ -3,6 +3,7 @@ package hr.hrg.hipster.sql.tooling.emit;
 import hr.hrg.hipster.sql.tooling.model.AnnotationModel;
 import hr.hrg.hipster.sql.tooling.model.EntityModel;
 import hr.hrg.hipster.sql.tooling.model.PropertyModel;
+import hr.hrg.hipster.sql.tooling.options.GenerationOptions;
 
 import java.util.List;
 import java.util.stream.Collectors;
@@ -25,6 +26,13 @@ public final class UpdateEmitter {
     }
 
     public static String render(EntityModel entity, boolean genJson) {
+        return render(entity, new GenerationOptions(genJson, true, true, false, false, false, false,
+                false, false, false, false, GenerationOptions.DEFAULT_COLUMN_META_CLASS));
+    }
+
+    public static String render(EntityModel entity, GenerationOptions options) {
+        boolean genJson = options.genJson();
+        boolean inspectChange = options.inspectChange();
         int changeSets = (entity.properties().size() + 63) / 64;
         JavaSourceWriter out = JavaSourceWriter.defaultWriter();
         header(out, entity, "Update implementation", genJson);
@@ -102,6 +110,22 @@ public final class UpdateEmitter {
             out.line("public " + returnType + " " + property.setterName() + "("
                     + property.typeText() + " " + property.name() + ") {");
             out.indent();
+            if (inspectChange) {
+                String exit = property.transient_() ? "return;" : "return this;";
+                out.line("if (this." + property.name() + " == " + property.name() + ") {");
+                out.indent();
+                out.line(exit);
+                out.unindent();
+                out.line("}");
+                if (!TypeTexts.isPrimitive(property.typeText())) {
+                    out.line("if (this." + property.name() + " != null && this."
+                            + property.name() + ".equals(" + property.name() + ")) {");
+                    out.indent();
+                    out.line(exit);
+                    out.unindent();
+                    out.line("}");
+                }
+            }
             if (!property.transient_()) {
                 out.line("this._changeSet" + (property.ordinal() / 64) + " |= "
                         + changeBit(property.ordinal()) + ";");

@@ -142,9 +142,7 @@ public final class OrdinalLedger {
             }
             nextByName.put(property.name(),
                     new Entry(property.name(), ordinal, false));
-            properties.add(new PropertyModel(ordinal, property.name(), property.getterName(),
-                    property.typeText(), property.transient_(), property.keepRest(),
-                    property.primary(), property.annotations(), property.initial()));
+            properties.add(property.withOrdinal(ordinal));
         }
         if (bootstrapping) {
             divergences.add("kind=ledger_bootstrapped, location=" + entity.fqn()
@@ -164,7 +162,8 @@ public final class OrdinalLedger {
         nextEntries.sort(Comparator.comparingInt(Entry::ordinal));
         EntityModel nextEntity = new EntityModel(entity.packageName(), entity.simpleName(),
                 entity.tableName(), entity.sourcePath(), entity.supertypes(), entity.imports(),
-                properties, entity.skipped());
+                properties, entity.skipped(), entity.options(), entity.packageInfo(),
+                entity.jsonTypeInfo());
         return new Assigned(nextEntity, new Ledger(nextEntries), divergences, false);
     }
 
@@ -176,9 +175,7 @@ public final class OrdinalLedger {
         List<Entry> next = new ArrayList<>();
         for (PropertyModel property : entity.properties()) {
             int ordinal = properties.size();
-            properties.add(new PropertyModel(ordinal, property.name(), property.getterName(),
-                    property.typeText(), property.transient_(), property.keepRest(),
-                    property.primary(), property.annotations(), property.initial()));
+            properties.add(property.withOrdinal(ordinal));
             next.add(new Entry(property.name(), ordinal, false));
             Entry old = oldByName.get(property.name());
             if (old != null && old.ordinal() != ordinal) {
@@ -192,7 +189,8 @@ public final class OrdinalLedger {
         }
         EntityModel nextEntity = new EntityModel(entity.packageName(), entity.simpleName(),
                 entity.tableName(), entity.sourcePath(), entity.supertypes(), entity.imports(),
-                properties, entity.skipped());
+                properties, entity.skipped(), entity.options(), entity.packageInfo(),
+                entity.jsonTypeInfo());
         return new Assigned(nextEntity, new Ledger(next), divergences, false);
     }
 

@@ -3,11 +3,13 @@
 package hr.hrg.jcodebuddy.compile;
 
 import org.eclipse.jdt.internal.compiler.Compiler;
+import org.eclipse.jdt.internal.compiler.env.INameEnvironment;
 import org.eclipse.jdt.internal.compiler.DefaultErrorHandlingPolicies;
 import org.eclipse.jdt.internal.compiler.IErrorHandlingPolicy;
 import org.eclipse.jdt.internal.compiler.IProblemFactory;
 import org.eclipse.jdt.internal.compiler.env.ICompilationUnit;
 import org.eclipse.jdt.internal.compiler.impl.CompilerOptions;
+import org.eclipse.jdt.internal.compiler.impl.CompilerStats;
 import org.eclipse.jdt.internal.compiler.problem.DefaultProblemFactory;
 
 import java.io.File;
@@ -78,7 +80,10 @@ public final class EcjIncrementalCompiler {
     private final Path binDir;
 
     private final CachingNameEnvironment nameEnvironment;
+    /** Counts the lookups resolve performs; see {@link CountingNameEnvironment}. */
+    private CountingNameEnvironment counting;
     private final ClassFileWriter classFileWriter;
+    private CompiledUnitListener pendingUnitListener;
     private final CompilerOptions options;
     private final IErrorHandlingPolicy errorPolicy;
     private final IProblemFactory problemFactory;
@@ -86,6 +91,142 @@ public final class EcjIncrementalCompiler {
     private long lastCompileNanos;
     private long lastIndexNanos;
     private List<String> lastErrors = List.of();
+    /**
+     * The problems of the last compile as ECJ reported them: file, line, message, severity.
+     *
+     * <p>This is the structured form a caller should read. {@link #lastErrors()} stays as the rendered text for a log
+     * line, never as something to parse back into a file and a position.</p>
+     */
+    private List<CompileProblem> lastProblems = List.of();
+    private volatile boolean useSingleThread = true;
+
+    /** Batches at least this big write their class files on a pool instead of inline. */
+    /** Whether the output directory is known to be empty before this compile (clean build, fresh run). */
+    public void setOutputEmpty(boolean outputEmpty) {
+        this.outputEmpty = outputEmpty;
+    }
+
+    private volatile boolean outputEmpty;
+
+    /**
+     * Whether this compiler may stream its class-file writes to a writer thread. A pair compiler sets this to
+     * false so the generating thread writes its own bytes: measured warm on 3,042 files, sixteen pairs finish in
+     * 3,250 ms where one compiler takes 9,185 ms, and each pair keeps its own data on its own core.
+     */
+    private volatile boolean streamingAllowed = true;
+
+    /** Turns streaming on or off for this compiler; see {@link #streamingAllowed}. */
+    public void setStreamingAllowed(boolean streamingAllowed) {
+        this.streamingAllowed = streamingAllowed;
+    }
+
+    /** Batches at least this big hand their class files to one streaming writer thread. */
+    private static final int STREAM_WRITES_MIN_UNITS = 200;
+    private volatile PhaseTimings lastPhaseTimings = PhaseTimings.NONE;
+    private volatile WriteStats lastWriteStats = WriteStats.NONE;
+    private volatile IoStats lastIoStats = IoStats.NONE;
+    /** Source-read counters of the call in progress; reset per compile, never shared across compiles. */
+    private final SourceIo sourceIo = new SourceIo();
+
+    /**
+     * Output accounting of the last {@link #compile(Set)} call: what ECJ produced and what the class file
+     * writer then did with it.
+     *
+     * <p>{@code changed} counts class files that are new or whose bytes differ from the file on disk;
+     * {@code unchanged} counts byte-identical ones. {@code written} is {@code changed} for an incremental
+     * compile ({@code writeIdentical=false}, identical files are left untouched) and {@code classes} for a
+     * rebuild, where every produced class file is rewritten. A rebuild therefore reports both how many
+     * exports changed and how many were rewritten without changing.</p>
+     *
+     * @param classes      class files ECJ produced for the compiled units
+     * @param changed      those that are new or byte-different from the existing file
+     * @param unchanged    those whose bytes equal the existing file
+     * @param written      those actually written to disk
+     * @param changedFiles the changed class files' paths, relative to the output directory, POSIX-separated;
+     *                     capped (see {@code jcodebuddy.compile.rememberedOutputs}) while {@code changed} stays
+     *                     the exact count
+     * @param unchangedFiles the unchanged class files' paths, under the same cap
+     * @param classBytes   the total bytes ECJ produced for those class files
+     * @param compareNanos time spent reading the existing class files to decide "identical"
+     * @param writeNanos   time spent creating directories and writing class files
+     */
+    public record WriteStats(int classes, int changed, int unchanged, int written,
+                             List<String> changedFiles, List<String> unchangedFiles,
+                             long classBytes, long compareNanos, long writeNanos) {
+        /** The value before any compile has run. */
+        public static final WriteStats NONE = new WriteStats(0, 0, 0, 0, List.of(), List.of(), 0L, 0L, 0L);
+
+        public WriteStats {
+            changedFiles = List.copyOf(changedFiles);
+            unchangedFiles = List.copyOf(unchangedFiles);
+        }
+
+        /** {@code "X changed output(s), Y unchanged"} — the phrasing the build log and a UI both use. */
+        public String summary() {
+            return changed + " changed output(s), " + unchanged + " unchanged";
+        }
+
+        /** The output-side I/O of the round: bytes produced, read-for-compare and written, with their times. */
+        public IoStats outputIo() {
+            return new IoStats(0L, 0L, 0L, classBytes, compareNanos, writeNanos);
+        }
+    }
+
+    /**
+     * The I/O of the last {@link #compile(Set)} call: sources read and class files written.
+     *
+     * <p>Exists so a measurement can say how much of a build is file I/O rather than compiler work. The
+     * numbers are per call, in nanoseconds and bytes; a caller summing runs (a benchmark) adds them. They are
+     * deliberately <strong>wall-clock within one thread</strong>, so in a parallel executor they are additive
+     * across workers rather than a wall time.</p>
+     *
+     * @param sourceBytes     bytes of source text read (the files' on-disk sizes)
+     * @param readSourceNanos time spent reading and decoding those files
+     * @param setupNanos      time spent resolving a unit's real path, package and type name (syscalls included)
+     * @param classBytes      bytes of class files produced
+     * @param compareClassNanos time spent reading existing class files to decide "identical"
+     * @param writeClassNanos time spent writing class files (directory creation included)
+     */
+    public record IoStats(long sourceBytes, long readSourceNanos, long setupNanos,
+                          long classBytes, long compareClassNanos, long writeClassNanos) {
+        /** The value before any compile has run. */
+        public static final IoStats NONE = new IoStats(0L, 0L, 0L, 0L, 0L, 0L);
+
+        /** {@code this + other}, for a benchmark summing runs or groups. */
+        public IoStats plus(IoStats other) {
+            return new IoStats(sourceBytes + other.sourceBytes, readSourceNanos + other.readSourceNanos,
+                    setupNanos + other.setupNanos, classBytes + other.classBytes,
+                    compareClassNanos + other.compareClassNanos, writeClassNanos + other.writeClassNanos);
+        }
+    }
+
+    /**
+     * ECJ's own per-phase split of the last {@link #compile(Set)} call, in milliseconds.
+     *
+     * <p>ECJ measures these itself ({@link CompilerStats}) around parse, type-binding resolution,
+     * flow analysis and code generation, so a caller gets the split without instrumenting the compiler.
+     * They are {@code System.currentTimeMillis()} deltas: whole milliseconds, wall clock, and zero
+     * before the first compile.</p>
+     *
+     * @param parseMs    time in {@code beginToCompile}/{@code process} spent parsing
+     * @param resolveMs  time building type bindings
+     * @param analyzeMs  time in flow analysis
+     * @param generateMs time in code generation plus class-file acceptance
+     * @param overallMs  ECJ's own total for the call (may exceed the four phases)
+     */
+    public record PhaseTimings(long parseMs, long resolveMs, long analyzeMs, long generateMs,
+                               long overallMs) {
+        /** The value before any compile has run. */
+        public static final PhaseTimings NONE = new PhaseTimings(0, 0, 0, 0, 0);
+
+        static PhaseTimings of(CompilerStats stats) {
+            if (stats == null) {
+                return NONE;
+            }
+            return new PhaseTimings(stats.parseTime, stats.resolveTime, stats.analyzeTime,
+                    stats.generateTime, stats.overallTime);
+        }
+    }
 
     /**
      * @param sourceRoot the source root the changed files live under
@@ -104,6 +245,7 @@ public final class EcjIncrementalCompiler {
      * types that references cross those roots in both directions; one shared batch can.
      */
     public EcjIncrementalCompiler(List<Path> sourceRoots, Path binDir, String classpath) {
+        System.getLogger(EcjIncrementalCompiler.class.getName()).log(System.Logger.Level.DEBUG, CustomEcj.describe());
         this(sourceRoots, binDir, classpath, new SharedIndex());
     }
 
@@ -120,10 +262,35 @@ public final class EcjIncrementalCompiler {
         this.nameEnvironment = new CachingNameEnvironment(classpath, this.binDir,
                 Objects.requireNonNull(shared, "shared").shared);
         this.classFileWriter = new ClassFileWriter(this.binDir);
+        // Always: a class this compiler writes must join the directory listing and the written set, or a second
+        // compile in the same environment cannot resolve it.
+        this.writtenListener = this.nameEnvironment::markWritten;
+        this.classFileWriter.setWrittenListener(this.writtenListener);
+        if (pendingUnitListener != null) {
+            this.classFileWriter.setUnitListener(pendingUnitListener);
+        }
         this.options = buildOptions();
         this.errorPolicy = DefaultErrorHandlingPolicies.proceedWithAllProblems();
         this.problemFactory = new DefaultProblemFactory(Locale.getDefault());
     }
+
+    /**
+     * Adds a listener beside the name environment's own.
+     *
+     * <p>The compiler must hear about every written class itself (that is how a second compile in the same
+     * environment resolves it), so a caller cannot simply set its own listener; this composes with it. The plugin uses
+     * it to record the class file's identity as it is written, which is the only place the bytes are already in hand.</p>
+     */
+    public void addWrittenListener(ClassFileWriter.WrittenListener extra) {
+        ClassFileWriter.WrittenListener previous = this.writtenListener;
+        this.writtenListener = (binDir, typeKey, bytes) -> {
+            previous.written(binDir, typeKey, bytes);
+            extra.written(binDir, typeKey, bytes);
+        };
+        this.classFileWriter.setWrittenListener(this.writtenListener);
+    }
+
+    private ClassFileWriter.WrittenListener writtenListener;
 
     private Path rootFor(Path file) {
         Path normalized = file.toAbsolutePath().normalize();
@@ -150,6 +317,41 @@ public final class EcjIncrementalCompiler {
      * to call it after the application has started, and it is also called by the
      * first {@link #compile(Set)} if the caller did not call it explicitly.
      */
+    /**
+     * Told about every compiled unit as it happens: per-file class names (with bytes) and error diagnostics,
+     * from the compile itself — no class-file scan and no source parse follow it.
+     */
+    public void setUnitListener(CompiledUnitListener listener) {
+        this.pendingUnitListener = listener;
+        this.classFileWriter.setUnitListener(listener);
+    }
+
+    /**
+     * Tells the environment which directories the build writes to, so none is served from a cached listing.
+     */
+    /**
+     * Whether the writer should compare each produced class with the file on disk.
+     *
+     * @param skip true when the caller has already established that every produced class differs (a rebuild after
+     *             another compiler overwrote the outputs)
+     */
+    public void setSkipComparison(boolean skip) {
+        classFileWriter.setSkipComparison(skip);
+    }
+
+    public void setOutputDirectories(java.util.Collection<Path> directories) {
+        nameEnvironment.setOutputDirectories(directories);
+    }
+
+    /**
+     * Declares the output directories and whether a clean rebuild emptied them.
+     *
+     * @param emptyAtStart true when the build deleted every output before compiling
+     */
+    public void setOutputDirectories(java.util.Collection<Path> directories, boolean emptyAtStart) {
+        nameEnvironment.setOutputDirectories(directories, emptyAtStart);
+    }
+
     public void index() {
         long startedAt = System.nanoTime();
         try {
@@ -192,13 +394,15 @@ public final class EcjIncrementalCompiler {
         long startedAt = System.nanoTime();
         try {
             classFileWriter.reset();
+            lastProblems = List.of();
             if (!nameEnvironment.isIndexed()) {
                 index();
             }
-            SourceUnit unit = new SourceUnit(changedFile, rootFor(changedFile));
+            SourceUnit unit = new SourceUnit(changedFile, rootFor(changedFile), sourceIo);
             nameEnvironment.setSourceUnits(new SourceUnit[]{unit});
-            PhaseCompiler compiler = new PhaseCompiler(nameEnvironment, errorPolicy, options,
+            PhaseCompiler compiler = new PhaseCompiler(countingEnvironment(), errorPolicy, options,
                     classFileWriter, problemFactory);
+            compiler.useSingleThread = useSingleThread;
             compiler.begin(new ICompilationUnit[]{unit});
             lastErrors = List.of();
             return new EarlyCompilation(compiler, unit, changedFile, startedAt);
@@ -221,8 +425,11 @@ public final class EcjIncrementalCompiler {
         early.completed = true;
         try {
             early.compiler.finish();
+            lastWriteStats = classFileWriter.writeStats();
+            lastIoStats = sourceIo.toStats().plus(lastWriteStats.outputIo());
             List<String> problems = new ArrayList<>(classFileWriter.errors());
             lastErrors = List.copyOf(problems);
+            lastProblems = classFileWriter.problems();
             return !classFileWriter.hasErrors() && problems.isEmpty();
         } catch (RuntimeException e) {
             lastErrors = List.of("ECJ early completion failed: " + messageOf(e));
@@ -265,7 +472,7 @@ public final class EcjIncrementalCompiler {
      */
     private static final class PhaseCompiler extends Compiler {
 
-        PhaseCompiler(CachingNameEnvironment nameEnvironment, IErrorHandlingPolicy policy, CompilerOptions options,
+        PhaseCompiler(INameEnvironment nameEnvironment, IErrorHandlingPolicy policy, CompilerOptions options,
                       ClassFileWriter requestor, IProblemFactory problemFactory) {
             super(nameEnvironment, policy, options, requestor, problemFactory);
         }
@@ -308,8 +515,12 @@ public final class EcjIncrementalCompiler {
         try {
             classFileWriter.reset();
             classFileWriter.setWriteIdentical(writeIdentical);
+            lastWriteStats = WriteStats.NONE;
+            lastIoStats = IoStats.NONE;
+            sourceIo.reset();
             if (changedFiles.isEmpty()) {
                 lastErrors = List.of();
+                lastProblems = List.of();
                 return true;
             }
 
@@ -338,7 +549,7 @@ public final class EcjIncrementalCompiler {
                         problems.add(file + "  source file is not under the source root");
                         continue;
                     }
-                    units[next++] = new SourceUnit(file, root);
+                    units[next++] = new SourceUnit(file, root, sourceIo);
                 } catch (Exception e) {
                     // Reading a source file, or deriving its package, is caller input:
                     // report it, never let it escape as an exception.
@@ -355,13 +566,81 @@ public final class EcjIncrementalCompiler {
             // Fresh compiler per call: the lookup environment and type bindings are
             // per-compilation state. The name environment is the expensive half and it
             // is reused, so this constructor is cheap.
-            Compiler compiler = new Compiler(nameEnvironment, errorPolicy, options,
-                    classFileWriter, problemFactory);
-            // Compiler.compile() calls nameEnvironment.cleanup() in a finally block.
-            compiler.compile(units);
+            boolean captureRows = pendingUnitListener != null;
+            Compiler compiler;
+            if (captureRows) {
+                // The AST is only alive between beginToCompile and the resolution/codegen pass, and a listener
+                // that collects source rows needs it. PhaseCompiler is the module's existing split of ECJ's
+                // internal phases, so the rows cost is the walk, not a second parse.
+                PhaseCompiler phase = new PhaseCompiler(countingEnvironment(), errorPolicy, options,
+                        classFileWriter, problemFactory);
+                phase.useSingleThread = useSingleThread;
+                phase.begin(units);
+                try {
+                    for (var unit : phase.unitsToProcess) {
+                        if (unit == null || unit.compilationResult == null
+                                || unit.compilationResult.compilationUnit == null) {
+                            continue;
+                        }
+                        char[] fileName = unit.compilationResult.compilationUnit.getFileName();
+                        if (fileName == null) {
+                            continue;
+                        }
+                        pendingUnitListener.typeRows(Path.of(new String(fileName)).toAbsolutePath().normalize(),
+                                TypeRowExtractor.rows(unit));
+                    }
+                } finally {
+                    phase.finish();
+                    nameEnvironment.cleanup();
+                    lastPhaseTimings = PhaseTimings.of(phase.stats);
+                }
+                compiler = phase;
+            } else {
+                compiler = new Compiler(countingEnvironment(), errorPolicy, options, classFileWriter, problemFactory);
+            }
+            // ECJ defaults to its single-threaded unit loop. The batch compiler sets this from
+            // -Djdt.compiler.useSingleThread and therefore runs process(unit) on a worker thread by
+            // default; a caller that constructs Compiler directly gets the serial path. This switch
+            // exists so the benchmark can measure both without a code change.
+            // A batch this size hands each generated class file to one background writer, so the write of
+            // unit N overlaps the generation of unit N+1. One writer, not a pool: parallel writes contend on the
+            // filesystem and lose (measured 2,038 ms on eight threads against 617 ms inline).
+            // Per-compile state is reset here, not left to cleanup(): ECJ does not call it in every path, and a
+            // reader cached for a mutable class file is exactly what makes a recompiled class look unchanged.
+            nameEnvironment.beginCompile();
+            classFileWriter.setOutputEmpty(outputEmpty);
+            nameEnvironment.setBinEmpty(outputEmpty);
+            // Inline is the default: the generating thread writes its own bytes. A caller that wants a separate
+            // writer thread instead can enable it with `-Djcodebuddy.compile.streaming=true`.
+            boolean streamingWrites = streamingAllowed && units.length >= STREAM_WRITES_MIN_UNITS
+                    && Boolean.parseBoolean(System.getProperty("jcodebuddy.compile.streaming", "true"));
+            if (streamingWrites) {
+                // One writer by default: measured warm on 3,042 files, 1/2/3/4 writers give 7,500/7,593/7,366/7,598 ms
+                // wall — the write subsystem is faster with four (196 vs 438 ms standalone) but in the build the
+                // extra writers steal CPU from code generation, so one streaming writer is the best arrangement.
+                int writerCount = Integer.getInteger("jcodebuddy.compile.writers", 1);
+                classFileWriter.startStreamingWrites(writerCount);
+            }
+            try {
+                if (!captureRows) {
+                    compiler.useSingleThread = useSingleThread;
+                    // Compiler.compile() calls nameEnvironment.cleanup() in a finally block.
+                    compiler.compile(units);
+                }
+                if (!captureRows) {
+                    lastPhaseTimings = PhaseTimings.of(compiler.stats);
+                }
+            } finally {
+                if (streamingWrites) {
+                    classFileWriter.finishStreamingWrites();
+                }
+            }
+            lastWriteStats = classFileWriter.writeStats();
+            lastIoStats = sourceIo.toStats().plus(lastWriteStats.outputIo());
 
             problems.addAll(classFileWriter.errors());
             lastErrors = List.copyOf(problems);
+            lastProblems = classFileWriter.problems();
             return !classFileWriter.hasErrors() && problems.isEmpty();
         } catch (RuntimeException e) {
             // A compile error is a problem, not an exception: convert ECJ's internal
@@ -389,6 +668,183 @@ public final class EcjIncrementalCompiler {
     /** Nanoseconds of the last {@link #index()} call ({@code 0} before the first). */
     public long lastIndexNanos() {
         return lastIndexNanos;
+    }
+
+    /** The problems of the last compile, as ECJ reported them; empty before the first and after a clean one. */
+    public List<CompileProblem> lastProblems() {
+        return lastProblems;
+    }
+
+    /** ECJ's phase split of the last {@link #compile(Set)} call; {@link PhaseTimings#NONE} before the first. */
+    /**
+     * Persists the dependency type index to this file and loads it on the next run when the JAR set is
+     * unchanged; see {@link CachingNameEnvironment#useIndexCache(Path)}.
+     */
+    public void useNameIndexCache(Path file) {
+        nameEnvironment.useIndexCache(file);
+    }
+
+    /**
+     * Parses the files and returns, for each, the type names its syntax tree mentions — without resolving anything.
+     *
+     * <p>This is the dependency input a layered build needs before it has any class files. It is available only on
+     * the patched ECJ (see {@link CustomEcj}); on the upstream release it returns {@code null}, and the caller keeps
+     * its single-batch behaviour.</p>
+     *
+     * <p>A parser instance serves one unit at a time, so the set is split into chunks and scanned on a pool: each
+     * chunk has its own compiler and therefore its own parser, and the maps are merged afterwards. Measured on a
+     * 3,042-file module: 927 ms on one thread, which is the cost a clean build pays for a dependency order it can
+     * then use.</p>
+     *
+     * @return the type names per source file, or {@code null} when the compiler has no parse-only entry point
+     */
+    public java.util.Map<Path, java.util.Set<String>> scanDependencies(java.util.Set<Path> files) {
+        if (!CustomEcj.supportsDependencyScan()) {
+            return null;
+        }
+        int threads = Math.max(1, Math.min(8, Runtime.getRuntime().availableProcessors() - 1));
+        int chunks = Math.max(1, Math.min(threads, files.size() / 200));
+        try {
+            java.util.List<Path> ordered = new java.util.ArrayList<>(files);
+            java.util.List<java.util.Set<Path>> parts = new java.util.ArrayList<>(chunks);
+            for (int chunk = 0; chunk < chunks; chunk++) {
+                parts.add(new java.util.LinkedHashSet<>());
+            }
+            for (int index = 0; index < ordered.size(); index++) {
+                parts.get(index % chunks).add(ordered.get(index));
+            }
+            java.util.Map<Path, java.util.Set<String>> byPath =
+                    new java.util.concurrent.ConcurrentHashMap<>();
+            if (chunks == 1) {
+                scanChunk(parts.get(0), byPath);
+            } else {
+                java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(chunks,
+                        runnable -> {
+                            Thread thread = new Thread(runnable, "jcodebuddy-scan");
+                            thread.setDaemon(true);
+                            return thread;
+                        });
+                try {
+                    java.util.List<java.util.concurrent.Future<?>> futures = new java.util.ArrayList<>(chunks);
+                    for (java.util.Set<Path> part : parts) {
+                        futures.add(pool.submit(() -> {
+                            try {
+                                scanChunk(part, byPath);
+                            } catch (Exception failure) {
+                                throw new RuntimeException(failure);
+                            }
+                        }));
+                    }
+                    for (java.util.concurrent.Future<?> future : futures) {
+                        future.get();
+                    }
+                } finally {
+                    pool.shutdownNow();
+                }
+            }
+            return byPath;
+        } catch (ReflectiveOperationException | java.io.IOException | RuntimeException | InterruptedException
+                | java.util.concurrent.ExecutionException unavailable) {
+            lastErrors = java.util.List.of("dependency scan unavailable: " + messageOf(unavailable));
+            return null;
+        }
+    }
+
+    /** Scans one chunk with its own compiler, so its parser has one unit at a time. */
+    private void scanChunk(java.util.Set<Path> files, java.util.Map<Path, java.util.Set<String>> into)
+            throws ReflectiveOperationException, java.io.IOException {
+        java.util.List<SourceUnit> units = new java.util.ArrayList<>(files.size());
+        for (Path file : files) {
+            units.add(new SourceUnit(file, rootFor(file), null));
+        }
+        PhaseCompiler compiler = new PhaseCompiler(countingEnvironment(), errorPolicy, options, classFileWriter,
+                problemFactory);
+        compiler.useSingleThread = true;
+        Object raw = compiler.getClass()
+                .getMethod("parseOnly", org.eclipse.jdt.internal.compiler.env.ICompilationUnit[].class)
+                .invoke(compiler, (Object) units.toArray(new SourceUnit[0]));
+        for (Map.Entry<?, ?> entry : ((java.util.Map<?, ?>) raw).entrySet()) {
+            @SuppressWarnings("unchecked")
+            java.util.Set<String> names = (java.util.Set<String>) entry.getValue();
+            into.put(Path.of(String.valueOf(entry.getKey())).toAbsolutePath().normalize(), names);
+        }
+    }
+
+    /** The type keys the last compile resolved, to hand back to {@link #preloadTypes} on a later build. */
+    public java.util.Set<String> resolvedTypes() {
+        return nameEnvironment.answeredTypes();
+    }
+
+    /**
+     * Reads these type keys' bytes into the caches before the next compile, on a pool; see
+     * {@link CachingNameEnvironment#preload}. Called with the previous build's {@link #resolvedTypes()}.
+     */
+    public void preloadTypes(java.util.Collection<String> typeKeys) {
+        nameEnvironment.preload(typeKeys);
+    }
+    /** How many filesystem probes the last compile's lookups caused; a clean build should keep this near zero. */
+    /** How many class files the writer reported to the environment in the last compile. */
+    public long lastWrittenCount() {
+        return nameEnvironment.writtenCount();
+    }
+
+    public long lastLookupProbes() {
+        return nameEnvironment.lookupProbes();
+    }
+
+    /** Per-step profile of the lookup path for the last compile; see {@link CachingNameEnvironment}. */
+    public String lastLookupProfile() {
+        return nameEnvironment.lookupProfile();
+    }
+
+    /** The name lookups of the last compile, with their cost; the counters reset per compile. */
+    public CountingNameEnvironment.FindStats lastFindStats() {
+        return counting == null ? CountingNameEnvironment.FindStats.NONE : counting.stats();
+    }
+
+    private INameEnvironment countingEnvironment() {
+        if (counting == null) {
+            counting = new CountingNameEnvironment(nameEnvironment);
+        }
+        counting.reset();
+        return counting;
+    }
+
+    public PhaseTimings lastPhaseTimings() {
+        return lastPhaseTimings;
+    }
+
+    /** What the last {@link #compile(Set)} call produced and wrote; {@link WriteStats#NONE} before the first. */
+    public WriteStats lastWriteStats() {
+        return lastWriteStats;
+    }
+
+    /**
+     * The file I/O of the last {@link #compile(Set)} call: sources read and class files written.
+     *
+     * <p>Measured so a benchmark can say how much of a build is I/O rather than compiler work — the numbers a
+     * decision about caching source bytes in RAM, memory-mapping an index, or skipping the "identical" read
+     * depends on. They are per call and per thread; a caller summing runs adds them with
+     * {@link IoStats#plus}.</p>
+     */
+    public IoStats lastIoStats() {
+        return lastIoStats;
+    }
+
+    /**
+     * Whether ECJ runs its serial unit loop ({@code true}, the default) or its worker-thread path.
+     *
+     * <p>{@code false} makes ECJ process units on a worker thread while the calling thread accepts
+     * results, which is what the batch compiler does by default. It changes no diagnostics and no class
+     * bytes; it is a scheduling choice, exposed so a benchmark can measure it rather than assume it.</p>
+     */
+    public void setUseSingleThread(boolean useSingleThread) {
+        this.useSingleThread = useSingleThread;
+    }
+
+    /** The current ECJ unit-loop scheduling choice; see {@link #setUseSingleThread(boolean)}. */
+    public boolean isUseSingleThread() {
+        return useSingleThread;
     }
 
     /**

@@ -321,6 +321,48 @@ public final class ClassIndex {
     }
 
     /**
+     * A pass whose table is written to <strong>exactly</strong> {@code indexDir}, with no marker rule.
+     *
+     * <p>{@link #forPass} answers "where does a module keep its index", and that is the right answer for a
+     * pass that owns the module it indexes. It is the wrong answer for a <em>tool</em> that measures a
+     * project it does not own: the nearest {@code .jcodebuddy} marker would redirect the table into the
+     * project's own {@code .jcodebuddy/index/}, replacing a table the project's generator maintains with
+     * one written by a measurement run (the parallel-compile planner indexes a tree on demand and writes
+     * its tables under its own derived output — see {@code plans/ecj-parallel-compile.md} P1.1).</p>
+     *
+     * <p>So the directory is a constructor argument here rather than a search result, and the two
+     * consequences are deliberate:</p>
+     *
+     * <ul>
+     *   <li>no {@code README.md} is seeded — the directory is a tool's derived output, not a DEC-026 module
+     *       layout, and "a report directory holds JSON only" stays true ({@code GeneratorGuardTest});</li>
+     *   <li>{@code reportDir}, which only {@link #documentPointer()} and {@link #pointerFrom} read, is the
+     *       index directory itself: this pass writes no documents.</li>
+     * </ul>
+     *
+     * @param indexDir   the directory {@code classes.json} and its sidecars are written to
+     * @param moduleRoot the module the recorded paths are relative to
+     * @param sourceRoot the source root label recorded in the table's header — for a module whose types come
+     *                   from several roots, the module-relative roots joined with {@code ,}, because the
+     *                   field is a diagnostic and one table describes one module's type set
+     */
+    public static ClassIndex forPassAt(Path indexDir, Path moduleRoot, String sourceRoot) {
+        return forPassAt(indexDir, moduleRoot, sourceRoot, Clock.systemUTC());
+    }
+
+    /** {@link #forPassAt(Path, Path, String)} with an injectable clock, so a test can pin the timestamp. */
+    public static ClassIndex forPassAt(Path indexDir, Path moduleRoot, String sourceRoot, Clock clock) {
+        if (indexDir == null) {
+            throw new NullPointerException("indexDir");
+        }
+        String module = moduleRoot == null || moduleRoot.getFileName() == null
+                ? ""
+                : moduleRoot.getFileName().toString();
+        return new ClassIndex(indexDir, indexDir, moduleRoot, module,
+                sourceRoot == null ? "" : sourceRoot, false, clock);
+    }
+
+    /**
      * The nearest ancestor (inclusive) that is a {@code .jcodebuddy} <b>marker</b>, or {@code null}.
      *
      * <p>{@link JcodebuddyDirectory#nearestMarker} owns the rule, because a directory of that name is not
@@ -1224,8 +1266,50 @@ public final class ClassIndex {
             }
             return null;
         }
-        ClassIndex parsed = parse(text, reportDir, moduleRoot, sourceRoot, problems);
-        return parsed;
+        // Where the table lives, found the way a pass finds it: beside the module's `.jcodebuddy/`, not
+        // under the directory a caller happens to pass as `reportDir`. The sidecars are read from beside
+        // the table (`mtimes.json`, `imports.json`), so a reader that resolved the directory differently
+        // would read the table and silently miss both — which is what happened to the entity pass, whose
+        // report directory is `.jcodebuddy/metadata/entity` while the table is in `.jcodebuddy/index`.
+        Path jcodebuddy = nearestJcodebuddy(reportDir);
+        Path indexDir = jcodebuddy != null
+                ? jcodebuddy.resolve(INDEX_DIR_NAME)
+                : reportDir.resolve(INDEX_DIR_NAME);
+        return parse(text, indexDir, reportDir, moduleRoot, sourceRoot, problems);
+    }
+
+    /**
+     * Reads a table from an index directory the caller already knows — the reader half of
+     * {@link #forPassAt}.
+     *
+     * <p>Written and read through the same explicit directory, so a tool's own derived table is read back
+     * from where it was written. Passing the table's own directory to {@link #read} would not do that once
+     * the directory sits under a {@code .jcodebuddy} marker: the marker rule would send the reader to the
+     * <em>module's</em> index instead, which is a different table on a different tree.</p>
+     *
+     * @param indexFile   the {@code classes.json} to read; its directory supplies the sidecars
+     * @param moduleRoot  the module the table's paths are relative to
+     * @param problems    the caller's diagnostic list, or {@code null} to ignore refusals
+     * @return the table, or {@code null} when it is absent or this build cannot trust it
+     */
+    public static ClassIndex readAt(Path indexFile, Path moduleRoot, List<String> problems) {
+        if (indexFile == null || !Files.isRegularFile(indexFile)) {
+            if (problems != null) {
+                problems.add("no class index at " + indexFile);
+            }
+            return null;
+        }
+        String text;
+        try {
+            text = Files.readString(indexFile, StandardCharsets.UTF_8);
+        } catch (IOException unreadable) {
+            if (problems != null) {
+                problems.add("the class index at " + indexFile + " could not be read: " + unreadable.getMessage());
+            }
+            return null;
+        }
+        Path indexDir = indexFile.toAbsolutePath().normalize().getParent();
+        return parse(text, indexDir, indexDir, moduleRoot, null, problems);
     }
 
     /**
@@ -1373,7 +1457,16 @@ public final class ClassIndex {
         return annotations;
     }
 
-    private static ClassIndex parse(String text, Path reportDir, Path moduleRoot, Path sourceRoot,
+    /**
+     * Parses a table whose index directory the caller already knows.
+     *
+     * <p>{@code indexDir} is a parameter rather than a search result: it is the sidecar half of
+     * {@link #forPassAt}, and the one thing a reader must not re-derive differently from the writer. A
+     * caller that resolved the directory by the marker rule would read a table from one place and its
+     * sidecars from another — the entity pass's bug, recorded below — and a tool that owns its own derived
+     * output must be able to read that output back without the rule redirecting it.</p>
+     */
+    private static ClassIndex parse(String text, Path indexDir, Path reportDir, Path moduleRoot, Path sourceRoot,
                                     List<String> problems) {
         JsonNode root;
         try {
@@ -1403,15 +1496,6 @@ public final class ClassIndex {
             return null;
         }
 
-        // Where the table lives, found the way a pass finds it: beside the module's `.jcodebuddy/`, not
-        // under the directory a caller happens to pass as `reportDir`. The sidecars are read from beside
-        // the table (`mtimes.json`, `imports.json`), so a reader that resolved the directory differently
-        // would read the table and silently miss both — which is what happened to the entity pass, whose
-        // report directory is `.jcodebuddy/metadata/entity` while the table is in `.jcodebuddy/index`.
-        Path jcodebuddy = nearestJcodebuddy(reportDir);
-        Path indexDir = jcodebuddy != null
-                ? jcodebuddy.resolve(INDEX_DIR_NAME)
-                : reportDir.resolve(INDEX_DIR_NAME);
         ClassIndex index = new ClassIndex(indexDir, reportDir, moduleRoot,
                 root.path("module").asText(""), root.path("sourceRoot").asText(""),
                 false, Clock.systemUTC());

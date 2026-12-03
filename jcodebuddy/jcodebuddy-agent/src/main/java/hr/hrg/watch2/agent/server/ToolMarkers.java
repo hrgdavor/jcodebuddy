@@ -22,6 +22,9 @@ final class ToolMarkers {
     }
 
     static String ensure(Path projectRoot, AgentToolConfig config, Tool tool) {
+        if (tool.projectMarkers().isEmpty()) {
+            return "";
+        }
         String problem = config.annotationProblem();
         if (!problem.isBlank()) return problem;
         String packageName = config.annotationPackage();

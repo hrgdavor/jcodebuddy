@@ -41,6 +41,17 @@ public record AnnotationModel(String name, List<String> arguments) {
         return null;
     }
 
+    /** The written expression of one element, exactly as written, or {@code null} when absent. */
+    public String writtenArg(String element) {
+        for (String argument : arguments) {
+            int equals = argument.indexOf('=');
+            if (equals > 0 && argument.substring(0, equals).trim().equals(element)) {
+                return argument.substring(equals + 1).trim();
+            }
+        }
+        return null;
+    }
+
     /** A written string element, unquoted; {@code fallback} when absent. */
     public String stringArg(String element, String fallback) {
         return AnnotationFacts.stringArg(asTypeAnnotation(), element, fallback);

@@ -80,10 +80,16 @@
         <module>jcodebuddy/jcodebuddy-tool-java</module>
         <module>jcodebuddy/jcodebuddy-tool-hipster-ioc</module>
         <module>jcodebuddy/jcodebuddy-tool-hipster-entity</module>
+        <module>jcodebuddy/jcodebuddy-tool-hipster-sql</module>
         <!-- The standalone ECJ incremental compiler, rebuilt from the frozen watch group (step that gave
              jcodebuddy its own compile helper): a benchmark/dev-time compiler, with no watcher, no relaunch
              and no java-watch dependency. The change source is fs-meta, and the caller passes the files. -->
         <module>jcodebuddy/jcodebuddy-compile</module>
+        <!-- The planner's headless half: index a project into the engine's class index so a
+             dependency-aware compile plan can be computed from resolved type references. Separate from
+             jcodebuddy-compile because that module is bundled into the IntelliJ plugin and must stay
+             ECJ-only (`plans/ecj-parallel-compile.md` § R2). -->
+        <module>jcodebuddy/jcodebuddy-compile-plan</module>
         <module>benchmarks/fsmeta-auto-build</module>
         <!-- A runnable example, not a tested library: an fs-meta daemon batch recompiles the project sources with
              jcodebuddy-compile and reloads them in a fresh project-only classloader (examples/fsmeta-reload). It is
@@ -403,6 +409,16 @@
             </dependency>
             <dependency>
                 <groupId>hr.hrg.jcodebuddy</groupId>
+                <artifactId>jcodebuddy-tool-hipster-sql</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>hr.hrg.jcodebuddy</groupId>
+                <artifactId>hipster-sql-tooling</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>hr.hrg.jcodebuddy</groupId>
                 <artifactId>jwa-sidecar</artifactId>
                 <version>${project.version}</version>
             </dependency>
@@ -631,6 +647,25 @@
                     </plugin>
                 </plugins>
             </build>
+        </profile>
+        <!--
+            The patched compiler: `-Pcustom-ecj` builds every module against the JCodeBuddy ECJ patch set instead
+            of the upstream release. The patched artifact is installed under its own version by
+            `jcodebuddy/ecj-patches/patch.js` (see its README for the version and install options),
+
+                bun jcodebuddy/ecj-patches/patch.js          # build and install the patched artifact
+                mvn -Pcustom-ecj -pl :jcodebuddy-compile -am install     # records <ecj.version> in the installed POM
+                mvn install                                              # back to upstream
+
+            The version is a real, distinct artifact version rather than a classifier, so a POM, a plugin build or a
+            CI job selects it the same way it selects any other dependency version. A module that needs to know at
+            runtime whether it got the patched compiler asks `CustomEcj` (reflection), never the version string.
+        -->
+        <profile>
+            <id>custom-ecj</id>
+            <properties>
+                <ecj.version>3.46.100-jcb1</ecj.version>
+            </properties>
         </profile>
     </profiles>
 </project>

@@ -48,15 +48,99 @@ public final class FsMetaDaemonWatch implements AutoCloseable {
         }
     }
 
-    private static final int MAX_RECONNECT_ATTEMPTS = 3;
+    /**
+     * How many reconnects to attempt before giving up; {@code 0} means "until the caller stops us".
+     *
+     * <p>A subscription is a long-lived thing. Giving up after a few attempts turned a daemon restart, a sleep/wake
+     * cycle or an upgrade into a permanently disconnected tool, and the only trace was a client that silently vanished
+     * from the daemon's status. The default is therefore unlimited, with a backoff, and it ends only when the caller
+     * closes the watch.</p>
+     */
+    private static final int MAX_RECONNECT_ATTEMPTS = Integer.getInteger("jcodebuddy.watch.reconnectAttempts", 0);
     private static final long RECONNECT_DELAY_MS = 150;
+    /** The backoff ceiling, so a daemon that stays away is polled every few seconds rather than every 150 ms. */
+    private static final long RECONNECT_MAX_DELAY_MS = 5_000;
+
+    /**
+     * How often a quiet subscription proves it is still there.
+     *
+     * <p>The daemon answers {@code PING} with {@code PONG} and reports how long ago a client last spoke; a client that
+     * never sends anything is indistinguishable from one whose peer died. One 8-byte frame every twenty seconds.</p>
+     */
+    private static final long PING_INTERVAL_MS = Integer.getInteger("jcodebuddy.watch.pingSeconds", 20) * 1_000L;
 
     private final Path socket;
     private final PathFilter filter;
     private final Consumer<WatchBatch> listener;
     private final BatchObserver observer;
 
+    /**
+     * The build level this tool consumes. It publishes to {@code STAGE_LEVEL + 1}: a compiler listens to sources and
+     * reports the classes it wrote one level up, and a configured level keeps that pairing wherever it sits.
+     */
+    static final int STAGE_LEVEL = Integer.getInteger("jcodebuddy.stage.level", 0);
+
     private FsMetaClient client;
+
+    /**
+     * Publishes the files a build produced as an app batch for {@code stage} (FORMAT.socket.md § APP_BATCHES).
+     *
+     * <p>The names are workspace-relative; the daemon stats and hashes them and emits the stage batch for the next
+     * stage. A project without a {@code .fs-meta/build.json} declaration refuses the frames, which is why the caller
+     * checks for it first.</p>
+     *
+     * @return whether the batch was sent on an open connection
+     */
+    public boolean publishStageBatch(java.util.Collection<String> names) {
+        java.util.List<StageFile> files = new java.util.ArrayList<>(names.size());
+        for (String name : names) {
+            files.add(new StageFile(name, null));
+        }
+        return publishStageFiles(files);
+    }
+
+    /**
+     * One file a build produced, with the identity the compiler computed for it.
+     *
+     * <p>{@code hash} is the WyHash of the raw bytes, which is what the daemon's {@code hashMode: none} means: a
+     * class file is binary, so line-ending normalisation would be wrong for it. A null hash falls back to the
+     * name-only frame and the daemon hashes the file itself.</p>
+     */
+    public record StageFile(String name, Identity identity) {
+        public record Identity(long hash, long size, long mtimeNs) {
+        }
+    }
+
+    /**
+     * Publishes produced files with their identities, so the daemon does not read every generated file again.
+     *
+     * <p>Any file whose identity is missing makes the batch name-only: a mixed batch would mean some files are
+     * verified against a stat and others hashed, which is two rules on one frame set for no gain.</p>
+     */
+    public boolean publishStageFiles(java.util.Collection<StageFile> files) {
+        FsMetaClient current = client;
+        if (current == null || files.isEmpty()) {
+            return false;
+        }
+        boolean withIdentities = files.stream().allMatch(file -> file.identity() != null);
+        long batchId = System.nanoTime();
+        try {
+            current.appBatchStart(batchId, STAGE_LEVEL + 1, withIdentities);
+            for (StageFile file : files) {
+                if (withIdentities) {
+                    StageFile.Identity identity = file.identity();
+                    current.appBatchFileWithIdentity(batchId, file.name(), identity.hash(), identity.size(),
+                            identity.mtimeNs());
+                } else {
+                    current.appBatchFile(batchId, false, file.name());
+                }
+            }
+            current.appBatchEnd(batchId, 0);
+            return true;
+        } catch (java.io.IOException failed) {
+            return false;
+        }
+    }
     private Thread thread;
     private volatile boolean running;
 
@@ -67,6 +151,9 @@ public final class FsMetaDaemonWatch implements AutoCloseable {
     private String lastError = "";
     /** Whether the last refusal already triggered a head-resubscribe, so a persistent one cannot loop. */
     private boolean recoveryUsed;
+
+    /** How many reconnects this watch has performed; a daemon restart should show exactly one per restart. */
+    private long reconnects;
 
     /**
      * @param filter    what this consumer cares about; applied to every entry the daemon sends
@@ -106,6 +193,41 @@ public final class FsMetaDaemonWatch implements AutoCloseable {
         thread = new Thread(this::loop, "jcodebuddy-fsmeta-daemon");
         thread.setDaemon(true);
         thread.start();
+        // A quiet subscription still has to prove it is alive: the daemon reports the age of the last client frame,
+        // and a socket whose peer disappeared otherwise looks exactly like an idle one.
+        if (PING_INTERVAL_MS > 0) {
+            Thread pinger = new Thread(() -> heartbeat(PING_INTERVAL_MS), "jcodebuddy-fsmeta-ping");
+            pinger.setDaemon(true);
+            pinger.start();
+        }
+    }
+
+    /** Sends a PING on its own thread so a quiet connection is exercised and a dead one notices. */
+    private void heartbeat(long pingIntervalMs) {
+        while (running) {
+            try {
+                Thread.sleep(pingIntervalMs);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                return;
+            }
+            FsMetaClient current = client;
+            if (!running || current == null) {
+                return;
+            }
+            try {
+                current.ping();
+            } catch (IOException failed) {
+                // The write failed: the socket is gone. Closing it unblocks the reader, which then reconnects.
+                lastError = "keepalive failed: " + failed.getMessage();
+                try {
+                    current.close();
+                } catch (IOException ignored) {
+                    // Already unusable.
+                }
+                return;
+            }
+        }
     }
 
     /** Stops reading. Safe to call twice, and safe to call without {@link #start()}. */
@@ -159,6 +281,11 @@ public final class FsMetaDaemonWatch implements AutoCloseable {
     /** How many {@code batch-too-old}/{@code batch-gap} refusals turned into a full-read recovery. */
     public long recoveries() {
         return recoveries;
+    }
+
+    /** How many times the connection was re-established. */
+    public long reconnects() {
+        return reconnects;
     }
 
     /** The last transport failure, or an empty string. */
@@ -294,30 +421,34 @@ public final class FsMetaDaemonWatch implements AutoCloseable {
     }
 
     private boolean reconnect(long fromBatch) {
-        for (int attempt = 0; attempt < MAX_RECONNECT_ATTEMPTS; attempt++) {
+        long delay = RECONNECT_DELAY_MS;
+        for (int attempt = 1; MAX_RECONNECT_ATTEMPTS == 0 || attempt <= MAX_RECONNECT_ATTEMPTS; attempt++) {
             if (!running) {
                 return false;
             }
             try {
                 connect(fromBatch);
+                reconnects++;
                 return true;
             } catch (IOException failed) {
-                lastError = "cannot reconnect to " + socket + ": " + failed.getMessage();
+                lastError = "reconnect attempt " + attempt + " to " + socket + " failed: " + failed.getMessage();
                 try {
-                    Thread.sleep(RECONNECT_DELAY_MS);
+                    Thread.sleep(delay);
                 } catch (InterruptedException interrupted) {
                     Thread.currentThread().interrupt();
                     running = false;
                     return false;
                 }
+                delay = Math.min(delay * 2, RECONNECT_MAX_DELAY_MS);
             }
         }
         running = false;
+        lastError = "gave up reconnecting to " + socket + ": " + lastError;
         return false;
     }
 
     private void connect(long fromBatch) throws IOException {
-        FsMetaClient next = FsMetaClient.connect(socket, fromBatch);
+        FsMetaClient next = FsMetaClient.connect(socket, fromBatch, STAGE_LEVEL, false, 0, java.util.List.of(), java.util.List.of());
         FsMetaClient previous = client;
         client = next;
         if (previous != null) {

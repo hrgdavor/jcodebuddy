@@ -13,6 +13,7 @@ import com.intellij.ui.content.ContentFactory;
 import org.jetbrains.annotations.NotNull;
 
 import javax.swing.JButton;
+import javax.swing.JLabel;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
 import java.awt.BorderLayout;
@@ -37,25 +38,64 @@ public final class JcodeBuddyLogToolWindowFactory implements ToolWindowFactory, 
 
     static final String ID = "JCodeBuddy Build";
 
+    /** How many lines the view keeps. The file log keeps everything; this is what makes a resize cheap. */
+    private static final int MAX_LOG_LINES = 2_000;
+
+    /** One line's cap, so a dumped classpath cannot make a single row enormous. */
+    private static final int MAX_LINE_CHARS = 4_000;
+
+    private static java.util.List<String> tail(java.util.List<String> lines, int keep) {
+        if (lines.size() <= keep) {
+            return lines;
+        }
+        return new java.util.ArrayList<>(lines.subList(lines.size() - keep, lines.size()));
+    }
+
+    private static String capLine(String line) {
+        if (line.length() <= MAX_LINE_CHARS) {
+            return line;
+        }
+        return line.substring(0, MAX_LINE_CHARS) + " [truncated, see the log file]";
+    }
+
     @Override
     public void createToolWindowContent(@NotNull Project project, @NotNull ToolWindow toolWindow) {
         IncrementalLogService logs = IncrementalLogService.getInstance(project);
         IncrementalBuildService service = project.getService(IncrementalBuildService.class);
+        // No line wrap, ever: a wrapping JTextArea re-lays the whole document out on every resize, so a long build
+        // log made the tool window feel stuck for a second (measured 25.9 ms per resize at 1,000 lines, 0 ms without).
+        // The webview does not stall because a browser reflows only what it shows. Long lines scroll horizontally; the
+        // document is also trimmed to recent lines, so its cost cannot grow without bound.
+        java.util.ArrayDeque<String> pending = new java.util.ArrayDeque<>();
         JTextArea area = new JTextArea();
         area.setEditable(false);
-        area.setLineWrap(true);
-        area.setWrapStyleWord(true);
-        area.setText(String.join("\n", logs.snapshot()));
+        area.setLineWrap(false);
+        area.setWrapStyleWord(false);
+        area.setText(String.join("`n", tail(logs.snapshot(), MAX_LOG_LINES)));
 
         JButton rebuild = new JButton("Rebuild");
         rebuild.setToolTipText("Compile every source root again");
         rebuild.addActionListener(event -> service.rebuild());
+        JButton rebuildAllEcj = new JButton("Rebuild All (ECJ)");
+        rebuildAllEcj.setToolTipText("Recompile every source and rewrite any class file whose bytes differ from "
+                + "this compiler's output — restores the plugin's bytecode after Maven wrote its own");
+        rebuildAllEcj.addActionListener(event -> service.rebuildAllEcj());
+        JButton cleanRebuild = new JButton("Clean Rebuild");
+        cleanRebuild.setToolTipText("Full-build measurement: delete every compiled class file under the module "
+                + "outputs, then compile everything in one batch with no reuse. The log line is the honest "
+                + "from-scratch number to compare against Rebuild All (ECJ)");
+        cleanRebuild.addActionListener(event -> service.cleanRebuild());
         JButton retryFailed = new JButton("Retry Failed");
         retryFailed.setToolTipText("Retry only the files currently marked as failed, across all roots");
         retryFailed.addActionListener(event -> service.retryFailed());
         JButton listFailed = new JButton("List Failed");
         listFailed.setToolTipText("Log every failed file and its compiler diagnostic; copy from this log");
         listFailed.addActionListener(event -> service.listFailed());
+        JButton dumpChanged = new JButton("Dump Changed");
+        dumpChanged.setToolTipText("List the files behind the last pass's counts — changed/deleted sources and "
+                + "changed/unchanged class files. The log shows the first lines; the full list goes to "
+                + "last-pass.txt in the folder Open Log Folder opens");
+        dumpChanged.addActionListener(event -> service.dumpChanged());
         JButton stopWatch = new JButton("Stop Watch");
         stopWatch.setToolTipText("Drop the fs-meta subscription so Maven or a generator can rewrite sources "
                 + "and class outputs; Rebuild and Start Watch stay available");
@@ -96,19 +136,55 @@ public final class JcodeBuddyLogToolWindowFactory implements ToolWindowFactory, 
             stopWatch.setEnabled(!paused);
             startWatch.setEnabled(paused);
         };
-        Consumer<String> listener = line -> ApplicationManager.getApplication().invokeLater(() -> {
-            area.append(line);
-            area.append("\n");
-            area.setCaretPosition(area.getDocument().getLength());
+        Consumer<String> listener = line -> {
+            synchronized (pending) {
+                pending.addLast(line);
+                // A single pathological line (a dumped classpath entry) must not make the view wrap forever.
+                while (pending.size() > MAX_LOG_LINES) {
+                    pending.removeFirst();
+                }
+            }
+        };
+        logs.addListener(listener);
+        // One flush per 120 ms: the lines are appended in a single insertion, so a burst costs one layout pass.
+        javax.swing.Timer flush = new javax.swing.Timer(120, event -> {
+            java.util.List<String> batch = new java.util.ArrayList<>();
+            synchronized (pending) {
+                while (!pending.isEmpty()) {
+                    batch.add(pending.removeFirst());
+                }
+            }
+            if (batch.isEmpty()) {
+                return;
+            }
+            StringBuilder appended = new StringBuilder();
+            for (String line : batch) {
+                appended.append(capLine(line)).append('\n');
+            }
+            javax.swing.text.Document document = area.getDocument();
+            try {
+                area.append(appended.toString());
+                int excess = area.getLineCount() - MAX_LOG_LINES;
+                if (excess > 0) {
+                    int cut = area.getLineStartOffset(Math.min(excess, area.getLineCount() - 1));
+                    document.remove(0, cut);
+                }
+            } catch (javax.swing.text.BadLocationException ignored) {
+                // A trimmed document is still a readable one; the file log holds the full text.
+            }
+            area.setCaretPosition(document.getLength());
             updateWatchButtons.run();
         });
-        logs.addListener(listener);
+        flush.start();
         updateWatchButtons.run();
 
         JPanel actionRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 2));
         actionRow.add(rebuild);
+        actionRow.add(rebuildAllEcj);
+        actionRow.add(cleanRebuild);
         actionRow.add(retryFailed);
         actionRow.add(listFailed);
+        actionRow.add(dumpChanged);
         actionRow.add(stopWatch);
         actionRow.add(startWatch);
 
@@ -117,14 +193,48 @@ public final class JcodeBuddyLogToolWindowFactory implements ToolWindowFactory, 
         watchRow.add(refreshRoots);
         watchRow.add(refreshErrors);
 
+        JButton diagnose = new JButton("Diagnose");
+        diagnose.setToolTipText("Check the build state for the regressions this plugin has already had: "
+                + "class-hash store versus disk, source ledger, output stamps, classes no source can regenerate, "
+                + "Problems-view markers versus compiler diagnostics. Reads only; writes the full report under "
+                + ".jcodebuddy/cache");
+        diagnose.addActionListener(event -> service.diagnose());
         JPanel utilityRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 2));
+        utilityRow.add(diagnose);
         utilityRow.add(detailedClasspath);
         utilityRow.add(listRoots);
         utilityRow.add(openLog);
         utilityRow.add(clearLog);
 
+        JLabel buildState = new JLabel("\u25CF");
+        buildState.setForeground(new java.awt.Color(0x2E7D32));
+        buildState.setToolTipText("Idle, last build OK");
+        javax.swing.Timer stateTimer = new javax.swing.Timer(500, event -> {
+            boolean running = service.isBuildRunning();
+            java.awt.Color color;
+            String tip;
+            if (running) {
+                color = new java.awt.Color(0xFFC400); // yellow while building
+                tip = "Building…";
+            } else if (!service.lastBuildOk()) {
+                color = new java.awt.Color(0xC62828);
+                tip = "Last build failed";
+            } else {
+                color = new java.awt.Color(0x2E7D32);
+                tip = "Idle, last build OK";
+            }
+            if (!color.equals(buildState.getForeground()) || !tip.equals(buildState.getToolTipText())) {
+                buildState.setForeground(color);
+                buildState.setToolTipText(tip);
+            }
+        });
+        stateTimer.start();
+
         JPanel toolbar = new JPanel();
         toolbar.setLayout(new javax.swing.BoxLayout(toolbar, javax.swing.BoxLayout.Y_AXIS));
+        JPanel stateRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 2));
+        stateRow.add(buildState);
+        toolbar.add(stateRow);
         toolbar.add(actionRow);
         toolbar.add(watchRow);
         toolbar.add(utilityRow);
@@ -139,6 +249,7 @@ public final class JcodeBuddyLogToolWindowFactory implements ToolWindowFactory, 
             @Override
             public void dispose() {
                 logs.removeListener(listener);
+                stateTimer.stop();
             }
         });
         toolWindow.getContentManager().addContent(content);

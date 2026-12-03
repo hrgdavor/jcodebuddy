@@ -121,6 +121,12 @@ public final class WriteCoordinator {
         return hash(Files.readString(absolute));
     }
 
+    /**
+     * The <strong>webview write protocol</strong> digest: {@code sha256:<hex>} over the UTF-8 text a page
+     * presents before a write is allowed. This is the one permitted exception to AGENTS.md § 0.1 — the
+     * algorithm is named by the protocol itself and the JavaScript client computes the same value, so it is
+     * not this repository's content identity and must never be used as a cache key or stored checksum.
+     */
     public static String hash(String text) {
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");

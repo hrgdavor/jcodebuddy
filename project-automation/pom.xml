@@ -32,7 +32,7 @@
         <dependency>
             <groupId>hr.hrg</groupId>
             <artifactId>fs-meta</artifactId>
-            <version>0.3.6</version>
+            <version>0.3.15</version>
         </dependency>
         <!-- `SourceFiles` matches with git's wildmatch, from the project that owns it (DEC-051), the
              same artifact `fs-meta` consumes. Declared here because this module imports it directly,

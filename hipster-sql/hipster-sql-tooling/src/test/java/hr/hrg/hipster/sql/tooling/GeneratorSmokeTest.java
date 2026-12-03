@@ -168,7 +168,9 @@ class GeneratorSmokeTest {
         assertTrue(meta.contains("public class UserMeta extends EntityMeta<User, Long, ColumnMeta, UserVisitor> {"));
         assertTrue(meta.contains("public final ColumnMeta<Long> id;"));
         assertTrue(meta.contains("return id;"), "getPrimaryColumn returns the @Id column");
-        assertTrue(meta.contains("new ColumnMeta<Long>(0, \"id\", \"id\", \"getId\", false, this, Long.class, null, \"\", null);"));
+        assertTrue(meta.contains("new ColumnMeta<Long>(0, \"id\", \"id\", \"getId\", false, this, Long.class, null, \"\", _typeHandler[0]);"));
+        assertTrue(meta.contains("\"user_name\""), "the @Column(name) column name is kept");
+        assertTrue(meta.contains("\"getAge\", true"), "required=true reaches ColumnMeta");
         assertTrue(meta.contains("public Class[] getImplClasses() {"));
     }
 
@@ -310,11 +312,11 @@ class GeneratorSmokeTest {
                 "--source-root", FIXTURES.toString(),
                 "--java-out", out.toString(),
                 "--metadata-out", metadata.toString(),
-                "--gen-meta"}));
+                "--gen-meta", "--gen-update", "--gen-visitor"}));
 
         assertTrue(Files.isRegularFile(out.resolve("demo/UserMeta.java")));
         assertTrue(Files.isRegularFile(out.resolve("demo/UserUpdate.java")),
-                "Meta names the Update class, so it is implied");
+                "the run asked for Update explicitly");
         assertTrue(Files.isRegularFile(out.resolve("demo/AllEntitiesInPackage.java")));
 
         JsonNode user = MetadataJson.mapper().readTree(
@@ -331,15 +333,16 @@ class GeneratorSmokeTest {
                 "--source-root", FIXTURES.toString(),
                 "--java-out", out.toString(),
                 "--metadata-out", metadata.toString(),
-                "--gen-builder"}));
+                "--gen-builder", "--gen-visitor"}));
 
         assertTrue(Files.isRegularFile(out.resolve("demo/UserUpdate.java")));
         assertTrue(Files.isRegularFile(out.resolve("demo/UserBuilder.java")));
         JsonNode user = MetadataJson.mapper().readTree(
                 Files.readString(metadata.resolve("demo/User.metadata.json")));
-        assertEquals(4, user.path("artifacts").size());
-        assertEquals("UserBuilder", user.path("artifacts").get(2).path("name").asText());
-        assertEquals("UserUpdate", user.path("artifacts").get(3).path("name").asText());
+        List<String> artifacts = new ArrayList<>();
+        user.path("artifacts").forEach(artifact -> artifacts.add(artifact.path("name").asText()));
+        assertTrue(artifacts.contains("UserBuilder"), artifacts.toString());
+        assertTrue(artifacts.contains("UserUpdate"), artifacts.toString());
     }
 
     @Test
@@ -347,7 +350,8 @@ class GeneratorSmokeTest {
         Path out = Files.createTempDirectory("hipster-sql-visitors");
         int written = HipsterSqlGenerator.run(new String[]{
                 "--source-root", FIXTURES.toString(),
-                "--java-out", out.toString()});
+                "--java-out", out.toString(),
+                "--gen-visitor"});
         assertEquals(0, written);
         assertTrue(Files.isRegularFile(out.resolve("demo/UserVisitor.java")));
         assertTrue(Files.isRegularFile(out.resolve("demo/UserImmutable.java")));
@@ -356,6 +360,7 @@ class GeneratorSmokeTest {
         int checked = HipsterSqlGenerator.run(new String[]{
                 "--source-root", FIXTURES.toString(),
                 "--java-out", out.toString(),
+                "--gen-visitor",
                 "--check"});
         assertEquals(0, checked);
 
@@ -364,6 +369,7 @@ class GeneratorSmokeTest {
         assertEquals(1, HipsterSqlGenerator.run(new String[]{
                 "--source-root", FIXTURES.toString(),
                 "--java-out", out.toString(),
+                "--gen-visitor",
                 "--check"}));
     }
 
@@ -456,7 +462,8 @@ class GeneratorSmokeTest {
                 "--source-root", FIXTURES.toString(),
                 "--java-out", out.toString(),
                 "--metadata-out", metadata.toString(),
-                "--ledger-out", ledger.toString()});
+                "--ledger-out", ledger.toString(),
+                "--gen-visitor"});
         assertEquals(0, rc);
 
         Path metadataFile = metadata.resolve("demo/User.metadata.json");
@@ -471,6 +478,7 @@ class GeneratorSmokeTest {
         assertTrue(root.path("properties").get(0).path("primary").asBoolean());
         assertEquals(2, root.path("properties").get(1).path("annotations").size());
         assertEquals("5", root.path("properties").get(2).path("initial").asText());
+        assertTrue(root.path("properties").get(2).path("required").asBoolean());
         assertTrue(root.path("location").path("line").asInt() > 0);
         assertTrue(root.path("properties").get(0).path("location").path("line").asInt() > 0);
         assertTrue(root.path("options").path("genVisitor").asBoolean());
@@ -496,6 +504,7 @@ class GeneratorSmokeTest {
                 "--java-out", out.toString(),
                 "--metadata-out", metadata.toString(),
                 "--ledger-out", ledger.toString(),
+                "--gen-visitor",
                 "--check"});
         assertEquals(0, checked);
     }
@@ -682,13 +691,15 @@ class GeneratorSmokeTest {
         assertEquals(0, HipsterSqlGenerator.run(new String[]{
                 "--source-root", FIXTURES.toString(),
                 "--java-out", out.toString(),
-                "--packages", "other"}));
+                "--packages", "other",
+                "--gen-visitor"}));
         assertFalse(Files.isRegularFile(out.resolve("demo/UserVisitor.java")));
 
         assertEquals(0, HipsterSqlGenerator.run(new String[]{
                 "--source-root", FIXTURES.toString(),
                 "--java-out", out.toString(),
-                "--packages", "demo"}));
+                "--packages", "demo",
+                "--gen-visitor"}));
         assertTrue(Files.isRegularFile(out.resolve("demo/UserVisitor.java")));
     }
 

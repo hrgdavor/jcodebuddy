@@ -53,6 +53,9 @@ with `ne-drag` / `ne-nodrag`, and only after nodditor's `ResizeObserver` publish
 does the page place the columns and rows and draw the connectors. The title is the drag handle; the
 metadata line and the eight ports are non-drag areas.
 
+The host applies the dark/green/blue selection highlights by listening to nodditor's
+`ne-selection-change` event; it does not replace `selectBlocks`.
+
 The graph's **out** port is the type/group that owns the dependency: the edge leaves it because it
 references the target. The **in** port is the target: another unit depends on it. So
 
@@ -109,6 +112,19 @@ The mode and selected dependency are URL parameters for sharing:
 /app/cycles.html?mode=module
 /app/cycles.html?node=demo.chat.chatapp.ChatAppStore
 ```
+
+## Compile plan (shared model)
+
+The model lives in [`src/model.mjs`](src/model.mjs) and is pure (no DOM, no `window`), because the page is no
+longer its only reader: `bun scripts/compile-plan.js plan` imports it to compute the parallel-compile plan of
+[`plans/ecj-parallel-compile.md`](../../plans/ecj-parallel-compile.md) P1. The page uses `buildModel`; the
+planner uses `plan`, which takes the same indexed modules plus `type-refs.json` and returns a
+compilation-unit graph: SCCs, per-module layers, dependency-ordered groups, cycle statistics and a wall-time
+estimate (a hint, labelled as one). Its output is `plan.json`/`plan.md` under the planner's `--out`.
+
+The two views share one Tarjan implementation and one cycle definition on purpose: the page answers "which
+types cannot be separated", the planner answers "which files compile together, and in what order", and they
+had better agree about what a cycle is.
 
 ## Interpretation
 

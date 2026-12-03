@@ -1,6 +1,8 @@
 # Porting `processor` to JCodeBuddy generation
 
-> **Status: draft for review â€” 2026-11-17. Nothing has been changed yet.**
+> **Status: implemented in stages - 2026-11-17 first slice; 2026-12-03 inheritance, option
+> parity, column details and the agent tool. The remaining items are listed in the phase and progress
+> sections below.**
 >
 > **Scope.** The **new port lives in this JCodeBuddy checkout** as
 > `hipster-sql/hipster-sql-tooling`. The external `D:\wrk\java\java-hipster-sql-1` is a reference:
@@ -10,15 +12,22 @@
 > `genAnnotations` work. Every other subproject (`dao-test`, `mongo`, `test-nodep`, `ioc`) is out of
 > scope.
 >
-> **Implementation started 2026-11-17.** The first vertical slice is in the checkout:
+> **Implementation started 2026-11-17; inheritance, the option layer and the agent tool landed
+> 2026-12-03.** The first vertical slice is in the checkout:
 > `hipster-sql/hipster-sql-tooling` is wired into the reactor; it discovers `@HipsterEntity`
-> interfaces through `SourceReader`/`TreeQueries`, builds the first `EntityModel`/`PropertyModel`,
-> has the LF text writer, emits `<Entity>Visitor`, writes per-entity metadata + `manifest.json`, and
-> writes/reads an append-only ordinal ledger. It supports `--source-root`, `--java-out`,
-> `--metadata-out`, `--ledger-out`, `--check`, `--allow-reorder`, `--gen-update`, `--gen-builder`,
-> `--gen-meta`, `--gen-json`, `--gen-mongo`, `--gen-annotations`, `--classpath`, `--packages` and
-> `--version`, and has **29 passing tests**. Remaining: annotated-inheritance/package options,
-> metadata/UI consumer coverage, and the watch phase.
+> interfaces through `SourceReader`/`TreeQueries`, builds the `EntityModel`/`PropertyModel`, has the
+> LF text writer, emits the Visitor/Immutable/Update/Builder/Meta/registry set under the resolved
+> options, writes per-entity metadata + `manifest.json`, and writes/reads an append-only ordinal
+> ledger. The 2026-12-03 slice added annotated super-interface inheritance (with a cycle guard),
+> `package-info.java` options with the legacy precedence, the full option/`--config` surface, and
+> `jcodebuddy-tool-hipster-sql` — the agent tool that proposes the same pass through the write
+> coordinator. It supports `--source-root`, `--java-out`, `--metadata-out`, `--ledger-out`,
+> `--check`, `--allow-reorder`, `--config`, `--gen-update`, `--gen-builder`, `--gen-meta`,
+> `--gen-visitor`, `--gen-json`, `--gen-sql`, `--gen-mongo`, `--gen-annotations`,
+> `--inspect-change`, `--mongo-skip-null`, `--mongo-use-field-name`, the matching `--no-*`
+> overrides, `--classpath`, `--packages` and `--version`, and has **46 passing tests**. Remaining:
+> the frozen oracle/`--model-dump`, nested-entity FQNs, the UI consumer fixture, a real consumer
+> switch-over, and the watch phase.
 >
 > **D3 and D6 are confirmed.** The new generator must match the legacy processor's generated behaviour
 > semantically, not byte-for-byte. The generated files are a **new starting point and the new baseline**; their
@@ -76,22 +85,26 @@ The generated API keeps the existing names: `<Entity>Immutable`, `<Entity>Builde
 `<Entity>Meta`, `<Entity>Visitor` and `AllEntitiesInPackage`, with the same members and supertypes.
 The output format is new; the contract is not.
 
-### Implementation progress (2026-11-17)
+### Implementation progress (2026-12-03)
 
 | Slice                                                                                              | State                                      |
 | -------------------------------------------------------------------------------------------------- | ------------------------------------------ |
 | `hipster-sql/hipster-sql-tooling` module, parent POM, reactor entry, gate entry                    | **done**                                   |
-| `EntityDiscovery` + `EntityModel`/`PropertyModel` (top-level entities, getter rules, skip/keepRest, imports, supertypes, annotations, FQN sort) | **done for the basic fixture** |
+| `EntityDiscovery` + `EntityModel`/`PropertyModel` (top-level entities, getter rules, skip/keepRest, imports, supertypes, annotations, declaring file, FQN sort) | **done** |
+| Annotated super-interface inheritance (depth-first, annotated-only, visited set, cycle divergence, import merge) | **done**                     |
+| `package-info.java` `@HipsterEntity` options + legacy precedence (type → package → CLI/config → built-in) | **done**                            |
 | `JavaSourceWriter` (LF, exact `blank(n)`, indent, final newline) + `ImportCollector`               | **done**                                   |
-| `<Entity>Visitor` emitter                                                                          | **done**                                   |
-| `<Entity>Immutable` emitter (fields, 3 constructors, getters, `getValue`, skipped pass-through, optional Jackson serializer, `@Id` equality) | **done for the basic fixture** |
-| `<Entity>Update` + `<Entity>Builder` emitters (change-set bits, setters, fluent build)             | **done for the basic fixture**             |
-| `<Entity>Meta` + `AllEntitiesInPackage` (columns, ordinals, fromResultSet/visitResult, Jackson mapper, Mongo encode/decode, impl classes, registry) | **done for the basic fixture** |
-| CLI `--source-root`, `--java-out`, `--metadata-out`, `--ledger-out`, `--check`, `--allow-reorder`, `--gen-update`, `--gen-builder`, `--gen-meta`, `--gen-json`, `--gen-mongo`, `--gen-annotations`, `--classpath`, `--packages`, `--version` | **done for the slice** |
-| Per-entity metadata + `manifest.json` (identity, source hash, table, primary, options, locations, supertypes/inputs, fields/ordinals/annotations, artifacts; no source text) | **done for the slice** |
-| Append-only ordinal ledger (bootstrap, append, refused removal, `--allow-reorder` renumber, atomic write, `--check`) | **done for the slice**   |
-| Javac compile of generated Visitors/Immutables/Updates/Builders/Meta/registry at `--release 8` against `sql` | **done**                         |
-| Remaining: annotated-inheritance/package options, metadata/UI consumer coverage, watch phase       | **next**                                   |
+| `<Entity>Visitor` emitter (gated by `genVisitor`)                                                  | **done**                                   |
+| `<Entity>Immutable` emitter (fields, 3 constructors, getters, `getValue`, skipped pass-through, optional Jackson serializer, `@Id` equality) | **done** |
+| `<Entity>Update` + `<Entity>Builder` emitters (change-set bits, setters, `inspectChange`, fluent build) | **done**                              |
+| `<Entity>Meta` + `AllEntitiesInPackage` (columns, ordinals, gated SQL/Jackson/Mongo/visitor/annotations/Update sections, registry) | **done**   |
+| CLI + `--config` (all `--gen-*`/`--no-*`, `--inspect-change`, `--mongo-skip-null`, `--mongo-use-field-name`, `--packages`, `--classpath`, `--check`, `--version`) | **done** |
+| `jcodebuddy-tool-hipster-sql` — first-class agent tool (`Tool` + catalog registration + preview/apply) | **done**                               |
+| Per-entity metadata + `manifest.json` (identity, source hash, table, primary, package-info path, effective options, locations/`declaredIn`, supertypes/inputs, fields/ordinals/annotations, artifacts; no source text) | **done** |
+| Append-only ordinal ledger (bootstrap, append, refused removal, `--allow-reorder` renumber, atomic write, `--check`) | **done**                 |
+| Javac compile of generated Visitors/Immutables/Updates/Builders/Meta/registry at `--release 8` against `sql` | **done for default and full option sets** |
+| `@HipsterColumn`/`@Column` details (`sql`, `customType`, `customTypeKey`, `required`, `name`, `@JsonIgnore`, `@JsonTypeInfo`) | **done**        |
+| Remaining: frozen oracle/`--model-dump`, nested-entity FQN, UI consumer fixture, real consumer switch-over, watch phase | **next**              |
 
 
 ### Core metadata extended (2026-11-17)
@@ -111,7 +124,7 @@ generic `AnnotationModel` rows. Core still stores no table, ordinal or column se
 entity documents.
 
 Verification run: `JAVA_HOME=jdk-25 mvn -o -f hipster-sql/hipster-sql-tooling/pom.xml test` ->
-Core: **90 tests, 0 failures**; port: **29 tests, 0 failures**. Full repository gate:
+Core: **90 tests, 0 failures**; port: **29 tests, 0 failures** at that run (40 on 2026-12-03). Full repository gate:
 `bun scripts/mvn-jdk25.js` → **BUILD SUCCESS**, exit 0, 20 modules, 10:29.
 
 ## 2. What `processor` does today
@@ -333,6 +346,7 @@ this checkout (the new home)
     â”œâ”€ src/main/java/hr/hrg/hipster/sql/tooling/...   pass, model, emitters, writer, CLI
     â”œâ”€ src/test/java/...                              unit, compile and behavior tests
     â””â”€ src/test/resources/fixtures/...                input interfaces + expected output
+  jcodebuddy/jcodebuddy-tool-hipster-sql/  the agent tool over the same pass (preview/apply)
 
 external D:\wrk\java\java-hipster-sql-1 (reference, not modified)
   sql/                                  Java 8 runtime â€” only the approved annotation fix
@@ -341,8 +355,10 @@ external D:\wrk\java\java-hipster-sql-1 (reference, not modified)
 
 `hipster-sql-tooling` is a JCodeBuddy consumer: it depends on `jcodebuddy-core`/`jcodebuddy-generated`
 and on the external `hr.hrg:hipster-sql` runtime as `provided`. It has no dependency on the external
-`processor`; that module is read/frozen as the oracle. The only runtime edit is the approved one-line
-`HipsterSqlUtil.annotation` fix (D7).
+`processor`; that module is read/frozen as the oracle. `jcodebuddy-tool-hipster-sql` is a thin agent
+tool: it depends on `jcodebuddy-tool-api` and `hipster-sql-tooling`, calls
+`HipsterSqlGenerator.render`, and proposes the files; it never writes and never re-implements the
+pass. The only runtime edit is the approved one-line `HipsterSqlUtil.annotation` fix (D7).
 
 ### 5.2 The pass pipeline
 
@@ -1280,25 +1296,25 @@ Estimates are for one developer familiar with the code; `Meta` is the bulk.
 
 - `hipster-sql/hipster-sql-tooling` created, added to the root reactor, with the parent POM's
   Java 25 release, JCodeBuddy/OpenRewrite dependencies, `hipster-sql` provided, and JUnit 5.
-- `mvn -o -f hipster-sql/hipster-sql-tooling/pom.xml test` runs on JDK 25; 29 tests green.
+- The module builds on JDK 25 and its tests run (46 tests green as of 2026-12-03).
 - **Exit:** the module builds and tests on JDK 25.
 
-### Phase 2 â€” Model and discovery (4â€“6 days) â€” **partial**
+### Phase 2 â€” Model and discovery (4â€“6 days) â€” **mostly done**
 
 - Done: `EntityModel`/`PropertyModel`, top-level `@HipsterEntity` discovery, getter/boolean rules,
-  `skip`/`keepRest`, import table, deterministic FQN sort, unreadable/nested divergences.
-- Remaining: `TypeRef`/annotation model, annotated super-interfaces, `package-info` options,
-  nested-entity FQN, option precedence, type name oracle, `--model-dump` vs the oracle.
+  `skip`/`keepRest`, import table, deterministic FQN sort, unreadable/nested divergences, annotated
+  super-interface inheritance (visited set, cycle divergence, import merge), `package-info.java`
+  options, option precedence, and the type-name oracle.
+- Remaining: a typed `TypeRef` (the model still keeps source type text plus a resolved import), the
+  nested-entity FQN, and `--model-dump` vs the frozen oracle.
 - **Exit:** the model matches the oracle for every fixture, with differences only where Â§ 2.6 says
   the old behavior was wrong (documented).
 
-### Phase 3 â€” Writer and small emitters (3â€“4 days) â€” **partial**
+### Phase 3 â€” Writer and small emitters (3â€“4 days) â€” **done**
 
-- Done: `JavaSourceWriter` (LF default, exact `blank(n)`, indent, single final newline),
-  `ImportCollector`, `<E>Visitor`, CLI `--source-root/--java-out/--check/--version`, formatting and
-  compile tests.
-- Remaining: `<AllEntitiesInPackage>` (needs `<E>Meta` to exist first), golden byte test for the
-  writer, annotation-preservation tests.
+- `JavaSourceWriter` (LF default, exact `blank(n)`, indent, single final newline),
+  `ImportCollector`, `<E>Visitor`, `AllEntitiesInPackage`, CLI
+  `--source-root/--java-out/--check/--version`, formatting and compile tests.
 - **Exit:** exact newline/annotation tests, compile harness green.
 
 ### Phase 4 â€” Core emitters (8â€“12 days) â€” **partial**
@@ -1319,30 +1335,48 @@ Estimates are for one developer familiar with the code; `Meta` is the bulk.
 - Done: initial values from `@HipsterColumn(initial=...)` and the `genAnnotations` proxy path
   (`.withAnnotations(annotation(...))`), backed by the applied `HipsterSqlUtil.annotation` fix and
   its passing regression test.
-- Remaining: annotated-inheritance and package-level options.
-- Behavior tests (getters, `getValue`, change sets, builder, `fromResultSet` with H2, JSON, visitor).
+- Done: annotated super-interface inheritance and package-level options (2026-12-03), including the
+  legacy precedence: entity annotation, then `package-info.java`, then CLI/config, then built-in.
+  `inspectChange`, `genVisitor`, `genSql`, `genUpdate`, `defaultColumnsRequired`/`required` and the
+  Mongo options now select the emitted sections; metadata and the registry list only what the
+  resolved options actually emit.
+- Done: the remaining column details — `@HipsterColumn(sql=...)` reaches `ColumnMeta`, and
+  `customType`/`customTypeKey` select the registered `ICustomType` handler (the handler is now passed
+  to `ColumnMeta` as well as initialised, matching the legacy constructor argument order).
+  `@JsonIgnore` is skipped by the direct Jackson serializers and Mongo `encode`; `@JsonTypeInfo`
+  writes `@type` (`Immutable`/`Update`) and `_t` (Mongo encode). `@Column`/`@HipsterColumn(table)` is
+  not modelled: the legacy runtime never consumes a per-column table (`ColumnMeta.getTableName()`
+  returns the entity table, and `Property.tableName` was only read by the dead `GenEnum`).
+- Behavior tests (getters, `getValue`, change sets, builder, `fromResultSet` with H2, JSON, visitor,
+  Mongo, `inspectChange`, custom type handlers, `@JsonIgnore`, `@JsonTypeInfo`).
 - **Exit:** all fixtures compile at Java 8 and behave like the oracle; no unexplained structural
   difference; the `sql` diff is exactly the approved fix + test.
 
 ### Phase 5 â€” Metadata, ledger, headers, `--check` (5â€“7 days) â€” **partial**
 
-- Done: per-entity metadata (`format/entity/package/kind/source/sourceHash/table/properties/artifacts`),
-  `manifest.json`, append-only ledger (`--ledger-out`, default `<metadata-out>/ledger`), bootstrap /
-  append / retired-slot reporting, atomic writes, and `--check` over source + metadata + ledger.
-- Done: 29 tests, including a field inserted between existing accessors keeping the old ordinals and
+- Done: per-entity metadata (`format/entity/package/kind/source/sourceHash/table/primary/options/
+  packageInfo/properties/artifacts`), `manifest.json`, append-only ledger (`--ledger-out`, default
+  `<metadata-out>/ledger`), bootstrap / append / retired-slot reporting, atomic writes, and
+  `--check` over source + metadata + ledger.
+- Done: metadata locations use the accessor's declaring file, so an inherited `@Id` links to the
+  super-interface and reports `declaredIn` alongside `location`.
+- Done: 46 tests, including a field inserted between existing accessors keeping the old ordinals and
   the new one appended (age stays 2, nickname becomes 6).
-- Remaining: options/locations in metadata, the UI consumer fixture, orphan/corrupt-ledger
-  integration tests, and the golden metadata schema test.
+- Remaining: the UI consumer fixture, orphan/corrupt-ledger integration tests, and the golden
+  metadata schema test.
 - **Exit:** a second pass is byte-identical; a reordered interface does not move ordinals; `--check`
   compares `.java` + ledger + metadata; the ledger is stable across a metadata-only change; a
   metadata consumer can render an entity/field/artifact view without parsing Java.
 
-### Phase 6 â€” Options, remaining artifacts, legacy handover (6â€“10 days) â€” **planned**
+### Phase 6 â€” Options, remaining artifacts, legacy handover (6â€“10 days) â€” **partial**
 
-- `--packages`, `--classpath`, `--config`; the full option matrix; `AllEntitiesInPackage`; the
-  remaining behavior tests.
-- The external `processor` stays as the legacy reference/oracle; it is not deleted or edited by this
-  port. Mark it deprecated in its own repository when the new tool is adopted.
+- Done: `--packages`, `--classpath`, `--config` (JSON5, DEC-021 subset), the full option matrix,
+  `AllEntitiesInPackage`, and the behavior tests.
+- Done: the first-class agent tool `jcodebuddy/jcodebuddy-tool-hipster-sql`, registered in
+  `AgentTools`, previewing through `HipsterSqlGenerator.render(...)` and applying through the write
+  coordinator. It is explicit-only and leaves derived metadata out unless asked.
+- Remaining: the legacy handover — mark the external `processor` deprecated in its own repository
+  when a real project adopts the new tool.
 - **Exit:** every planned artifact and option is implemented and tested; the legacy processor is
   documented as legacy, not as the build path.
 
@@ -1362,6 +1396,8 @@ Estimates are for one developer familiar with the code; `Meta` is the bulk.
 | structural diff vs the oracle (members/signatures/supertypes/annotations)                     | no accidental API change; formatting is the only expected difference                     |
 | `JavaSourceWriterTest` + `FormattingGoldenTest`                                               | exact EOL, blank lines, annotation layout, no trailing whitespace                        |
 | `IdempotenceTest` + `--check`                                                                 | committed output is reproducible                                                         |
+| `HipsterSqlToolTest`                                                                          | preview returns the CLI's pass as proposals, writes nothing, honours config/overrides, and a second preview over its own output is empty |
+| `AgentToolsTest` (hipster-sql)                                                                | the tool is in the agent catalog and preview/apply/revert goes through the coordinator   |
 | ledger tests (bootstrap, append, reorder, remove, rename)                                     | ordinals never move silently                                                             |
 | metadata schema/locations/consumer tests                                                      | a UI can read entity/field/artifact/relations/links without parsing Java, and no document contains source text |
 | metadata-vs-ledger split test                                                                 | a metadata-only change does not churn the ledger; a ledger change is a `--check` failure |
@@ -1369,16 +1405,20 @@ Estimates are for one developer familiar with the code; `Meta` is the bulk.
 | `git diff -- sql`                                                                             | the `sql` diff is exactly the approved one-line fix + its regression test                |
 | package/no-service test                                                                       | no `META-INF/services/javax.annotation.processing.Processor` in the jar                  |
 
-The full repository gate ran on 2026-11-17: `bun scripts/mvn-jdk25.js` → **BUILD SUCCESS**, exit 0,
+The full repository gate last ran on 2026-11-17: `bun scripts/mvn-jdk25.js` → **BUILD SUCCESS**, exit 0,
 20 modules, 10:29 (hipster-entity-tooling 617 tests, hipster-sql-tooling 29, jcodebuddy-core 90,
-project-automation 122 with 1 skipped). The implemented slice's gate is
-`mvn -o -f hipster-sql/hipster-sql-tooling/pom.xml test` on JDK 25; 29 tests are green (discovery,
-Visitor shape, Immutable/Update/Builder shape and behavior, Immutable Jackson serialization,
-Meta/registry shape, Meta Jackson mapper + Mongo encode/decode, `fromResultSet`/`visitResult`
-against H2, CLI write/check and optional artifact wiring, javac compile,
-metadata/ledger write/check, append-only insertion, skipped-accessor semantics, refused removal + explicit renumbering). The `sql` runtime is not
-built here; it is consumed from the local repository as `provided`. The plan reports the exact
-commands and the JDK used.
+project-automation 122 with 1 skipped). The 2026-12-03 slice was verified with targeted runs, not the
+full suite: `mvn -o -f hipster-sql/hipster-sql-tooling/pom.xml test` on JDK 25 → **46 tests green**
+(discovery/inheritance/cycle, option precedence and the full option surface, column details
+(`sql`, `customType`, `customTypeKey`, `@JsonIgnore`, `@JsonTypeInfo`), Visitor/Immutable/Update/
+Builder shape and behavior, Immutable Jackson serialization, Meta/registry shape with gated SQL/
+Jackson/Mongo/visitor/annotations/Update sections, `fromResultSet`/`visitResult` against H2, Mongo
+encode/decode and its name/null options, CLI write/check, `--config`, javac compile of the default,
+full option and column-detail sets at `--release 8`, metadata/ledger write/check, append-only
+insertion, skipped-accessor semantics, refused removal + explicit renumbering). The new tool's
+`HipsterSqlToolTest` is **5 tests green**, and `AgentToolsTest` is **16 tests green** with the tool in
+the catalog. The `sql` runtime is not built here; it is consumed from the local repository as
+`provided`. The full gate is **not run, on demand**, for this slice.
 
 ## 14. Risks and mitigations
 

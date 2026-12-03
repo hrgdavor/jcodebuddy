@@ -64,6 +64,7 @@ export const GATE_MODULES = [
   'jcodebuddy-watch',
   'jcodebuddy-ipc',
   'jcodebuddy-compile',
+  'jcodebuddy-compile-plan',
   'jcodebuddy-meta',
   'jcodebuddy-meta-mcp',
   'hipster-entity-api',

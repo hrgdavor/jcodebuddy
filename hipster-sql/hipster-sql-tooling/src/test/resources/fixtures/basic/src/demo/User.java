@@ -17,7 +17,7 @@ public interface User {
     @javax.persistence.Column(name = "user_name")
     List<String> getName();
 
-    @HipsterColumn(initial = "5")
+    @HipsterColumn(initial = "5", required = hr.hrg.hipster.sql.BooleanEnum.TRUE)
     int getAge();
 
     boolean hasSomething();

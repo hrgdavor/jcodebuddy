@@ -58,6 +58,50 @@ public final class TypeReferenceExtractor {
         return List.copyOf(sites);
     }
 
+    /**
+     * Resolves the type names a file's <strong>bodies</strong> use, not just its declarations.
+     *
+     * <p>The row-level {@link #of} sees what a declaration names: supertypes, field and method signatures,
+     * annotations. It cannot see a type used only inside a method body — a {@code X.class} literal passed to a
+     * varargs call, a cast, a {@code new}. Measured on a real project (2026-11-27): a generated aggregator whose
+     * whole body is {@code toArray(X.class, Y.class, …)} had <strong>no edges at all</strong>, so it was planned
+     * into layer 0 and compiled before the {@code X}/{@code Y} sources existed — 564 ECJ diagnostics that read
+     * like an inference bug in ECJ but were a missing edge in the plan.</p>
+     *
+     * <p>{@code names} is every identifier and field-access name the file uses (the caller walks the tree; this
+     * class owns resolution). Only names that resolve to a type <strong>this index declares</strong> become
+     * sites: a name that is a local, a method, or a library type contributes no edge, and an unresolved name is
+     * dropped rather than inflating the unresolved count — the point here is the compile graph, and the row
+     * extractor already reports what a declaration could not resolve.</p>
+     *
+     * <p>Over-approximation is deliberate and safe: an extra edge can only delay or merge a group, never make a
+     * group compile before something it needs.</p>
+     */
+    public static List<TypeReferenceSite> bodyOf(String ownerFqn, String packageName, List<String> imports,
+                                                 Set<String> names, TypeResolver resolver) {
+        if (names == null || names.isEmpty()) {
+            return List.of();
+        }
+        Context context = new Context(packageName == null ? "" : packageName, imports, resolver);
+        List<TypeReferenceSite> sites = new ArrayList<>();
+        for (String name : names) {
+            TypeReference reference = resolve(name, null, context);
+            if (reference.status() != TypeReference.Resolution.RESOLVED || reference.resolvedFqn() == null) {
+                continue;
+            }
+            // The module's own types only: a library or JDK reference is external and is not a compile-graph edge
+            // inside one module, and `resolver.resolve` answering for it would make the edge test meaningless.
+            if (resolver != null && resolver.resolve(reference.resolvedFqn()) == null) {
+                continue;
+            }
+            if (ownerFqn.equals(reference.resolvedFqn())) {
+                continue;
+            }
+            sites.add(new TypeReferenceSite(ownerFqn, "", "body", reference));
+        }
+        return List.copyOf(sites);
+    }
+
     private static TypeReference resolve(String written, TreeQueries.SourceSpan span, Context context) {
         String text = written == null ? "" : written.trim();
         if (text.isEmpty()) {
@@ -156,7 +200,8 @@ public final class TypeReferenceExtractor {
         return arguments;
     }
 
-    private static String packageOf(ClassRecord row) {
+    /** The package a row's type lives in, from its enclosing type when it is nested. */
+    public static String packageOf(ClassRecord row) {
         if (row.enclosing() != null) {
             int lastDot = row.enclosing().lastIndexOf('.');
             return lastDot < 0 ? "" : row.enclosing().substring(0, lastDot);

@@ -28,8 +28,8 @@ import java.util.Set;
  * <p>Read methods answer from the same volatile/in-memory state the page renders ({@code build.status},
  * {@code build.log}, {@code build.diagnostics}, {@code build.roots}); commands ({@code build.rebuild},
  * {@code build.watch.stop/start}, {@code build.refreshErrors}, {@code build.refreshRoots},
- * {@code build.listClasspath}) are accepted and run on the service's own worker thread, so a slow compile
- * never blocks the socket.</p>
+ * {@code build.listClasspath}, {@code build.dumpChanged}) are accepted and run on the service's own worker
+ * thread, so a slow compile never blocks the socket.</p>
  */
 final class IncrementalToolSocket {
 
@@ -106,6 +106,7 @@ final class IncrementalToolSocket {
                     case "build.rebuild" -> command(service::rebuild);
                     case "build.retryFailed" -> command(service::retryFailed);
                     case "build.listFailed" -> command(service::listFailed);
+                    case "build.dumpChanged" -> command(service::dumpChanged);
                     case "build.watch.stop" -> command(service::pauseWatch);
                     case "build.watch.start" -> command(service::resumeWatch);
                     case "build.refreshErrors" -> command(service::refreshErrors);
@@ -118,7 +119,7 @@ final class IncrementalToolSocket {
             @Override
             public List<String> capabilities() {
                 return List.of("build.status", "build.log", "build.diagnostics", "build.roots", "build.rebuild",
-                        "build.retryFailed", "build.listFailed",
+                        "build.retryFailed", "build.listFailed", "build.dumpChanged",
                         "build.watch.stop", "build.watch.start", "build.refreshErrors", "build.refreshRoots",
                         "build.listClasspath");
             }

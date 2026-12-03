@@ -234,9 +234,12 @@ public final class ImmutableEmitter {
                 + "throws IOException, JsonGenerationException {");
         out.indent();
         out.line("jgen.writeStartObject();");
+        if (entity.jsonTypeInfo()) {
+            out.line("jgen.writeStringField(\"@type\", \"" + entity.simpleName() + "\");");
+        }
         out.blank();
         for (PropertyModel property : entity.properties()) {
-            if (property.transient_()) {
+            if (property.transient_() || property.jsonIgnore()) {
                 continue;
             }
             String expression = accessor.apply(property);

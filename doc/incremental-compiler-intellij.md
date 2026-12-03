@@ -207,13 +207,27 @@ external Maven run), **Reconnect fs-meta** (drop the current subscription and re
 **Refresh Roots** (re-scan module roots after a branch/submodule change), **Refresh Errors** (restart
 highlighting from the current diagnostics and clear stale Project-view problem marks, without compiling),
 **List Roots** (log the current source roots
-and outputs), **Detailed Classpath** (per-entry classpath list), **Open Log Folder** and **Clear Log**.
+and outputs), **Dump Changed** (list the files behind the most recent pass's counts — changed/deleted
+sources, changed/unchanged class files — with the full list in
+`.jcodebuddy/cache/incremental-build/last-pass.txt`), **Detailed Classpath** (per-entry classpath list),
+**Open Log Folder** and **Clear Log**.
 
 Stop the watch before a Maven run that generates sources or writes class files: while it is stopped no new
 fs-meta batch is read, a batch that was already queued is replayed afterwards instead of compiled, and
 **Start Watch** replays whatever the daemon published in the meantime (already compiled files are skipped
-by content hash). **Rebuild** is the full compile to press between the two, and it saves the current daemon
-head when the daemon is reachable.
+by content hash), and then runs one hash-driven incremental compile whose counts are the report:
+
+```text
+Start Watch: resumed from batch marker 1234; 812 changed file(s), 3 deleted -> 74 changed output(s), 1902 unchanged (1976 class file(s))
+```
+
+The hash map is the authority for those numbers, not the replay: it counts what changed while the watch was
+stopped, including files the batch filter drops and files that were deleted. Every compile pass reports the
+same split (`Incremental compile: …`, `Batch compile: …`, `Full compile outputs: …`): class files that are
+new or byte-different, and class files produced identical to the file on disk. A **Rebuild** rewrites all
+class files and still reports the identical ones as unchanged, so "the source changed" and "the output
+changed" remain two comparable numbers. **Rebuild** is the full compile to press between the two, and it
+saves the current daemon head when the daemon is reachable.
 
 The red wavy underlines in the Project view are a separate IntelliJ state (`WolfTheProblemSolver`, normally
 written by the IDE's own build): they survive both a successful external compile and a daemon restart. A

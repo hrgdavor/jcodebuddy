@@ -47,6 +47,47 @@ documentation bug to report rather than a local override:
 
 When two files genuinely conflict, say so in your final message rather than resolving it silently.
 
+## 0.1 One content hash: WyHash, never SHA-256 (mandatory, hard rule)
+
+> **Applies to:** every cache, incremental state file, ledger, checksum, byte-comparison, test fixture, script
+> and plugin in this repository. Read this before writing one line of hashing code.
+
+**This repository has exactly one content hash: WyHash64 over the file's bytes, CRLF normalised to LF, as 16
+lowercase hex characters.** It is the identity of a file's content everywhere — the engine's
+`hr.hrg.jcodebuddy.engine.index.ContentHash`, the vendored `Wyhash64` beside it, the `hr.hrg:wyhash` library
+(`hr.hrg.wyhash.Wyhash64`, dependency `wyhash:1.2.0`), and `Bun.hash.wyhash(bytes, 0n)` in JavaScript. All of
+them produce the same value for the same content; that is the point.
+
+**Never introduce a second content identity.** These are wrong in this repository, no matter how familiar:
+
+- `MessageDigest.getInstance("SHA-256")` (or MD5, SHA-1, SHA-512) — Java's default reach, and the mistake this
+  rule exists to stop. A file hashed with SHA-256 gets a checksum that matches no table, no cache and no other
+  tool, so the cache silently never hits and a rebuild silently recompiles everything. **An agent wrote this
+  here twice**, once inside `jcodebuddy-compile-plan` and once in the IntelliJ plugin's hash store, which is
+  why this rule is now a numbered section rather than a sentence under § 2.
+- `MessageDigest` at all, `java.util.zip.CRC32`, `Objects.hash`, `String.hashCode`, or any "good enough"
+  integer folded from bytes.
+- File identity taken from size + modification time **as if it were a content hash**. Stat data is a cheap
+  first tier (DEC-041) and a staleness hint, never the checksum a table stores. When a tool needs to know
+  whether content changed, it hashes the content with WyHash.
+- Hashing a *string* with a home-made loop and calling it a content hash.
+
+**The one permitted exception**, and it must be labelled where it happens: hashing on behalf of an **external
+protocol** that names its algorithm — verifying a Maven artifact's published `.sha256`, for example. That is
+not our content identity; record why in a comment next to the call and keep it out of every cache key and table.
+
+**Normalisation is part of the hash.** A CRLF checkout and an LF checkout of the same code must produce the same
+checksum, so `\r\n` and lone `\r` become `\n` before hashing (see `ContentHash.normalizeLineEndings`).
+Hashing raw bytes is a second bug hiding behind a correct algorithm.
+
+**When you change a stored hash algorithm or format, say so.** Old entries become stale, which is the correct,
+safe outcome (a full pass, never a wrong hit), but the log and the change description must say "hashes
+invalidated, one full rebuild expected" rather than leaving it to be discovered.
+
+**Where to look first:** `ContentHash` (engine, the canonical API), `Wyhash64` (vendored, golden-vector
+tested), `hr.hrg:wyhash` (library), `Bun.hash.wyhash` (scripts). If a file in a diff contains
+`MessageDigest` or `SHA-256`, the diff is wrong until that call is replaced or explicitly justified.
+
 ## 1. Source-Visible, IDE-Navigable Wiring (mandatory)
 
 > **Status:** accepted project-wide rule, codified in

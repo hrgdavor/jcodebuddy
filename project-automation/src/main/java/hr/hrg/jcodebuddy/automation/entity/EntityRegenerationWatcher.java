@@ -266,9 +266,12 @@ public final class EntityRegenerationWatcher implements AutoCloseable {
         return reporter.entries();
     }
 
-    /** SHA-1 of a file's bytes, or {@code "unknown"} when it cannot be read. */
-    public static String sha1(Path file) {
-        return WatchedRegeneration.sha1(file);
+    /**
+     * The content identity of a file when a caller needs one: WyHash via {@link WatchedRegeneration#contentHash},
+     * the same identity the class index and the incremental markers use (AGENTS.md § 0.1).
+     */
+    public static String contentHash(Path file) {
+        return WatchedRegeneration.contentHash(file);
     }
 
     // ── CLI ───────────────────────────────────────────────────────────────────

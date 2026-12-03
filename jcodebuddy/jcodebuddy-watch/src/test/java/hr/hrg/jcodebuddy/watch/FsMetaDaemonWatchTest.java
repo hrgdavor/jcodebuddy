@@ -144,6 +144,13 @@ class FsMetaDaemonWatchTest {
                     write(first, hello(4));
                     readFrames(first, 2);
                     write(first, error(FsMetaClient.ERROR_BATCH_TOO_OLD, "batch-too-old: no batch 1"));
+                    // Give the client a moment to read the refusal before the socket closes; a close can discard
+                    // the queued bytes on some platforms, which turns a protocol refusal into a bare EOF.
+                    try {
+                        Thread.sleep(200);
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                    }
                 }
                 try (SocketChannel second = server.accept()) {
                     write(second, hello(4));

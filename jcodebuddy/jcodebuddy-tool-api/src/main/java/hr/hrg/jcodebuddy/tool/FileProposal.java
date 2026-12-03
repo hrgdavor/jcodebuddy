@@ -36,7 +36,11 @@ public record FileProposal(Path path, String beforeHash, String beforeContent, S
                 blockId, owner);
     }
 
-    /** The SHA-256 the file must have after this proposal is applied. */
+    /**
+     * The write protocol's {@code sha256:<hex>} for the content this proposal produces (AGENTS.md § 0.1's
+     * labelled exception: the algorithm belongs to the webview write protocol, not to this repository's
+     * content identity).
+     */
     public String afterHash() {
         return WriteCoordinator.hash(afterContent == null ? "" : afterContent);
     }

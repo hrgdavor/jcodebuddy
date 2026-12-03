@@ -41,6 +41,13 @@
     -->
 
     <dependencies>
+        <!-- The repository's one content hash (AGENTS.md § 0.1): the Phase-0 bench compares class files with
+             WyHash, never SHA-256. Consumed as the published artifact, like the watcher consumes it. -->
+        <dependency>
+            <groupId>hr.hrg</groupId>
+            <artifactId>wyhash</artifactId>
+        </dependency>
+
         <!-- The compiler. No slf4j, no Jackson, no java-watch: JDK logging is enough for a library that
              reports through its own accessors. -->
         <dependency>

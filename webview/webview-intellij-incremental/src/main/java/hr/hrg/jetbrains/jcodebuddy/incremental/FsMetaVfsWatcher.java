@@ -47,6 +47,9 @@ public final class FsMetaVfsWatcher extends PluggableFileWatcher {
         return thread;
     });
 
+    /** The platform creates one instance; a project's build loop needs to reach it to hand a socket over. */
+    private static volatile FsMetaVfsWatcher instance;
+
     private volatile FileWatcherNotificationSink sink;
     private volatile List<Path> roots = List.of();
     private volatile boolean disposed;
@@ -54,6 +57,7 @@ public final class FsMetaVfsWatcher extends PluggableFileWatcher {
 
     @Override
     public void initialize(@NotNull FileWatcherNotificationSink notificationSink) {
+        instance = this;
         this.sink = notificationSink;
         String warning = duplicateWatcherWarning();
         if (warning != null) {
@@ -119,12 +123,51 @@ public final class FsMetaVfsWatcher extends PluggableFileWatcher {
         }
     }
 
+    /**
+     * Drops this bridge's own socket for a daemon root and rejoins the build loop's subscription instead.
+     *
+     * <p>IntelliJ initialises its file watcher before the project opens, so the bridge is usually the first client and
+     * the build loop is the second. Without this hand-over the two would stay separate for the whole session, which is
+     * what a status showing two clients (one of them idle) looked like.</p>
+     */
+    static void adoptSharedSubscription(Path daemonRoot) {
+        FsMetaVfsWatcher bridge = instance;
+        if (bridge == null) {
+            return;
+        }
+        synchronized (bridge.lock) {
+            if (bridge.disposed) {
+                return;
+            }
+            boolean dropped = false;
+            for (RunningWatch running : bridge.watches) {
+                if (running.watch() != null && running.endpoint().daemonRoot().equals(daemonRoot)) {
+                    try {
+                        running.watch().stop();
+                    } catch (RuntimeException failed) {
+                        LOG.warn("Cannot stop the VFS watcher's own fs-meta subscription", failed);
+                    }
+                    dropped = true;
+                }
+            }
+            if (!dropped) {
+                return;
+            }
+            bridge.watches.removeIf(running -> running.watch() != null
+                    && running.endpoint().daemonRoot().equals(daemonRoot));
+            LOG.info("fs-meta VFS watcher handing its socket to the build subscription for " + daemonRoot);
+            bridge.startWatchesLocked();
+        }
+    }
+
     private void retryAttach() {
         if (disposed) {
             return;
         }
         synchronized (lock) {
-            watches.removeIf(running -> !running.watch().isRunning());
+            watches.removeIf(running -> running.watch() != null
+                    ? !running.watch().isRunning()
+                    : running.shared() == null || !running.shared().isSubscribed());
             if (watches.isEmpty() && !roots.isEmpty()) {
                 startWatchesLocked();
             }
@@ -181,12 +224,25 @@ public final class FsMetaVfsWatcher extends PluggableFileWatcher {
             PathFilter filter = includes.isEmpty()
                     ? PathFilter.of(List.of(), List.of())
                     : PathFilter.of(includes, List.of());
+            IncrementalBuildService shared = IncrementalBuildService.activeFor(endpoint.daemonRoot);
+            if (shared != null) {
+                java.util.function.Consumer<WatchBatch> consumer =
+                        batch -> report(batch, endpoint.daemonRoot, endpoint.roots);
+                shared.addBatchConsumer(consumer);
+                watches.add(new RunningWatch(endpoint, null, shared, consumer));
+                LOG.info("fs-meta VFS watcher joined the build subscription for " + endpoint.daemonRoot
+                        + " (" + endpoint.roots.size() + " VFS root(s))");
+                for (Path root : endpoint.roots) {
+                    currentSink.notifyDirtyPathRecursive(root.toString());
+                }
+                continue;
+            }
             FsMetaDaemonWatch watch = new FsMetaDaemonWatch(filter, endpoint.socket,
                     hr.hrg.jcodebuddy.watch.FsMetaClient.LATEST,
                     batch -> report(batch, endpoint.daemonRoot, endpoint.roots));
             try {
                 watch.start();
-                watches.add(new RunningWatch(endpoint, watch));
+                watches.add(new RunningWatch(endpoint, watch, null, null));
                 LOG.info("fs-meta VFS watcher attached to " + endpoint.daemonRoot
                         + " for " + endpoint.roots.size() + " VFS root(s)");
                 for (Path root : endpoint.roots) {
@@ -251,6 +307,13 @@ public final class FsMetaVfsWatcher extends PluggableFileWatcher {
 
     private void stopWatchesLocked() {
         for (RunningWatch running : watches) {
+            if (running.watch() == null) {
+                // A joined subscription belongs to the build loop; leave it running, just stop listening.
+                if (running.shared() != null && running.consumer() != null) {
+                    running.shared().removeBatchConsumer(running.consumer());
+                }
+                continue;
+            }
             try {
                 running.watch().stop();
             } catch (RuntimeException failed) {
@@ -290,6 +353,8 @@ public final class FsMetaVfsWatcher extends PluggableFileWatcher {
         }
     }
 
-    private record RunningWatch(Endpoint endpoint, FsMetaDaemonWatch watch) {
+    private record RunningWatch(Endpoint endpoint, FsMetaDaemonWatch watch,
+                                IncrementalBuildService shared,
+                                java.util.function.Consumer<WatchBatch> consumer) {
     }
 }

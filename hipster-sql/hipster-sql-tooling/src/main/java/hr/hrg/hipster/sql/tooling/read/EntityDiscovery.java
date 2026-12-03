@@ -3,6 +3,7 @@ package hr.hrg.hipster.sql.tooling.read;
 import hr.hrg.hipster.sql.tooling.model.AnnotationModel;
 import hr.hrg.hipster.sql.tooling.model.EntityModel;
 import hr.hrg.hipster.sql.tooling.model.PropertyModel;
+import hr.hrg.hipster.sql.tooling.options.GenOptions;
 import hr.hrg.jcodebuddy.engine.source.SourceReader;
 import hr.hrg.jcodebuddy.engine.source.TreeQueries;
 import org.openrewrite.java.tree.Expression;
@@ -14,6 +15,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -22,49 +24,63 @@ import java.util.stream.Stream;
 /**
  * Discovers {@code @HipsterEntity} interfaces in a source root and builds the generator's model.
  *
- * <p>The first slice is deliberately project-scoped and small: it walks one source root, reads every
- * {@code .java} through {@link SourceReader}, and keeps the top-level interfaces annotated with
- * {@code @HipsterEntity}. A file that cannot be read is a divergence, never a silent skip
- * (DEC-030's fail-safe); a nested entity is reported as unsupported rather than emitted with the
- * wrong FQN.</p>
+ * <p>The pass is source-visible by construction: it reads every {@code .java} file through
+ * {@link SourceReader}, indexes the type declarations, and resolves {@code extends} clauses against that
+ * index. It does not attribute, load classes or walk a classpath unless a {@link TypeOracle} was given
+ * for unresolved simple names (DEC-030).</p>
+ *
+ * <p><strong>Inheritance follows the legacy processor's rule.</strong> A super-interface contributes its
+ * accessors only when it is itself annotated {@code @HipsterEntity}; an unannotated super-interface is
+ * skipped, and the walk is depth-first with the ancestry before the entity's own accessors. The walk has
+ * a visited set, so a cycle is an {@code inheritance_cycle} divergence that fails that entity instead of
+ * overflowing the stack. A repeated getter keeps the subtype's declaration and its original slot.</p>
+ *
+ * <p><strong>Options are read, not resolved.</strong> The entity's annotation and the package's
+ * {@code package-info.java} annotation are returned as written; the generator applies the legacy
+ * precedence (type, package, CLI/config, built-in) through
+ * {@link hr.hrg.hipster.sql.tooling.options.GenerationOptions#resolve}.</p>
  */
 public final class EntityDiscovery {
+
+    private static final String HIPSTER_ENTITY = "HipsterEntity";
 
     private EntityDiscovery() {
     }
 
-    /** The discovered entities plus every reason a file or declaration was not usable. */
-    public record Result(List<EntityModel> entities, List<String> divergences) {
+    /**
+     * What one pass found.
+     *
+     * @param entities       the generatable entities, sorted by FQN
+     * @param packageOptions the {@code @HipsterEntity} options written in each package's
+     *                       {@code package-info.java}, keyed by package
+     * @param divergences    every condition the pass refused to guess about
+     */
+    public record Result(List<EntityModel> entities, Map<String, GenOptions> packageOptions,
+                         List<String> divergences) {
+
         public Result {
             entities = List.copyOf(entities);
+            packageOptions = Map.copyOf(packageOptions);
             divergences = List.copyOf(divergences);
+        }
+
+        /** Compatibility constructor for a pass with no package-level options. */
+        public Result(List<EntityModel> entities, List<String> divergences) {
+            this(entities, Map.of(), divergences);
         }
     }
 
-    private static final Set<String> JAVA_KEYWORDS = Set.of(
-            "abstract", "assert", "boolean", "break", "byte", "case", "catch", "char", "class",
-            "const", "continue", "default", "do", "double", "else", "enum", "extends", "final",
-            "finally", "float", "for", "goto", "if", "implements", "import", "instanceof", "int",
-            "interface", "long", "native", "new", "package", "private", "protected", "public",
-            "return", "short", "static", "strictfp", "super", "switch", "synchronized", "this",
-            "throw", "throws", "transient", "try", "void", "volatile", "while");
-
-    /**
-     * Reads one source root and returns its entities sorted by FQN, so two runs over the same tree
-     * write files in the same order.
-     */
+    /** Read one source root. */
     public static Result discover(Path sourceRoot) throws IOException {
         return discover(sourceRoot, TypeOracle.empty());
     }
 
-    /** Read one source root, optionally resolving unimported simple type names against a classpath. */
+    /** Read one source root, resolving unimported simple type names against a classpath. */
     public static Result discover(Path sourceRoot, TypeOracle oracle) throws IOException {
         if (sourceRoot == null || !Files.isDirectory(sourceRoot)) {
             throw new IOException("not a source directory: " + sourceRoot);
         }
-        List<EntityModel> entities = new ArrayList<>();
         List<String> divergences = new ArrayList<>();
-
         List<Path> files;
         try (Stream<Path> walk = Files.walk(sourceRoot)) {
             files = walk.filter(path -> path.toString().endsWith(".java"))
@@ -72,96 +88,336 @@ public final class EntityDiscovery {
                     .toList();
         }
 
+        Map<String, SourceType> byFqn = new LinkedHashMap<>();
+        Map<String, Map<String, SourceType>> byPackage = new LinkedHashMap<>();
+        Map<String, PackageLevel> packages = new LinkedHashMap<>();
+
         for (Path file : files) {
-            SourceReader.Read read;
-            try {
-                read = SourceReader.read(file);
-            } catch (Exception e) {
-                divergences.add("unreadable source " + relative(sourceRoot, file) + ": " + e.getMessage());
+            Compilation compilation = read(sourceRoot, file, divergences);
+            if (compilation == null) {
                 continue;
             }
-            if (!read.readable()) {
-                divergences.add("unreadable source " + relative(sourceRoot, file));
+            J.Package packageDeclaration = compilation.unit().getPackageDeclaration();
+            if (file.getFileName().toString().equals("package-info.java")) {
+                List<AnnotationModel> annotations = packageDeclaration == null
+                        ? List.of() : annotationsOf(packageDeclaration.getAnnotations());
+                packages.put(compilation.packageName(), new PackageLevel(compilation.packageName(),
+                        compilation.relativePath(), GenOptions.fromAnnotations(annotations, HIPSTER_ENTITY)));
                 continue;
             }
-            J.CompilationUnit unit = read.unit();
-            String packageName = TreeQueries.packageName(unit);
-            Map<String, String> imports = importsOf(unit);
-            List<J.ClassDeclaration> topLevel = TreeQueries.topLevelTypes(unit);
-            Set<J.ClassDeclaration> topLevelSet = Set.copyOf(topLevel);
-
-            for (J.ClassDeclaration declaration : topLevel) {
-                if (!TreeQueries.isKind(declaration, J.ClassDeclaration.Kind.Type.Interface)) {
-                    continue;
-                }
-                if (TreeQueries.annotationNamed(declaration, "HipsterEntity") == null) {
-                    continue;
-                }
-                entities.add(entityOf(declaration, packageName, relative(sourceRoot, file), imports,
-                        oracle, divergences));
-            }
-
-            // A nested entity is valid Java and valid in the old processor, but its generated package
-            // has the `pkg_` suffix. The first slice reports it rather than silently using the outer
-            // package; the full model will add the nesting chain.
-            for (J.ClassDeclaration declaration : TreeQueries.interfaces(unit)) {
-                if (!topLevelSet.contains(declaration)
-                        && TreeQueries.annotationNamed(declaration, "HipsterEntity") != null) {
-                    divergences.add("nested entity not supported in this slice: "
-                            + packageName + "." + declaration.getName().getSimpleName()
-                            + " in " + relative(sourceRoot, file));
+            for (TreeQueries.EnclosedType enclosed : TreeQueries.typesWithEnclosing(compilation.unit())) {
+                SourceType type = sourceType(compilation, enclosed);
+                byFqn.put(type.fqn(), type);
+                if (type.topLevel()) {
+                    byPackage.computeIfAbsent(type.packageName(), ignored -> new LinkedHashMap<>())
+                            .put(type.simpleName(), type);
                 }
             }
         }
 
+        // A nested entity is valid Java and valid in the old processor, but its generated package has
+        // the `pkg_` suffix; the model does not carry that second package yet. Report it rather than
+        // silently generating into the outer package.
+        for (SourceType type : byFqn.values()) {
+            if (!type.topLevel() && TreeQueries.isKind(type.declaration(), J.ClassDeclaration.Kind.Type.Interface)
+                    && TreeQueries.hasAnnotation(type.declaration(), HIPSTER_ENTITY)) {
+                divergences.add("nested entity not supported: " + type.fqn()
+                        + " in " + type.compilation().relativePath());
+            }
+        }
+
+        List<EntityModel> entities = new ArrayList<>();
+        for (SourceType type : byFqn.values()) {
+            if (!type.topLevel()
+                    || !TreeQueries.isKind(type.declaration(), J.ClassDeclaration.Kind.Type.Interface)
+                    || !TreeQueries.hasAnnotation(type.declaration(), HIPSTER_ENTITY)) {
+                continue;
+            }
+            EntityModel entity = entityOf(type, byFqn, byPackage, packages.get(type.packageName()),
+                    oracle, divergences);
+            if (entity != null) {
+                entities.add(entity);
+            }
+        }
         entities.sort(Comparator.comparing(EntityModel::fqn));
-        return new Result(entities, divergences);
+
+        Map<String, GenOptions> packageOptions = new LinkedHashMap<>();
+        packages.forEach((name, level) -> {
+            if (!level.options().isEmpty()) {
+                packageOptions.put(name, level.options());
+            }
+        });
+        return new Result(entities, packageOptions, divergences);
     }
 
-    private static EntityModel entityOf(J.ClassDeclaration declaration, String packageName,
-                                        String sourcePath, Map<String, String> declaredImports,
-                                        TypeOracle oracle, List<String> divergences) {
-        Map<String, String> imports = new LinkedHashMap<>(declaredImports);
-        String simpleName = declaration.getName().getSimpleName();
-        String fqn = packageName.isEmpty() ? simpleName : packageName + "." + simpleName;
-        AnnotationModel entityAnnotation = AnnotationModel.find(
-                annotationsOf(declaration.getLeadingAnnotations()), "HipsterEntity");
-        String tableName = entityAnnotation == null ? simpleName
-                : entityAnnotation.stringArg("table", simpleName);
+    private static Compilation read(Path sourceRoot, Path file, List<String> divergences) {
+        SourceReader.Read read;
+        try {
+            read = SourceReader.read(file);
+        } catch (Exception e) {
+            divergences.add("unreadable source " + relative(sourceRoot, file) + ": " + e.getMessage());
+            return null;
+        }
+        if (!read.readable()) {
+            divergences.add("unreadable source " + relative(sourceRoot, file));
+            return null;
+        }
+        J.CompilationUnit unit = read.unit();
+        return new Compilation(relative(sourceRoot, file), TreeQueries.packageName(unit),
+                importsOf(unit), wildcardPackagesOf(unit), unit);
+    }
 
-        List<PropertyModel> properties = new ArrayList<>();
-        List<PropertyModel> skipped = new ArrayList<>();
+    private static SourceType sourceType(Compilation compilation, TreeQueries.EnclosedType enclosed) {
+        J.ClassDeclaration declaration = enclosed.declaration();
+        List<String> names = new ArrayList<>();
+        for (J.ClassDeclaration parent : enclosed.enclosing()) {
+            names.add(parent.getName().getSimpleName());
+        }
+        names.add(declaration.getName().getSimpleName());
+        String simpleName = names.get(names.size() - 1);
+        StringBuilder fqn = new StringBuilder();
+        if (!compilation.packageName().isEmpty()) {
+            fqn.append(compilation.packageName()).append('.');
+        }
+        for (int i = 0; i < names.size(); i++) {
+            if (i > 0) {
+                fqn.append('.');
+            }
+            fqn.append(names.get(i));
+        }
+        boolean topLevel = enclosed.enclosing().isEmpty();
+        return new SourceType(compilation, declaration, List.copyOf(enclosed.enclosing()),
+                fqn.toString(), compilation.packageName(), simpleName, topLevel,
+                annotationsOf(declaration.getLeadingAnnotations()));
+    }
+
+    private static EntityModel entityOf(SourceType root, Map<String, SourceType> byFqn,
+                                        Map<String, Map<String, SourceType>> byPackage,
+                                        PackageLevel packageLevel, TypeOracle oracle,
+                                        List<String> divergences) {
+        Map<String, String> imports = new LinkedHashMap<>(root.compilation().imports());
+        Set<String> mergedFiles = new LinkedHashSet<>();
+        mergedFiles.add(root.compilation().relativePath());
+        Map<String, PropertyModel> properties = new LinkedHashMap<>();
+        Map<String, PropertyModel> skipped = new LinkedHashMap<>();
+        AnnotationModel entityAnnotation = AnnotationModel.find(root.annotations(), HIPSTER_ENTITY);
+        String tableName = entityAnnotation == null ? root.simpleName()
+                : entityAnnotation.stringArg("table", root.simpleName());
+        boolean defaultRequired = entityAnnotation != null
+                && entityAnnotation.booleanArg("defaultColumnsRequired", false);
+        boolean valid = collect(root, root, byFqn, byPackage, properties, skipped, imports, mergedFiles,
+                new LinkedHashSet<>(), defaultRequired, divergences);
+        if (!valid) {
+            return null;
+        }
+
+        List<PropertyModel> orderedProperties = new ArrayList<>();
         boolean primarySeen = false;
-        for (J.MethodDeclaration method : TreeQueries.methodsOf(declaration)) {
-            if (!isGetter(method)) {
-                continue;
-            }
-            String getterName = method.getName().getSimpleName();
-            String typeText = TreeQueries.typeText(method.getReturnTypeExpression());
-            List<AnnotationModel> annotations = annotationsOf(method);
-            boolean transientField = AnnotationModel.find(annotations, "Transient") != null;
-            AnnotationModel column = AnnotationModel.find(annotations, "HipsterColumn");
-            boolean keepRest = column != null && column.booleanArg("keepRest", false);
-            boolean isId = AnnotationModel.find(annotations, "Id") != null;
-            String initial = column == null ? "" : column.stringArg("initial", "");
-            if (column != null && column.booleanArg("skip", false)) {
-                skipped.add(new PropertyModel(-1, propertyName(getterName), getterName, typeText,
-                        transientField, keepRest, false, annotations, initial));
-                continue;
-            }
-            boolean primary = isId && !primarySeen;
+        int ordinal = 0;
+        for (PropertyModel property : properties.values()) {
+            boolean primary = property.primary() && !primarySeen;
             if (primary) {
                 primarySeen = true;
-            } else if (isId) {
-                divergences.add("multiple_id, location=" + fqn + "." + getterName
+            } else if (property.primary()) {
+                divergences.add("multiple_id, location=" + root.fqn() + "." + property.getterName()
                         + ", action=first @Id wins");
             }
-            properties.add(new PropertyModel(properties.size(), propertyName(getterName), getterName,
-                    typeText, transientField, keepRest, primary, annotations, initial));
+            orderedProperties.add(new PropertyModel(ordinal++, property.name(), property.getterName(),
+                    property.typeText(), property.transient_(), property.keepRest(), primary,
+                    property.annotations(), property.initial(), property.columnName(),
+                    property.sourcePath(), property.required(), property.sql(), property.customType(),
+                    property.customTypeKey(), property.jsonIgnore()));
         }
-        resolveTypes(packageName, properties, imports, oracle, divergences, fqn);
-        return new EntityModel(packageName, simpleName, tableName, sourcePath,
-                TreeQueries.supertypeTexts(declaration), imports, properties, skipped);
+
+        AnnotationModel annotation = AnnotationModel.find(root.annotations(), HIPSTER_ENTITY);
+        String packageInfo = packageLevel == null ? "" : packageLevel.sourcePath();
+
+        Map<String, String> resolvedImports = new LinkedHashMap<>(imports);
+        resolveTypes(root.packageName(), orderedProperties, resolvedImports, oracle, divergences,
+                root.fqn());
+        return new EntityModel(root.packageName(), root.simpleName(), tableName,
+                root.compilation().relativePath(), TreeQueries.supertypeTexts(root.declaration()),
+                resolvedImports, orderedProperties, new ArrayList<>(skipped.values()),
+                GenOptions.fromAnnotation(annotation), packageInfo,
+                AnnotationModel.find(root.annotations(), "JsonTypeInfo") != null);
+    }
+
+    /**
+     * Depth-first accessor collection: annotated super-interfaces first, then this declaration.
+     * Returns {@code false} when an inheritance cycle makes the entity impossible to generate.
+     */
+    private static boolean collect(SourceType root, SourceType type, Map<String, SourceType> byFqn,
+                                   Map<String, Map<String, SourceType>> byPackage,
+                                   Map<String, PropertyModel> properties,
+                                   Map<String, PropertyModel> skipped, Map<String, String> imports,
+                                   Set<String> mergedFiles, Set<String> visiting,
+                                   boolean defaultRequired, List<String> divergences) {
+        if (!visiting.add(type.fqn())) {
+            divergences.add("inheritance_cycle, location=" + root.fqn() + ", through=" + type.fqn()
+                    + ", action=artifacts not written");
+            return false;
+        }
+        boolean valid = true;
+        try {
+            for (String superText : TreeQueries.supertypeTexts(type.declaration())) {
+                SourceType superType = resolveSuper(superText, type, byFqn, byPackage, root, divergences);
+                if (superType == null) {
+                    continue;
+                }
+                if (!TreeQueries.hasAnnotation(superType.declaration(), HIPSTER_ENTITY)) {
+                    continue;
+                }
+                if (mergedFiles.add(superType.compilation().relativePath())) {
+                    mergeImports(imports, superType.compilation().imports(), root.fqn(), divergences);
+                }
+                valid &= collect(root, superType, byFqn, byPackage, properties, skipped, imports,
+                        mergedFiles, visiting, defaultRequired, divergences);
+            }
+
+            for (J.MethodDeclaration method : TreeQueries.methodsOf(type.declaration())) {
+                if (!isGetter(method)) {
+                    continue;
+                }
+                String getterName = method.getName().getSimpleName();
+                String typeText = TreeQueries.typeText(method.getReturnTypeExpression());
+                List<AnnotationModel> annotations = annotationsOf(method);
+                AnnotationModel column = AnnotationModel.find(annotations, "HipsterColumn");
+                boolean transientField = AnnotationModel.find(annotations, "Transient") != null;
+                boolean keepRest = column != null && column.booleanArg("keepRest", false);
+                boolean isId = AnnotationModel.find(annotations, "Id") != null;
+                String initial = column == null ? "" : firstInitial(column);
+                String columnName = columnName(annotations, getterName);
+
+                Boolean requiredArg = column == null ? null
+                        : GenOptions.enumValue(column.writtenArg("required"));
+                boolean required = requiredArg == null ? defaultRequired : requiredArg;
+                String sql = column == null ? "" : column.stringArg("sql", "");
+                String customTypeKey = column == null ? "" : column.stringArg("customTypeKey", "");
+                String customType = customTypeText(column, type, imports);
+                boolean jsonIgnore = AnnotationModel.find(annotations, "JsonIgnore") != null;
+
+                if (column != null && column.booleanArg("skip", false)) {
+                    skipped.putIfAbsent(getterName, new PropertyModel(-1, propertyName(getterName),
+                            getterName, typeText, transientField, keepRest, false, annotations, initial,
+                            columnName, type.compilation().relativePath(), required, sql, customType,
+                            customTypeKey, jsonIgnore));
+                    continue;
+                }
+                properties.put(getterName, new PropertyModel(-1, propertyName(getterName), getterName,
+                        typeText, transientField, keepRest, isId, annotations, initial, columnName,
+                        type.compilation().relativePath(), required, sql, customType, customTypeKey,
+                        jsonIgnore));
+                if (type != root) {
+                    // A type declared in the super-interface's own package is not imported in that
+                    // file, but the generated child lives in another package and needs the import.
+                    addSamePackageImport(imports, type.packageName(), typeText);
+                }
+            }
+        } finally {
+            visiting.remove(type.fqn());
+        }
+        return valid;
+    }
+
+    /** Resolve one written {@code extends} type against the source index. */
+    private static SourceType resolveSuper(String superText, SourceType from,
+                                           Map<String, SourceType> byFqn,
+                                           Map<String, Map<String, SourceType>> byPackage,
+                                           SourceType root, List<String> divergences) {
+        String raw = rawType(superText);
+        if (raw.isEmpty()) {
+            return null;
+        }
+        SourceType exact = byFqn.get(raw);
+        if (exact == null && !raw.contains(".") && !from.packageName().isEmpty()) {
+            exact = byFqn.get(from.packageName() + "." + raw);
+        }
+        if (exact == null && raw.contains(".")) {
+            String imported = from.compilation().imports().get(raw.substring(0, raw.indexOf('.')));
+            if (imported != null) {
+                exact = byFqn.get(imported);
+            }
+        }
+        if (exact != null) {
+            return exact;
+        }
+        if (!raw.contains(".")) {
+            SourceType samePackage = byPackage.getOrDefault(from.packageName(), Map.of()).get(raw);
+            if (samePackage != null) {
+                return samePackage;
+            }
+            String imported = from.compilation().imports().get(raw);
+            if (imported != null) {
+                SourceType byImport = byFqn.get(imported);
+                if (byImport != null) {
+                    return byImport;
+                }
+            }
+            SourceType wildcard = null;
+            for (String packageName : from.compilation().wildcardPackages()) {
+                SourceType candidate = byPackage.getOrDefault(packageName, Map.of()).get(raw);
+                if (candidate == null) {
+                    continue;
+                }
+                if (wildcard != null && wildcard != candidate) {
+                    divergences.add("ambiguous_supertype, location=" + root.fqn() + ", type=" + raw
+                            + ", candidates=" + wildcard.fqn() + "," + candidate.fqn()
+                            + ", action=super-interface skipped");
+                    return null;
+                }
+                wildcard = candidate;
+            }
+            if (wildcard != null) {
+                return wildcard;
+            }
+        }
+        divergences.add("unresolved_supertype, location=" + root.fqn() + ", type=" + superText
+                + ", action=super-interface skipped");
+        return null;
+    }
+
+    /**
+     * Merge an inherited file's imports into the entity's table. The entity's own spelling wins; a
+     * different type under the same simple name is reported, never silently swapped.
+     */
+    private static void mergeImports(Map<String, String> target, Map<String, String> inherited,
+                                     String entityFqn, List<String> divergences) {
+        for (Map.Entry<String, String> entry : inherited.entrySet()) {
+            String existing = target.putIfAbsent(entry.getKey(), entry.getValue());
+            if (existing != null && !existing.equals(entry.getValue())) {
+                divergences.add("import_conflict, location=" + entityFqn + ", simple=" + entry.getKey()
+                        + ", kept=" + existing + ", ignored=" + entry.getValue());
+            }
+        }
+    }
+
+    private static final java.util.regex.Pattern IDENTIFIER =
+            java.util.regex.Pattern.compile("[A-Za-z_$][A-Za-z0-9_$]*");
+
+    /**
+     * Add the imports a super-interface's own package supplies implicitly. A simple type that no
+     * import in the child names is either from that package or from a wildcard; the guess is a
+     * same-package FQN, and a later {@link TypeOracle} resolution overwrites it when a classpath is
+     * available.
+     */
+    private static void addSamePackageImport(Map<String, String> imports, String packageName,
+                                             String typeText) {
+        if (packageName.isEmpty() || typeText == null) {
+            return;
+        }
+        java.util.regex.Matcher matcher = IDENTIFIER.matcher(typeText);
+        while (matcher.find()) {
+            int start = matcher.start();
+            if (start > 0 && typeText.charAt(start - 1) == '.') {
+                continue;
+            }
+            String simple = matcher.group();
+            if (!Character.isUpperCase(simple.charAt(0)) || isJavaLang(simple)
+                    || isPrimitive(simple)) {
+                continue;
+            }
+            imports.putIfAbsent(simple, packageName + "." + simple);
+        }
     }
 
     private static void resolveTypes(String packageName, List<PropertyModel> properties,
@@ -264,17 +520,83 @@ public final class EntityDiscovery {
         return JAVA_KEYWORDS.contains(name) ? "_" + name : name;
     }
 
-    private static String stringArg(J.Annotation annotation, String name, String fallback) {
-        Expression expression = TreeQueries.annotationArg(annotation, name);
-        if (expression instanceof J.Literal literal && literal.getValue() instanceof String text) {
-            return text;
+    /** The first written {@code initial} element, matching the legacy {@code initial()[0]}. */
+    private static String firstInitial(AnnotationModel column) {
+        String raw = column.writtenArg("initial");
+        if (raw == null) {
+            return "";
         }
-        return fallback;
+        String value = raw.trim();
+        if (value.startsWith("{") && value.endsWith("}")) {
+            value = value.substring(1, value.length() - 1).trim();
+            int comma = value.indexOf(',');
+            if (comma >= 0) {
+                value = value.substring(0, comma).trim();
+            }
+        }
+        if (value.startsWith("\"") && value.endsWith("\"") && value.length() >= 2) {
+            value = value.substring(1, value.length() - 1);
+        }
+        return value;
     }
 
-    private static boolean booleanArg(J.Annotation annotation, String name) {
-        Expression expression = TreeQueries.annotationArg(annotation, name);
-        return expression != null && "true".equals(TreeQueries.expressionText(expression));
+    /**
+     * The SQL/Mongo column name: {@code @Column(name)} first, then {@code @HipsterColumn(name)}, then
+     * the property name. The order matches the legacy {@code Property} constructor.
+     */
+    private static String columnName(List<AnnotationModel> annotations, String getterName) {
+        String name = propertyName(getterName);
+        AnnotationModel column = AnnotationModel.find(annotations, "Column");
+        if (column != null) {
+            String written = column.stringArg("name", "");
+            if (!written.isEmpty()) {
+                name = written;
+            }
+        }
+        AnnotationModel hipsterColumn = AnnotationModel.find(annotations, "HipsterColumn");
+        if (hipsterColumn != null) {
+            String written = hipsterColumn.stringArg("name", "");
+            if (!written.isEmpty()) {
+                name = written;
+            }
+        }
+        return name;
+    }
+
+    /**
+     * The resolved {@code @HipsterColumn(customType=...)} value. The annotation's default,
+     * {@code ICustomType.class}, means "no custom type" and is returned as empty. A simple name is
+     * resolved through the declaring file's imports and then its own package.
+     */
+    private static String customTypeText(AnnotationModel column, SourceType type,
+                                         Map<String, String> imports) {
+        if (column == null) {
+            return "";
+        }
+        String raw = column.writtenArg("customType");
+        if (raw == null) {
+            return "";
+        }
+        String text = raw.trim();
+        if (text.endsWith(".class")) {
+            text = text.substring(0, text.length() - ".class".length()).trim();
+        }
+        String simple = rawType(text);
+        if (simple.isEmpty() || "ICustomType".equals(simple)
+                || "hr.hrg.hipster.sql.ICustomType".equals(text)) {
+            return "";
+        }
+        if (text.contains(".")) {
+            // A qualified name whose first segment is capitalized is a nested type in this package
+            // (Outer.Inner); a lower-case first segment is a package.
+            return Character.isUpperCase(text.charAt(0)) && !type.packageName().isEmpty()
+                    ? type.packageName() + "." + text : text;
+        }
+        String imported = imports.get(text);
+        if (imported != null) {
+            return imported;
+        }
+        return type.packageName().isEmpty() ? text : type.packageName() + "." + text;
     }
 
     private static Map<String, String> importsOf(J.CompilationUnit unit) {
@@ -295,7 +617,41 @@ public final class EntityDiscovery {
         return Map.copyOf(imports);
     }
 
+    private static List<String> wildcardPackagesOf(J.CompilationUnit unit) {
+        List<String> packages = new ArrayList<>();
+        for (String line : TreeQueries.importLines(unit)) {
+            String text = line.trim();
+            if (text.startsWith("import ") && !text.startsWith("import static ") && text.endsWith(".*;")) {
+                packages.add(text.substring("import ".length(), text.length() - 3).trim());
+            }
+        }
+        return List.copyOf(packages);
+    }
+
     private static String relative(Path root, Path file) {
         return root.relativize(file).toString().replace('\\', '/');
     }
+
+    private record Compilation(String relativePath, String packageName,
+                               Map<String, String> imports, List<String> wildcardPackages,
+                               J.CompilationUnit unit) {
+    }
+
+    private record SourceType(Compilation compilation, J.ClassDeclaration declaration,
+                              List<J.ClassDeclaration> enclosing, String fqn, String packageName,
+                              String simpleName, boolean topLevel,
+                              List<AnnotationModel> annotations) {
+    }
+
+    private record PackageLevel(String packageName, String sourcePath, GenOptions options) {
+    }
+
+    private static final Set<String> JAVA_KEYWORDS = Set.of(
+            "abstract", "assert", "boolean", "break", "byte", "case", "catch", "char", "class",
+            "const", "continue", "default", "do", "double", "else", "enum", "extends", "final",
+            "finally", "float", "for", "goto", "if", "implements", "import", "instanceof", "int",
+            "interface", "long", "native", "new", "package", "private", "protected", "public",
+            "return", "short", "static", "strictfp", "super", "switch", "synchronized", "this",
+            "throw", "throws", "transient", "try", "void", "volatile", "while", "true", "false",
+            "null", "record", "sealed", "permits", "yield", "var");
 }

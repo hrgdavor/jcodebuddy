@@ -1,6 +1,7 @@
 import { insert } from '@jsx6/jsx6'
 import { signal } from '@jsx6/signal'
 import { NodeEditor } from '@jsx6/nodditor'
+import { buildModel } from './model.mjs'
 
 void NodeEditor
 
@@ -34,15 +35,6 @@ const $threshold = signal(10)
 const $loading = signal(false)
 const $checking = signal(false)
 const $stale = signal(false)
-
-function normalizeType(type) {
-  if (!type) return ''
-  return String(type).trim()
-    .replace(/<.*>/g, '')
-    .replace(/\[\]/g, '')
-    .replace(/^@[\w.]+\s*/, '')
-    .replace(/\s+/g, ' ')
-}
 
 const pageToken = (() => {
   try {
@@ -93,349 +85,6 @@ async function fetchIndex(index) {
   const modulePrefix = marker >= 0 ? relative.slice(0, marker) : ''
   const moduleName = indexJson.module || modulePrefix.split('/').filter(Boolean).pop() || 'module'
   return { index: indexJson, imports, modulePrefix, moduleName }
-}
-
-function findSimpleCycles(component, edges, limit = 300) {
-  const order = new Map(component.map((fqn, index) => [fqn, index]))
-  const loops = []
-  let truncated = false
-  const visit = (start, current, path, visited) => {
-    for (const target of edges.get(current) || []) {
-      const targetIndex = order.get(target)
-      if (targetIndex === undefined) continue
-      if (target === start) {
-        if (path.length > 1) {
-          loops.push([...path])
-          if (loops.length >= limit) {
-            truncated = true
-            return true
-          }
-        }
-        continue
-      }
-      if (targetIndex < order.get(start) || visited.has(target)) continue
-      visited.add(target)
-      path.push(target)
-      if (visit(start, target, path, visited)) return true
-      path.pop()
-      visited.delete(target)
-    }
-    return false
-  }
-  for (let index = 0; index < component.length && !truncated; index++) {
-    const start = component[index]
-    visit(start, start, [start], new Set([start]))
-  }
-  return { loops, truncated }
-}
-
-function buildLayers(components, edges) {
-  const componentOf = new Map()
-  components.forEach((component, index) => component.forEach((node) => componentOf.set(node, index)))
-  const dependencies = components.map(() => new Set())
-  const dependents = components.map(() => new Set())
-  for (const [from, targets] of edges) {
-    for (const to of targets) {
-      const a = componentOf.get(from)
-      const b = componentOf.get(to)
-      if (a === undefined || b === undefined || a === b) continue
-      dependencies[b].add(a)
-      dependents[a].add(b)
-    }
-  }
-  const remaining = dependencies.map((set) => set.size)
-  let ready = components.map((_, index) => index).filter((index) => remaining[index] === 0)
-  const layers = []
-  while (ready.length > 0) {
-    layers.push(ready)
-    const next = []
-    for (const component of ready) {
-      for (const dependent of dependents[component]) {
-        remaining[dependent]--
-        if (remaining[dependent] === 0) next.push(dependent)
-      }
-    }
-    ready = next
-  }
-  return layers.map((layer) => layer.flatMap((index) => components[index]))
-}
-
-function groupKey(node, mode) {
-  if (mode === 'module') return node.module
-  if (mode === 'packages') return `${node.module}:${node.package || '(default)'}`
-  return node.fqn
-}
-
-function groupLabel(node, mode) {
-  if (mode === 'module') return node.module
-  if (mode === 'packages') return node.package || '(default)'
-  return node.fqn
-}
-
-function transitiveCounts(nodes, edges) {
-  const order = new Map([...nodes.keys()].map((key, index) => [key, index]))
-  const adjacency = [...nodes.keys()].map((key) => [...(edges.get(key) || [])]
-    .map((target) => order.get(target)).filter((index) => index !== undefined))
-  const marks = new Int32Array(nodes.size)
-  const counts = new Map()
-  let stamp = 0
-  const stack = []
-  for (const [start, startIndex] of order) {
-    stamp++
-    stack.length = 0
-    for (const target of adjacency[startIndex]) stack.push(target)
-    let count = 0
-    while (stack.length > 0) {
-      const current = stack.pop()
-      if (marks[current] === stamp) continue
-      marks[current] = stamp
-      if (current === startIndex) continue
-      count++
-      for (const target of adjacency[current]) stack.push(target)
-    }
-    counts.set(start, count)
-  }
-  return counts
-}
-
-function buildModel(models, title, mode = 'classes') {
-  const nodes = new Map()
-  const byFile = new Map()
-  for (const model of models) {
-    for (const [fqn, entry] of Object.entries(model.index.classes)) {
-      const node = {
-        fqn,
-        module: model.moduleName,
-        modulePrefix: model.modulePrefix,
-        path: entry.path || '',
-        line: entry.line || 0,
-        kind: entry.kind || 'type',
-        package: fqn.includes('.') ? fqn.slice(0, fqn.lastIndexOf('.')) : '',
-        imports: model.imports[entry.path] || [],
-        entry,
-      }
-      nodes.set(fqn, node)
-      const key = `${model.moduleName}|${entry.path}`
-      if (!byFile.has(key)) byFile.set(key, [])
-      byFile.get(key).push(node)
-    }
-  }
-
-  const edges = new Map([...nodes.keys()].map((fqn) => [fqn, new Set()]))
-  const resolveName = (name, from) => {
-    const type = normalizeType(name)
-    if (!type) return null
-    if (nodes.has(type)) return type
-    const simple = type.includes('.') ? type.slice(type.lastIndexOf('.') + 1) : type
-    for (const imported of from.imports) {
-      const match = /^import\s+(?:static\s+)?([\w.]+)\s*;/.exec(imported)
-      if (!match) continue
-      if (match[1] === type || match[1].endsWith('.' + simple)) return nodes.has(match[1]) ? match[1] : null
-    }
-    const samePackage = `${from.package}.${simple}`
-    return nodes.has(samePackage) ? samePackage : null
-  }
-
-  for (const fileNodes of byFile.values()) {
-    const from = fileNodes[0]
-    for (const imported of from.imports) {
-      const match = /^import\s+(?:static\s+)?([\w.]+)\s*;/.exec(imported)
-      if (match && nodes.has(match[1])) {
-        for (const node of fileNodes) if (node.fqn !== match[1]) edges.get(node.fqn).add(match[1])
-      }
-    }
-    for (const node of fileNodes) {
-      for (const relation of node.entry.relations || []) {
-        const target = resolveName(relation.name, node)
-        if (target && target !== node.fqn) edges.get(node.fqn).add(target)
-      }
-      for (const member of node.entry.members || []) {
-        const target = resolveName(member.type, node)
-        if (target && target !== node.fqn) edges.get(node.fqn).add(target)
-        for (const parameter of member.parameters || []) {
-          const parameterTarget = resolveName(parameter.type, node)
-          if (parameterTarget && parameterTarget !== node.fqn) edges.get(node.fqn).add(parameterTarget)
-        }
-      }
-    }
-  }
-
-  const edgeWeights = new Map()
-  for (const [from, targets] of edges) for (const to of targets) edgeWeights.set(`${from}\u0000${to}`, 1)
-  const weightOf = (from, to) => edgeWeights.get(`${from}\u0000${to}`) || 1
-
-  let graphNodes = nodes
-  let graphEdges = edges
-  if (mode !== 'classes') {
-    const classToGroup = new Map()
-    graphNodes = new Map()
-    for (const node of nodes.values()) {
-      const key = groupKey(node, mode)
-      classToGroup.set(node.fqn, key)
-      const existing = graphNodes.get(key)
-      if (existing) {
-        existing.members++
-      } else {
-        graphNodes.set(key, {
-          fqn: key,
-          label: groupLabel(node, mode),
-          module: mode === 'module' ? node.module : '',
-          kind: mode,
-          members: 1,
-        })
-      }
-    }
-    graphEdges = new Map([...graphNodes.keys()].map((key) => [key, new Set()]))
-    const groupWeights = new Map()
-    for (const [from, targets] of edges) {
-      const fromKey = classToGroup.get(from)
-      for (const to of targets) {
-        const toKey = classToGroup.get(to)
-        if (!fromKey || !toKey || fromKey === toKey) continue
-        graphEdges.get(fromKey).add(toKey)
-        const key = `${fromKey}\u0000${toKey}`
-        groupWeights.set(key, (groupWeights.get(key) || 0) + 1)
-      }
-    }
-    for (const [key, weight] of groupWeights) edgeWeights.set(key, weight)
-  }
-
-  let index = 0
-  const indexes = new Map()
-  const low = new Map()
-  const onStack = new Set()
-  const stack = []
-  const components = []
-  const visit = (node) => {
-    indexes.set(node, index)
-    low.set(node, index)
-    index++
-    stack.push(node)
-    onStack.add(node)
-    for (const target of graphEdges.get(node) || []) {
-      if (!graphNodes.has(target)) continue
-      if (!indexes.has(target)) {
-        visit(target)
-        low.set(node, Math.min(low.get(node), low.get(target)))
-      } else if (onStack.has(target)) {
-        low.set(node, Math.min(low.get(node), indexes.get(target)))
-      }
-    }
-    if (low.get(node) === indexes.get(node)) {
-      const component = []
-      let current
-      do {
-        current = stack.pop()
-        onStack.delete(current)
-        component.push(current)
-      } while (current !== node)
-      components.push(component)
-    }
-  }
-  for (const node of graphNodes.keys()) if (!indexes.has(node)) visit(node)
-
-  const cycles = components
-    .filter((component) => component.length > 1)
-    .map((component) => {
-      const members = new Set(component)
-      const internal = []
-      for (const from of component) {
-        for (const to of graphEdges.get(from) || []) {
-          if (members.has(to)) internal.push({ from, to, weight: weightOf(from, to) })
-        }
-      }
-      const { loops, truncated } = findSimpleCycles(component, graphEdges)
-      const participation = new Map()
-      for (const loop of loops) {
-        for (let at = 0; at < loop.length; at++) {
-          const from = loop[at]
-          const to = loop[(at + 1) % loop.length]
-          const key = `${from}\u0000${to}`
-          participation.set(key, (participation.get(key) || 0) + 1)
-        }
-      }
-      return {
-        nodes: component.sort().map((key) => {
-          const node = graphNodes.get(key)
-          return {
-            fqn: key,
-            label: node.label || key,
-            module: node.module,
-            kind: node.kind,
-            line: node.line || 0,
-            members: node.members,
-          }
-        }),
-        edges: internal,
-        cutEdges: [...internal]
-          .map((edge) => ({ ...edge, loops: participation.get(`${edge.from}\u0000${edge.to}`) || 0 }))
-          .sort((left, right) => left.weight - right.weight || left.loops - right.loops),
-        loops,
-        loopsTruncated: truncated,
-      }
-    })
-    .sort((left, right) => right.nodes.length - left.nodes.length)
-
-  const fanIn = new Map([...graphNodes.keys()].map((key) => [key, 0]))
-  for (const targets of graphEdges.values()) for (const target of targets) fanIn.set(target, (fanIn.get(target) || 0) + 1)
-  const rank = (map) => [...map].sort((left, right) => right[1] - left[1]).slice(0, 20)
-    .map(([key, count]) => ({ fqn: key, label: graphNodes.get(key)?.label || key, count }))
-
-  const componentOf = new Map()
-  components.forEach((component, componentIndex) => {
-    for (const key of component) componentOf.set(key, componentIndex)
-  })
-  const boundary = []
-  for (const [from, targets] of graphEdges) {
-    for (const to of targets) {
-      if (componentOf.get(from) === componentOf.get(to)) continue
-      boundary.push({
-        from,
-        to,
-        fromLabel: graphNodes.get(from)?.label || from,
-        toLabel: graphNodes.get(to)?.label || to,
-        weight: weightOf(from, to),
-      })
-    }
-  }
-  boundary.sort((left, right) => left.weight - right.weight)
-  const layers = buildLayers(components, graphEdges).map((layer) => (
-    layer.map((key) => ({ fqn: key, label: graphNodes.get(key)?.label || key }))
-  ))
-  const transitive = transitiveCounts(graphNodes, graphEdges)
-  const hubs = [...graphNodes.keys()].map((key) => {
-    const node = graphNodes.get(key)
-    return {
-      fqn: key,
-      label: node.label || key,
-      kind: node.kind,
-      module: node.module,
-      direct: graphEdges.get(key)?.size || 0,
-      transitive: transitive.get(key) || 0,
-    }
-  }).sort((left, right) => right.transitive - left.transitive || right.direct - left.direct)
-  const labels = Object.fromEntries([...graphNodes].map(([key, node]) => [key, node.label || key]))
-  const adjacency = Object.fromEntries([...graphEdges].map(([key, targets]) => [key, [...targets]]))
-
-  return {
-    title,
-    mode,
-    unit: mode === 'classes' ? 'types' : mode === 'module' ? 'modules' : 'packages',
-    summary: {
-      types: graphNodes.size,
-      edges: [...graphEdges.values()].reduce((total, targets) => total + targets.size, 0),
-      cycles: cycles.length,
-      largest: cycles[0]?.nodes.length ?? 0,
-    },
-    cycles,
-    fanIn: rank(fanIn),
-    fanOut: rank(new Map([...graphEdges].map(([key, targets]) => [key, targets.size]))),
-    boundary: boundary.slice(0, 40),
-    layers,
-    hubs,
-    labels,
-    adjacency,
-  }
 }
 
 function setMode(mode) {
@@ -607,6 +256,34 @@ function cycleBlock(node) {
   return block
 }
 
+function highlightSelection(editor, cycle, ids, selectedBlocks) {
+  const selectedIds = new Set((selectedBlocks || []).map((block) => block.id))
+  const outgoing = new Set()
+  const incoming = new Set()
+  for (const edge of cycle.edges) {
+    const from = ids.get(edge.from)
+    const to = ids.get(edge.to)
+    if (!from || !to) continue
+    if (selectedIds.has(from)) outgoing.add(to)
+    if (selectedIds.has(to)) incoming.add(from)
+  }
+  for (const id of ids.values()) {
+    const block = editor.getBlockData(id)
+    if (!block?.el) continue
+    const selected = selectedIds.has(id)
+    block.el.classList.toggle('cycle-node-selected', selected)
+    block.el.classList.toggle('cycle-node-dependency', !selected && outgoing.has(id))
+    block.el.classList.toggle('cycle-node-dependent', !selected && incoming.has(id))
+  }
+}
+
+function installSelectionHighlight(editor, cycle, ids) {
+  editor.addEventListener('ne-selection-change', (event) => {
+    highlightSelection(editor, cycle, ids, event.detail.blocks)
+  })
+  highlightSelection(editor, cycle, ids, editor.selectedBlocks)
+}
+
 function wireGraph(editor, cycle) {
   if (editor.__cycleKey === cycle.nodes.map((node) => node.fqn).join('|')) return
   editor.__cycleKey = cycle.nodes.map((node) => node.fqn).join('|')
@@ -688,6 +365,7 @@ function wireGraph(editor, cycle) {
         // A pair nodditor refuses (e.g. an already connected pair) must not break the report.
       }
     }
+    installSelectionHighlight(editor, cycle, ids)
   }
   apply()
 }

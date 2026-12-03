@@ -239,6 +239,9 @@ There are two places to look:
    - **Rebuild** — compile every source root again;
    - **Retry Failed** — recompile only the files currently marked as failed, across all roots;
    - **List Failed** — write every failed file and its diagnostic to the log;
+   - **Dump Changed** — list the files behind the most recent pass's counts: changed files, deleted files,
+     changed class files and unchanged class files. The log gets the first 200 of each bucket and the path of
+     `last-pass.txt`; the file gets all of it. Nothing is logged until you press it;
    - **Stop Watch** — drop the fs-meta subscription so an external Maven run can rewrite sources and class
      outputs; the compile loop, the compilers and the batch marker stay as they are;
    - **Start Watch** — subscribe again and replay every batch recorded while the watch was stopped;
@@ -279,6 +282,11 @@ Full compile: N source root(s)          # only explicit Rebuild
 Compiling [module] N file(s) from <root>
 Compile OK [module] <root>
 Compile FAILED [module] N diagnostic(s); first: ...
+Outputs [module] X changed output(s), Y unchanged (Z class file(s))
+Incremental compile: N changed file(s), M deleted -> X changed output(s), Y unchanged (Z class file(s))
+Batch compile: N changed file(s), M deleted -> X changed output(s), Y unchanged (Z class file(s))
+Start Watch: resumed from batch marker 1234; N changed file(s), M deleted -> X changed output(s), Y unchanged (Z class file(s))
+Full compile outputs: X changed output(s), Y unchanged (Z class file(s))
 Saved fs-meta batch marker 1234 -> ...
 Watch paused at batch marker 1234: fs-meta changes will not trigger a compile until Start Watch
 Watch resumed: replaying fs-meta from batch marker 1234
@@ -350,9 +358,57 @@ that window:
    daemon was unreachable, the batches published during the pause are replayed and files whose content hash
    already matches the compiled generation are skipped without an ECJ write.
 
+**Start Watch also runs one hash-driven incremental compile** and reports what the pause cost:
+
+```text
+Start Watch: resumed from batch marker 1234; 812 changed file(s), 3 deleted -> 74 changed output(s), 1902 unchanged (1976 class file(s))
+```
+
+The hash map is the authority, not the replay: every source is compared with the last successfully compiled
+generation, so the line counts what actually changed while the watch was stopped — including files the
+replay filters out and files that were deleted. The replayed batches that follow this pass find matching
+hashes and are skipped, which is why they cost no ECJ write.
+
 While the watch is stopped, IntelliJ's own VFS still receives the changes through the fs-meta VFS bridge,
 so editors reload what Maven rewrote; only the compile loop is paused. The pause is in memory: reopening
 the project starts watching again, and disabling the project setting clears it.
+
+### What the output counts mean
+
+Every compile pass logs the same three numbers, from the class files ECJ actually produced:
+
+| number            | meaning                                                                                   |
+| ----------------- | ----------------------------------------------------------------------------------------- |
+| changed file(s)   | `.java` files the pass compiled (hash-changed, missing output, or requested by the batch) |
+| changed output(s) | class files that are new or whose bytes differ from the file on disk                      |
+| unchanged         | class files produced byte-identical to the file on disk — no source-visible change        |
+
+An **incremental** pass writes only the changed outputs (`Batch compile: …`). A **Rebuild** writes all of
+them and still reports the split, so "the source changed" and "the output changed" stay two comparable
+numbers (`Full compile outputs: …`). A pass that recompiled a file but produced an identical class file shows
+a large `unchanged` count and a small `changed` one — that is the normal result after Maven already wrote the
+same class files during the pause.
+
+### Inspecting the files behind the counts
+
+The counts are cheap and always logged; the lists are not, so they are kept and printed only on request.
+After **Rebuild**, **Start Watch** or any batch that changed something, press **Dump Changed** (or call
+`build.dumpChanged` on the tool socket). It prints the four buckets — changed source files, deleted source
+files, changed class files, unchanged class files — and writes the complete list to:
+
+```text
+<project>/.jcodebuddy/cache/incremental-build/last-pass.txt
+```
+
+Only the **most recent pass with work in it** is remembered, and a dump names it:
+
+```text
+Dump changed: Rebuild at 2026-11-27 12:40:11 — 3041 changed file(s), 0 deleted -> 74 changed output(s), 2967 unchanged (3041 class file(s))
+Dump changed: full list -> <project>/.jcodebuddy/cache/incremental-build/last-pass.txt
+```
+
+Counts are always exact; the remembered lists stop at 20,000 entries per bucket
+(`-Djcodebuddy.compile.rememberedOutputs=N` raises it), and the dump says how many were left out.
 
 ## Live tool socket (DEC-053)
 
@@ -370,17 +426,18 @@ rule) is [`jcodebuddy-ipc/README.md`](../../jcodebuddy/jcodebuddy-ipc/README.md)
 
 Every endpoint answers `tool.info` (its descriptor). This tool adds:
 
-| method                                       | answers                                                  |
-| -------------------------------------------- | -------------------------------------------------------- |
+| method                                       | answers                                                                           |
+| -------------------------------------------- | --------------------------------------------------------------------------------- |
 | `build.status`                               | enabled/running, watch state, batch marker, daemon root/socket, failed files, roots, diagnostic counts, log file/size/next |
 | `build.log`                                  | `{since?, limit?}` → `{lines: [{sequence, text}], next}`; the cursor is the sequence, so a poller asks for new lines only |
-| `build.diagnostics`                          | `[{file, line, column, message}]`                        |
-| `build.roots`                                | `[{module, root, output, test}]`                         |
-| `build.rebuild`                              | accepted; compiles every source root on the worker       |
-| `build.retryFailed` / `build.listFailed`     | accepted; the Retry Failed / List Failed buttons         |
-| `build.watch.stop` / `build.watch.start`     | accepted; the Stop Watch / Start Watch buttons           |
-| `build.refreshErrors` / `build.refreshRoots` | accepted; the same actions as the toolbar                |
-| `build.listClasspath`                        | accepted; writes the detailed classpath to the build log |
+| `build.diagnostics`                          | `[{file, line, column, message}]`                                                 |
+| `build.roots`                                | `[{module, root, output, test}]`                                                  |
+| `build.rebuild`                              | accepted; compiles every source root on the worker                                |
+| `build.retryFailed` / `build.listFailed`     | accepted; the Retry Failed / List Failed buttons                                  |
+| `build.dumpChanged`                          | accepted; the files behind the last pass's counts, to the log and `last-pass.txt` |
+| `build.watch.stop` / `build.watch.start`     | accepted; the Stop Watch / Start Watch buttons                                    |
+| `build.refreshErrors` / `build.refreshRoots` | accepted; the same actions as the toolbar                                         |
+| `build.listClasspath`                        | accepted; writes the detailed classpath to the build log                          |
 
 Example (any JSON-lines client works):
 

@@ -71,6 +71,7 @@ public final class AgentTools {
         catalog.register(new hr.hrg.jcodebuddy.tool.java.RenameTool());
         catalog.register(new hr.hrg.jcodebuddy.tool.ioc.IocTool());
         catalog.register(new hr.hrg.jcodebuddy.tool.entity.EntityTool());
+        catalog.register(new hr.hrg.jcodebuddy.tool.sql.HipsterSqlTool());
         for (Tool tool : catalog.tools()) {
             String problem = ToolMarkers.ensure(this.root, config, tool);
             if (!problem.isBlank()) {

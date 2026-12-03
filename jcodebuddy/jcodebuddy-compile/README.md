@@ -85,6 +85,12 @@ types=6012, jarHot=8.3MiB, jdk=1.4MiB, estimated=14.7MiB
 The hot-JAR/JDK byte counts are exact; the index/package metadata is estimated. Use it for trend
 diagnostics, not allocation accounting.
 
+`lastWriteStats()` reports the output side of the last compile: class files produced, how many are new or
+byte-different on disk, how many are byte-identical, and how many were written. An incremental compile
+writes only the changed ones; a rebuild writes all of them and still counts the identical ones as unchanged,
+so a build log can report both numbers. `lastPhaseTimings()` reports ECJ's own parse/resolve/analyze/generate
+split of the same call.
+
 ### Starting before `END_BATCH` (opt-in internal phase)
 
 `beginEarly(Path)` / `completeEarly(handle)` expose ECJ's protected phase split:
@@ -158,6 +164,20 @@ JUnit 5 (test scope). There is **no** slf4j, no Jackson, no OpenRewrite, and no 
 
 The module itself builds with the reactor's `maven.compiler.release=25`; its sources use no syntax newer than
 Java 25, and the class files it *emits* for compiled projects are Java 25.
+
+## Benchmark
+
+`hr.hrg.jcodebuddy.compile.bench.CompileBenchMain` compiles a whole source tree `n` times and reports the
+**median** wall time, the process CPU time and ECJ's own `parse`/`resolve`/`analyze`/`generate` split
+(`lastPhaseTimings()`), comparing `useSingleThread` on and off (`setUseSingleThread(boolean)`,
+`isUseSingleThread()`). `bun scripts/compile-bench.js` builds this
+module and runs it; the *project's* classpath is passed in (Maven, for one module:
+`mvn -o -q -pl <module> dependency:build-classpath -Dmdep.outputFile=<dir>/cp.txt`).
+
+Its two output files have exactly two sections — **grouping** and **timings** — which is the contract in
+[`plans/ecj-parallel-compile.md`](../../plans/ecj-parallel-compile.md) § 4.3, so a run against a private
+project is reported by pasting `bench.md`. The classpath is validated entry by entry: a mistyped or
+BOM-prefixed entry fails the run instead of producing a compile that silently loses units.
 
 ## Tests
 

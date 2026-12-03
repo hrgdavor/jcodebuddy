@@ -3,6 +3,7 @@ package hr.hrg.hipster.sql.tooling.metadata;
 import hr.hrg.hipster.sql.tooling.model.AnnotationModel;
 import hr.hrg.hipster.sql.tooling.model.EntityModel;
 import hr.hrg.hipster.sql.tooling.model.PropertyModel;
+import hr.hrg.hipster.sql.tooling.options.GenerationOptions;
 import hr.hrg.jcodebuddy.engine.MetadataJson;
 import hr.hrg.jcodebuddy.engine.index.ContentHash;
 
@@ -14,14 +15,14 @@ import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Writes the entity metadata document: the model a project-understanding UI or report reads.
  *
- * <p>This is the first slice of the schema in the plan. It already contains the parts a renderer
- * needs to start — identity, source, source hash, table, fields with ordinals, and the artifact
- * inventory with relative file names — and it deliberately contains no source text. Options,
- * supertypes, locations and the full artifact set grow here as the emitters do.</p>
+ * <p>The document is the model a renderer reads: identity, source and its hash, table, primary,
+ * effective options, the package-info source, inherited/declared fields with ordinals and validating
+ * locations, and the artifact inventory. It deliberately contains no source text.</p>
  */
 public final class EntityMetadataWriter {
 
@@ -29,35 +30,30 @@ public final class EntityMetadataWriter {
     }
 
     /** Writes {@code <fqn-path>.metadata.json} atomically. */
-    public static void write(EntityModel entity, Path sourceRoot, Path metadataDir, Path javaOut,
-                             boolean genUpdate, boolean genBuilder, boolean genMeta,
-                             boolean genJson, boolean genMongo, boolean genAnnotations)
-            throws IOException {
+    public static void write(EntityModel entity, GenerationOptions options, Path sourceRoot,
+                             Path metadataDir, Path javaOut) throws IOException {
         Path file = fileFor(metadataDir, entity.fqn());
         Files.createDirectories(file.getParent());
         Path temp = file.resolveSibling(file.getFileName() + ".tmp");
-        Files.writeString(temp, render(entity, sourceRoot, javaOut, genUpdate, genBuilder, genMeta,
-                genJson, genMongo, genAnnotations), StandardCharsets.UTF_8);
+        Files.writeString(temp, render(entity, options, sourceRoot, javaOut), StandardCharsets.UTF_8);
         Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
     }
 
     /** The manifest: the entry point a UI reads to find every entity document. */
-    public static void writeManifest(List<EntityModel> entities, Path metadataDir, Path javaOut,
-                                     boolean genUpdate, boolean genBuilder, boolean genMeta)
-            throws IOException {
+    public static void writeManifest(List<EntityModel> entities,
+                                     Map<String, GenerationOptions> optionsByFqn,
+                                     Path metadataDir, Path javaOut) throws IOException {
         Files.createDirectories(metadataDir);
         Path file = metadataDir.resolve("manifest.json");
         Path temp = file.resolveSibling(file.getFileName() + ".tmp");
-        Files.writeString(temp, renderManifest(entities, javaOut, genUpdate, genBuilder, genMeta),
+        Files.writeString(temp, renderManifest(entities, optionsByFqn, javaOut),
                 StandardCharsets.UTF_8);
         Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
     }
 
     /** The stable per-entity JSON text, used by both the writer and {@code --check}. */
-    public static String render(EntityModel entity, Path sourceRoot, Path javaOut,
-                                boolean genUpdate, boolean genBuilder, boolean genMeta,
-                                boolean genJson, boolean genMongo, boolean genAnnotations)
-            throws IOException {
+    public static String render(EntityModel entity, GenerationOptions options, Path sourceRoot,
+                                Path javaOut) throws IOException {
         String hash = ContentHash.of(sourceRoot.resolve(entity.sourcePath()));
         StringBuilder out = new StringBuilder();
         out.append("{\n");
@@ -65,7 +61,11 @@ public final class EntityMetadataWriter {
         out.append("  \"entity\": ").append(quote(entity.fqn())).append(",\n");
         out.append("  \"package\": ").append(quote(entity.packageName())).append(",\n");
         out.append("  \"kind\": \"interface\",\n");
+        out.append("  \"jsonTypeInfo\": ").append(entity.jsonTypeInfo()).append(",\n");
         out.append("  \"source\": ").append(quote(entity.sourcePath())).append(",\n");
+        if (!entity.packageInfo().isEmpty()) {
+            out.append("  \"packageInfo\": ").append(quote(entity.packageInfo())).append(",\n");
+        }
         out.append("  \"sourceHash\": { \"algo\": \"").append(ContentHash.ALGO)
                 .append("\", \"normalize\": \"").append(ContentHash.NORMALIZE)
                 .append("\", \"value\": ").append(quote(hash)).append(" },\n");
@@ -74,15 +74,20 @@ public final class EntityMetadataWriter {
         out.append("  \"primary\": ")
                 .append(primary == null ? "null" : quote(primary.name())).append(",\n");
         out.append("  \"location\": ");
-        appendLocation(out, sourceRoot, entity, entity.simpleName());
+        appendLocation(out, sourceRoot, entity.sourcePath(), entity.simpleName());
         out.append(",\n");
-        out.append("  \"options\": { \"genVisitor\": true")
-                .append(", \"genUpdate\": ").append(genUpdate)
-                .append(", \"genBuilder\": ").append(genBuilder)
-                .append(", \"genMeta\": ").append(genMeta)
-                .append(", \"genJson\": ").append(genJson)
-                .append(", \"genMongo\": ").append(genMongo)
-                .append(", \"genAnnotations\": ").append(genAnnotations)
+        out.append("  \"options\": { \"genVisitor\": ").append(options.genVisitor())
+                .append(", \"genUpdate\": ").append(options.genUpdate())
+                .append(", \"genBuilder\": ").append(options.genBuilder())
+                .append(", \"genMeta\": ").append(options.genMeta())
+                .append(", \"genJson\": ").append(options.genJson())
+                .append(", \"genMongo\": ").append(options.genMongo())
+                .append(", \"genAnnotations\": ").append(options.genAnnotations())
+                .append(", \"genSql\": ").append(options.genSql())
+                .append(", \"inspectChange\": ").append(options.inspectChange())
+                .append(", \"mongoSkipNull\": ").append(options.mongoSkipNull())
+                .append(", \"mongoUseFieldName\": ").append(options.mongoUseFieldName())
+                .append(", \"columnMetaClass\": ").append(quote(options.columnMetaClass()))
                 .append(" },\n");
         out.append("  \"supertypes\": ");
         appendArray(out, entity.supertypes());
@@ -106,9 +111,18 @@ public final class EntityMetadataWriter {
                     .append(", \"transient\": ").append(property.transient_())
                     .append(", \"keepRest\": ").append(property.keepRest())
                     .append(", \"primary\": ").append(property.primary())
+                    .append(", \"required\": ").append(property.required())
+                    .append(", \"jsonIgnore\": ").append(property.jsonIgnore())
+                    .append(", \"sql\": ").append(quote(property.sql()))
+                    .append(", \"customType\": ").append(quote(property.customType()))
+                    .append(", \"customTypeKey\": ").append(quote(property.customTypeKey()))
                     .append(", \"initial\": ").append(quote(property.initial()))
+                    .append(", \"declaredIn\": ").append(quote(
+                            property.sourcePath().isEmpty() ? entity.sourcePath() : property.sourcePath()))
                     .append(", \"location\": ");
-            appendLocation(out, sourceRoot, entity, property.getterName());
+            appendLocation(out, sourceRoot,
+                    property.sourcePath().isEmpty() ? entity.sourcePath() : property.sourcePath(),
+                    property.getterName());
             out.append(", \"annotations\": [");
             for (int j = 0; j < property.annotations().size(); j++) {
                 if (j > 0) {
@@ -145,7 +159,7 @@ public final class EntityMetadataWriter {
         }
         out.append("],\n");
         out.append("  \"artifacts\": [");
-        List<String> artifacts = artifactNames(entity, genUpdate, genBuilder, genMeta);
+        List<String> artifacts = artifactNames(entity, options);
         for (int i = 0; i < artifacts.size(); i++) {
             String name = artifacts.get(i);
             out.append(i == 0 ? "\n" : ",\n");
@@ -164,8 +178,9 @@ public final class EntityMetadataWriter {
     }
 
     /** The stable manifest text. */
-    public static String renderManifest(List<EntityModel> entities, Path javaOut,
-                                        boolean genUpdate, boolean genBuilder, boolean genMeta) {
+    public static String renderManifest(List<EntityModel> entities,
+                                        Map<String, GenerationOptions> optionsByFqn,
+                                        Path javaOut) {
         StringBuilder out = new StringBuilder();
         out.append("{\n");
         out.append("  \"format\": 1,\n");
@@ -177,7 +192,8 @@ public final class EntityMetadataWriter {
                     .append(", \"metadata\": ").append(quote(metadataPath(entity.fqn())))
                     .append(", \"source\": ").append(quote(entity.sourcePath()))
                     .append(", \"artifacts\": [");
-            List<String> artifacts = artifactNames(entity, genUpdate, genBuilder, genMeta);
+            List<String> artifacts = artifactNames(entity,
+                    optionsByFqn.getOrDefault(entity.fqn(), GenerationOptions.DEFAULTS));
             for (int j = 0; j < artifacts.size(); j++) {
                 if (j > 0) {
                     out.append(", ");
@@ -198,9 +214,9 @@ public final class EntityMetadataWriter {
     }
 
     /** The first source line containing the member, as a UI link target. */
-    private static void appendLocation(StringBuilder out, Path sourceRoot, EntityModel entity,
+    private static void appendLocation(StringBuilder out, Path sourceRoot, String sourcePath,
                                        String member) throws IOException {
-        Path source = sourceRoot.resolve(entity.sourcePath());
+        Path source = sourceRoot.resolve(sourcePath);
         if (!Files.isRegularFile(source)) {
             out.append("null");
             return;
@@ -213,7 +229,7 @@ public final class EntityMetadataWriter {
                     ? line.indexOf(member + "(")
                     : line.contains(member) ? line.indexOf(member) : -1;
             if (index >= 0) {
-                location = new Location(entity.sourcePath(), i + 1, index + 1);
+                location = new Location(sourcePath, i + 1, index + 1);
                 break;
             }
         }
@@ -226,19 +242,20 @@ public final class EntityMetadataWriter {
                 .append(", \"column\": ").append(location.column()).append(" }");
     }
 
-    /** The artifacts this pass emitted, in a stable order. */
-    private static List<String> artifactNames(EntityModel entity, boolean genUpdate,
-                                              boolean genBuilder, boolean genMeta) {
+    /** The artifacts this pass emitted for one entity, in a stable order. */
+    private static List<String> artifactNames(EntityModel entity, GenerationOptions options) {
         List<String> names = new ArrayList<>();
-        names.add(entity.visitorName());
+        if (options.genVisitor()) {
+            names.add(entity.visitorName());
+        }
         names.add(entity.simpleName() + "Immutable");
-        if (genBuilder) {
+        if (options.genBuilder()) {
             names.add(entity.simpleName() + "Builder");
             names.add(entity.simpleName() + "Update");
-        } else if (genUpdate) {
+        } else if (options.emitsUpdate()) {
             names.add(entity.simpleName() + "Update");
         }
-        if (genMeta) {
+        if (options.genMeta()) {
             names.add(entity.simpleName() + "Meta");
         }
         return names;

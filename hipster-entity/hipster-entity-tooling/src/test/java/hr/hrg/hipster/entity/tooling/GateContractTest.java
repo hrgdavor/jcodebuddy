@@ -36,6 +36,7 @@ class GateContractTest {
 
     private static final List<String> GATE_MODULES = List.of(
             "jcodebuddy-core", "jcodebuddy-generated", "jcodebuddy-watch", "jcodebuddy-ipc", "jcodebuddy-compile",
+            "jcodebuddy-compile-plan",
             "jcodebuddy-meta", "jcodebuddy-meta-mcp",
             "hipster-entity-api", "hipster-entity-core", "hipster-entity-tooling", "hipster-sql-tooling",
             "hipster-entity-jackson",

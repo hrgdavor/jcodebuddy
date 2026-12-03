@@ -5,8 +5,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
+import java.io.ByteArrayOutputStream;
+
 import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -89,14 +89,39 @@ public final class CompiledHashStore {
         }
     }
 
-    /** SHA-256 of the source content, hex encoded. */
+    /**
+     * The content hash of a file: <strong>WyHash64</strong> over its bytes, CRLF normalised to LF, as
+     * 16 lowercase hex characters — the same content identity the engine's {@code ContentHash} produces
+     * (AGENTS.md § 2: WyHash is the only content hash in this repository; SHA-256 is not an option).
+     */
     public static String hash(Path source) throws IOException {
-        try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            return hex(digest.digest(Files.readAllBytes(source)));
-        } catch (NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException("SHA-256 is required by the JDK", impossible);
+        return hash(Files.readAllBytes(source));
+    }
+
+    /** {@link #hash(Path)} for content already in memory; normalises line endings first. */
+    public static String hash(byte[] content) {
+        return String.format("%016x", hr.hrg.wyhash.Wyhash64.hash(0, normalizeLineEndings(content)));
+    }
+
+    /**
+     * {@code \r\n} and lone {@code \r} become {@code \n}; every other byte is untouched. A CRLF checkout
+     * and an LF checkout of the same code must hash the same, or the hash store becomes a property of the
+     * developer's git configuration.
+     */
+    private static byte[] normalizeLineEndings(byte[] content) {
+        java.io.ByteArrayOutputStream normalized = new java.io.ByteArrayOutputStream(content.length);
+        for (int index = 0; index < content.length; index++) {
+            byte current = content[index];
+            if (current == '\r') {
+                normalized.write('\n');
+                if (index + 1 < content.length && content[index + 1] == '\n') {
+                    index++;
+                }
+            } else {
+                normalized.write(current);
+            }
         }
+        return normalized.toByteArray();
     }
 
     private static String hex(byte[] bytes) {

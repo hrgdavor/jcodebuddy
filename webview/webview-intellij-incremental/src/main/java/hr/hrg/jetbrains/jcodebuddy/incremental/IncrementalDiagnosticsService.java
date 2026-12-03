@@ -35,6 +35,24 @@ public final class IncrementalDiagnosticsService {
         }
     }
 
+    /** Every file that currently has at least one diagnostic. */
+    public java.util.Set<Path> files() {
+        return java.util.Set.copyOf(byFile.keySet());
+    }
+
+    /**
+     * Adds diagnostics beside the ones a root already produced.
+     *
+     * <p>A failed file must always have an entry: the Problems view and List Failed both read this map by file, so a
+     * failure recorded only as "this file failed" is invisible in one and a placeholder in the other.</p>
+     */
+    public void addDiagnostics(Collection<Diagnostic> extra) {
+        for (Diagnostic diagnostic : extra) {
+            Path file = normalize(diagnostic.file());
+            byFile.computeIfAbsent(file, ignored -> new ArrayList<>()).add(diagnostic);
+        }
+    }
+
     /** Diagnostics for one editor file; an empty list means the file is clean. */
     public List<Diagnostic> forFile(String path) {
         List<Diagnostic> found = byFile.get(normalize(Path.of(path)));

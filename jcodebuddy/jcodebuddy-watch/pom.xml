@@ -17,6 +17,16 @@
 
     <dependencies>
         <!-- DEC-051: wildmatch, not globs. This module carries no matcher of its own. -->
+        <!--
+            The fs-meta client owns the socket protocol: framing, subscribe forms, replay refusals, the stage and
+            app-batch frames and the change decoding. This module adds the subscription policy on top (reconnect,
+            keepalive, shared streams) and must not carry a second implementation of the wire.
+        -->
+        <dependency>
+            <groupId>hr.hrg</groupId>
+            <artifactId>fs-meta</artifactId>
+            <version>0.3.15</version>
+        </dependency>
         <dependency>
             <groupId>hr.hrg</groupId>
             <artifactId>gitignore</artifactId>

@@ -47,11 +47,15 @@
   }
   .cycle-graph-editor { display: block; width: 100%; height: 390px; contain: strict; }
   .cycle-graph-block { position: relative; min-width: 190px; max-width: 250px; padding: 7px 9px; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+  .cycle-graph-block.cycle-node-selected { border-color: #111 !important; box-shadow: 0 0 0 3px #111 !important; }
+  .cycle-graph-block.cycle-node-dependency { border-color: #15803d !important; box-shadow: 0 0 0 3px rgba(21,128,61,.55) !important; }
+  .cycle-graph-block.cycle-node-dependent { border-color: #2563eb !important; outline: 2px solid #2563eb; outline-offset: 3px; }
+  .cycle-graph-block.cycle-node-dependency.cycle-node-dependent { box-shadow: 0 0 0 3px rgba(21,128,61,.55), 0 0 0 6px rgba(37,99,235,.4) !important; }
   .cycle-graph-title { font-weight: 600; padding-right: 8px; white-space: normal; overflow-wrap: anywhere; }
   .cycle-graph-legend { display: flex; gap: 12px; padding: 5px 8px; border-top: 1px solid var(--line); background: #fff; font-size: 11px; color: var(--muted); }
   .cycle-graph-legend span { display: inline-flex; align-items: center; gap: 4px; }
   .cycle-graph-legend i { width: 8px; height: 8px; border-radius: 50%; border: 1px solid; display: inline-block; }
-  .cycle-graph-legend .in { border-color: #2563eb; background: #dbeafe; }
+  .cycle-graph-legend .in { width: 12px; height: 12px; border-width: 2px; border-color: #2563eb; background: #dbeafe; }
   .cycle-graph-legend .out { border-color: #15803d; background: #dcfce7; }
   .cycle-graph-maximize { margin-left: auto; border: 1px solid var(--line); background: #fff; color: var(--muted); border-radius: 5px; padding: 2px 7px; cursor: pointer; font-size: 11px; }
   .cycle-graph-maximize:hover { border-color: var(--accent); color: var(--accent); }
@@ -68,13 +72,17 @@
   }
   .cycle-graph-meta { color: var(--muted); font-size: 11px; margin-top: 2px; white-space: normal; overflow-wrap: anywhere; }
   .cycle-graph-port { position: absolute; width: 8px; height: 8px; border: 1px solid var(--accent); border-radius: 50%; background: #fff; }
-  .cycle-graph-port-in { border-color: #2563eb; background: #dbeafe; }
+  .cycle-graph-port-in { width: 16px; height: 16px; border-width: 2px; border-color: #2563eb; background: #dbeafe; }
   .cycle-graph-port-out { border-color: #15803d; background: #dcfce7; }
-  .cycle-graph-port:hover { width: 11px; height: 11px; }
+  .cycle-graph-port:hover { box-shadow: 0 0 0 3px rgba(47,111,235,.22); }
   .cycle-graph-port-left { left: -5px; transform: translateY(-50%); }
   .cycle-graph-port-right { right: -5px; transform: translateY(-50%); }
   .cycle-graph-port-top { top: -5px; transform: translateX(-50%); }
   .cycle-graph-port-bottom { bottom: -5px; transform: translateX(-50%); }
+  .cycle-graph-port-left.cycle-graph-port-in { left: -8px; }
+  .cycle-graph-port-right.cycle-graph-port-in { right: -8px; }
+  .cycle-graph-port-top.cycle-graph-port-in { top: -8px; }
+  .cycle-graph-port-bottom.cycle-graph-port-in { bottom: -8px; }
   /* Clockwise perimeter order: in, then out, on every side. */
   .cycle-graph-port-top.cycle-graph-port-in { left: 33%; }
   .cycle-graph-port-top.cycle-graph-port-out { left: 67%; }
