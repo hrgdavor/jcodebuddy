@@ -774,17 +774,21 @@ supersedes the "iterate fast, then verify with the gate" habit **for this scope*
 - **JCodeBuddy output goes in the module's `.jcodebuddy/`.** A
   `.jcodebuddy/` directory means "this module applies
   `project-automation`" — it is per-module, never a repository-wide
-  default, and a module without one must not be given one. **`conf/` is the
-  reserved, tracked subtree: what must be preserved across a commit belongs
-  there.** Every other subfolder — `metadata/`, `index/`, `cache/`,
-  `reports/`, `context/`, `agent-state/`, `webview/`, and whatever a tool adds
-  next — is derived, machine-written and **ignored by default**; a project
-  opts a subtree in with a `!` rule in `.jcodebuddy/.gitignore`, re-including
-  the directory before its contents. The palette is deliberately open:
-  projects are still inventing subfolders, so a tool has to be listed to be
-  *tracked*, not to be ignored. **Generated `.java` does not go there** — it
-  stays under `src/main/java` per rule §1. See
-  [`doc-hipster-entity/architecture/decisions/DEC-026.md`](doc-hipster-entity/architecture/decisions/DEC-026.md)
+  default, and a module without one must not be given one. **Only `conf/`,
+  `README.md` and `.gitignore` are tracked by default.** `conf/` is committed
+  configuration; everything else is derived, machine-written or scratch and is
+  ignored: `metadata/`, `index/`, `cache/`, `ipc/`, `agent-state/`, `webview/`,
+  `app/`, `chat/`, `merge-history/`, `reports/`, `context/`, and whatever a tool
+  adds next. **`cache/` and `ipc/` are never committed** — they are caches,
+  sockets, queues and per-run state. `webview/` is equally host state (port,
+  token, undo journal), and `chat/` is a local database. A project may opt a
+  human-authored subtree (`context/`, reviewed `reports/`) in with a `!` rule,
+  re-including the directory before its contents and keeping the rule narrow
+  enough not to carry generated `.java` or binaries. The palette is deliberately
+  open: a tool has to be listed to be *tracked*, not to be ignored. **Generated
+  `.java` does not go there** — it stays under `src/main/java` per rule §1. See
+  [`doc-hipster-entity/architecture/decisions/DEC-026.md`](doc-hipster-entity/architecture/decisions/DEC-026.md),
+  [`doc-hipster-entity/user/jcodebuddy-directory.md`](doc-hipster-entity/user/jcodebuddy-directory.md)
   and [`hipster-entity/hipster-entity-example/.jcodebuddy/README.md`](hipster-entity/hipster-entity-example/.jcodebuddy/README.md).
 - **Host state is not configuration — never file a port, a pid or a token as config.**
   A webview host's local state (the port this checkout is on, the pin, the

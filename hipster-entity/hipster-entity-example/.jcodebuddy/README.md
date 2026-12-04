@@ -28,6 +28,10 @@ is derived and ignored until a project opts it in.
     │                            are the specific ones this module uses
     ├── reports/       opt-in    human-read run records worth keeping
     ├── agent-state/   derived   scratch: run logs, probes, temp copies
+    ├── ipc/           derived   sockets and per-run IPC state (never committed)
+    ├── app/           derived   built webview pages/client assets (never committed)
+    ├── chat/          derived   local chat/H2 database and WAL (never committed)
+    ├── merge-history/ derived   the merge tool's per-branch state (never committed)
     └── webview/       derived   a running page host's published state: host.json (the port it bound, the
                                  editor serving it, the project), the token, and a page's undo journal
 
@@ -64,7 +68,7 @@ one subfolder are the exceptions:
 | ------------------------------------- | ---------------------- | --- |
 | `conf/`                               | **tracked, reserved**  | the things that must survive a clone and a commit: shared settings, a naming contract, an invariant a tool must honour. This is the *only* subtree whose purpose is to be committed — `conf/webview.json` is the worked example |
 | `README.md`, `.gitignore` (top level) | **tracked**            | they are what explains the tree and encodes the split; without them the directory cannot document itself |
-| every other subfolder — `metadata/`, `index/`, `cache/`, `reports/`, `context/`, `agent-state/`, `webview/`, and whatever comes next | **ignored by default** | derived, regenerable, machine-local, or scratch. A project opts in the subtree it wants, and only that subtree |
+| every other subfolder — `metadata/`, `index/`, `cache/`, `ipc/`, `reports/`, `context/`, `agent-state/`, `webview/`, `app/`, `chat/`, `merge-history/`, and whatever comes next | **ignored by default** | derived, regenerable, machine-local, or scratch. A project opts in the subtree it wants, and only that subtree. **`cache/` and `ipc/` are never committed**; `webview/`, `app/`, `chat/` and `merge-history/` are machine/host state and are never committed either |
 
 This module opts in two things, and both shapes are instructive:
 

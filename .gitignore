@@ -44,6 +44,16 @@ java-watch-scp/bad.conf
 .jcodebuddy/metadata/
 .jcodebuddy/agent-state/
 .jcodebuddy/worktrees/
+# Belt-and-braces for every module: these are never project material, whatever a module's own
+# .jcodebuddy/.gitignore says. cache/ and ipc/ are named by DEC-026's 2026-12-04 amendment:
+# regenerable caches and per-run sockets/queues must not appear in git status.
+**/.jcodebuddy/cache/
+**/.jcodebuddy/ipc/
+**/.jcodebuddy/agent-state/
+**/.jcodebuddy/app/
+**/.jcodebuddy/chat/
+**/.jcodebuddy/merge-history/
+**/.jcodebuddy/webview/
 
 # Compatibility: the watch agent's cache/audit root before it moved under .jcodebuddy.
 .watch

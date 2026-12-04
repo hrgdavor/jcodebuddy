@@ -17,6 +17,7 @@ Use this folder for guides that help users adopt and use the library, including:
 - [Getting started in a new project](getting-started-new-project.md)
 - [Incremental generation](incremental-build.md)
 - [The MVP surface](mvp-surface.md)
+- [What lives in `.jcodebuddy/`](jcodebuddy-directory.md)
 - [Core Concepts](core-concepts.md)
 - [Materialization Guide](materialization-guide.md)
 - [Patterns and examples](patterns/README.md)
