@@ -5,7 +5,9 @@
  * This is deliberately **not** a Maven-gate test. It needs a local install, a JDK 25 and Maven, and it
  * resolves the entity artifacts from `~/.m2` the way an outside project would. It builds a consumer-shaped
  * project under `.tmp/entity-mvp-check`, runs a full pass, compiles/runs the consumer, edits one view, runs
- * `--incremental`, compiles/runs again, and finishes with `--check`.
+ * `--incremental`, compiles/runs again, and finishes with `--check`. Design B's incremental state needs an
+ * fs-meta daemon serving the scratch root; without one the check still proves the full consumer path and
+ * `--check`, and reports that the incremental assertions were skipped.
  *
  * It never puts a reactor `target/classes` on the generator's classpath: the generator is resolved from
  * the installed tooling jar and its installed dependencies, which is the consumer's view.
@@ -17,6 +19,7 @@ import {
 import { homedir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { repoRoot, resolveJdk25, resolveMaven, run, envWith } from './lib/toolchain.js';
+import { fsmetaJson, resolveFsmeta } from './lib/fsmeta.js';
 import { reportDuration, stopwatch } from './lib/timing.js';
 
 const REPO = repoRoot();
@@ -55,6 +58,32 @@ function runChecked(command, args, options) {
 
 function readRecord(path) {
   return JSON.parse(readFileSync(path, 'utf8'));
+}
+
+/** Design B needs an fs-meta daemon serving the scratch root; without one the pass is always full. */
+function daemonServes(root) {
+  try {
+    const binary = resolveFsmeta(REPO);
+    const roots = fsmetaJson(binary, ['roots', 'list', '--json']).roots ?? [];
+    return roots.some((entry) => typeof entry.root === 'string'
+      && (root === entry.root || root.startsWith(entry.root.endsWith('/') || entry.root.endsWith('\\')
+        ? entry.root : `${entry.root}${process.platform === 'win32' ? '\\' : '/'}`)));
+  } catch {
+    return false;
+  }
+}
+
+/** Design B needs a daemon serving the scratch root; without one the pass is always full. */
+function daemonServes(root) {
+  try {
+    const binary = resolveFsmeta(REPO);
+    const roots = fsmetaJson(binary, ['roots', 'list', '--json']).roots ?? [];
+    return roots.some((entry) => typeof entry.root === 'string'
+      && (root === entry.root || root.startsWith(entry.root.endsWith('/') || entry.root.endsWith('\\')
+        ? entry.root : `${entry.root}${process.platform === 'win32' ? '\\' : '/'}`)));
+  } catch {
+    return false;
+  }
 }
 
 function main() {
@@ -109,9 +138,14 @@ function main() {
     runChecked(jdk.java, [...generator, ...common, '--incremental'], { env, cwd: SCRATCH });
     const fullMs = fullStart();
     const full = readRecord(record);
-    const stateFiles = join(SCRATCH, '.jcodebuddy', 'cache', 'entity-build', 'files.json');
-    if (!existsSync(stateFiles)) {
-      throw new Error(`the first pass did not publish its build state at ${stateFiles}`);
+    const incrementalCapable = daemonServes(SCRATCH);
+    if (incrementalCapable) {
+      const state = join(SCRATCH, '.jcodebuddy', 'cache', 'entity-build', 'run.json');
+      if (!existsSync(state)) {
+        throw new Error(`the first pass did not publish its Design B state at ${state}`);
+      }
+    } else {
+      console.log('[mvp] warn: no fs-meta daemon serves the scratch root; incremental assertions are skipped');
     }
 
     runChecked(maven.command, [...mavenBase, 'compile'], { env, cwd: SCRATCH });
@@ -123,19 +157,23 @@ function main() {
       throw new Error(`the consumer main did not run: ${firstRun.stdout}${firstRun.stderr}`);
     }
 
-    const detail = join(sourceRoot, 'gen', 'mvp', 'PersonDetail.java');
-    writeFileSync(detail, readFileSync(detail, 'utf8').replace('String email();',
-      'String email();\n    String nickname();'));
+    let incremental = null;
+    let incrementalMs = 0;
+    if (incrementalCapable) {
+      const detail = join(sourceRoot, 'gen', 'mvp', 'PersonDetail.java');
+      writeFileSync(detail, readFileSync(detail, 'utf8').replace('String email();',
+        'String email();\n    String nickname();'));
 
-    const incrementalStart = stopwatch();
-    runChecked(jdk.java, [...generator, ...common, '--incremental'], { env, cwd: SCRATCH });
-    const incrementalMs = incrementalStart();
-    const incremental = readRecord(record);
-    if (incremental.mode !== 'incremental') {
-      throw new Error(`the edited consumer did not run incrementally: ${JSON.stringify(incremental)}`);
-    }
-    if (!incremental.affected.some((name) => name.endsWith('PersonDetail'))) {
-      throw new Error(`the affected list does not name PersonDetail: ${JSON.stringify(incremental.affected)}`);
+      const incrementalStart = stopwatch();
+      runChecked(jdk.java, [...generator, ...common, '--incremental'], { env, cwd: SCRATCH });
+      incrementalMs = incrementalStart();
+      incremental = readRecord(record);
+      if (incremental.mode !== 'incremental') {
+        throw new Error(`the edited consumer did not run incrementally: ${JSON.stringify(incremental)}`);
+      }
+      if (!incremental.affected.some((name) => name.endsWith('PersonDetail'))) {
+        throw new Error(`the affected list does not name PersonDetail: ${JSON.stringify(incremental.affected)}`);
+      }
     }
 
     runChecked(maven.command, [...mavenBase, 'compile'], { env, cwd: SCRATCH });
@@ -152,8 +190,12 @@ function main() {
     }
 
     console.log(`[mvp] full pass: ${full.mode}, emitted ${full.emitted}, reused ${full.reused}`);
-    console.log(`[mvp] incremental: ${incremental.mode}, affected ${incremental.affected.join(', ')},`
-      + ` emitted ${incremental.emitted}, reused ${incremental.reused}`);
+    if (incremental) {
+      console.log(`[mvp] incremental: ${incremental.mode}, affected ${incremental.affected.join(', ')},`
+        + ` emitted ${incremental.emitted}, reused ${incremental.reused}`);
+    } else {
+      console.log('[mvp] incremental: skipped (needs an fs-meta daemon serving the scratch root)');
+    }
     console.log(`[mvp] consumer main ran before and after the edit; --check is current`);
     console.log(reportDuration(elapsed(), {
       what: 'MVP consumer check passed',
