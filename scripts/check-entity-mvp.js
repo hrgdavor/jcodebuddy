@@ -6,8 +6,8 @@
  * resolves the entity artifacts from `~/.m2` the way an outside project would. It builds a consumer-shaped
  * project under `.tmp/entity-mvp-check`, runs a full pass, compiles/runs the consumer, edits one view, runs
  * `--incremental`, compiles/runs again, and finishes with `--check`. Design B's incremental state needs an
- * fs-meta daemon serving the scratch root; without one the check still proves the full consumer path and
- * `--check`, and reports that the incremental assertions were skipped.
+ * fs-meta daemon serving the scratch root; without `FSMETA_MVP_INCREMENTAL=1` the check still proves the
+ * full consumer path and `--check`, and reports that the incremental assertions were skipped.
  *
  * It never puts a reactor `target/classes` on the generator's classpath: the generator is resolved from
  * the installed tooling jar and its installed dependencies, which is the consumer's view.
@@ -60,16 +60,58 @@ function readRecord(path) {
   return JSON.parse(readFileSync(path, 'utf8'));
 }
 
-/** Design B needs an fs-meta daemon serving the scratch root; without one the pass is always full. */
+/** Design B needs an fs-meta daemon serving the scratch root exactly; a parent root is not this test's. */
+function daemonRoots() {
+  try {
+    return fsmetaJson(resolveFsmeta(REPO), ['roots', 'list', '--json']).roots ?? [];
+  } catch {
+    return [];
+  }
+}
+
 function daemonServes(root) {
+  return daemonRoots().some((entry) => entry.root === root);
+}
+
+function daemonServesAncestor(root) {
+  return daemonRoots().some((entry) => typeof entry.root === 'string'
+    && (entry.root === root || root.startsWith(entry.root.endsWith('/') || entry.root.endsWith('\\')
+      ? entry.root : `${entry.root}${process.platform === 'win32' ? '\\' : '/'}`)));
+}
+
+/** Registers the scratch tree with a running daemon; returns true when this call added it. */
+function addDaemonRoot(root) {
   try {
     const binary = resolveFsmeta(REPO);
-    const roots = fsmetaJson(binary, ['roots', 'list', '--json']).roots ?? [];
-    return roots.some((entry) => typeof entry.root === 'string'
-      && (root === entry.root || root.startsWith(entry.root.endsWith('/') || entry.root.endsWith('\\')
-        ? entry.root : `${entry.root}${process.platform === 'win32' ? '\\' : '/'}`)));
-  } catch {
+    if (daemonServes(root)) {
+      return false;
+    }
+    if (daemonServesAncestor(root)) {
+      console.log('[mvp] warn: an fs-meta root above the scratch tree serves it;'
+        + ' incremental assertions need a dedicated root (use a private daemon)');
+      return false;
+    }
+    const result = run(binary, ['root', 'add', root, '--mode', 'always', '--idle', '0', '--tick', '25'],
+      { stdio: 'pipe' });
+    if (result.status !== 0) {
+      console.log(`[mvp] warn: could not register ${root} with fs-meta: ${result.stderr}`);
+      return false;
+    }
+    return daemonServes(root);
+  } catch (error) {
+    console.log(`[mvp] warn: fs-meta daemon unavailable: ${error.message}`);
     return false;
+  }
+}
+
+function removeDaemonRoot(root) {
+  try {
+    const binary = resolveFsmeta(REPO);
+    if (daemonServes(root)) {
+      run(binary, ['root', 'remove', root, '--force'], { stdio: 'pipe' });
+    }
+  } catch {
+    // A missing daemon left nothing of ours to remove.
   }
 }
 
@@ -103,6 +145,8 @@ function main() {
   rmSync(SCRATCH, { recursive: true, force: true });
   mkdirSync(SCRATCH, { recursive: true });
   cpSync(FIXTURE, SCRATCH, { recursive: true });
+  const useDaemon = process.env.FSMETA_MVP_INCREMENTAL === '1';
+  const rootAdded = useDaemon ? addDaemonRoot(SCRATCH) : false;
 
   const sourceRoot = join(SCRATCH, 'src', 'main', 'java');
   const reportDir = join(SCRATCH, '.jcodebuddy', 'metadata', 'entity');
@@ -138,7 +182,7 @@ function main() {
     runChecked(jdk.java, [...generator, ...common, '--incremental'], { env, cwd: SCRATCH });
     const fullMs = fullStart();
     const full = readRecord(record);
-    const incrementalCapable = daemonServes(SCRATCH);
+    const incrementalCapable = useDaemon && daemonServes(SCRATCH);
     if (incrementalCapable) {
       const state = join(SCRATCH, '.jcodebuddy', 'cache', 'entity-build', 'run.json');
       if (!existsSync(state)) {
@@ -148,10 +192,11 @@ function main() {
       console.log('[mvp] warn: no fs-meta daemon serves the scratch root; incremental assertions are skipped');
     }
 
-    runChecked(maven.command, [...mavenBase, 'compile'], { env, cwd: SCRATCH });
+    runChecked(maven.command, [...mavenBase, 'package'], { env, cwd: SCRATCH });
     runChecked(maven.command, [...mavenBase, 'dependency:build-classpath',
       `-Dmdep.outputFile=${consumerCp}`], { env, cwd: SCRATCH });
-    const consumerClasspath = `${join(SCRATCH, 'target', 'classes')}${delimiter}${readFileSync(consumerCp, 'utf8').trim()}`;
+    const consumerJar = join(SCRATCH, 'target', 'mvp-consumer-1.0.jar');
+    const consumerClasspath = `${consumerJar}${delimiter}${readFileSync(consumerCp, 'utf8').trim()}`;
     const firstRun = run(jdk.java, ['-cp', consumerClasspath, 'gen.mvp.Main'], { env, stdio: 'pipe' });
     if (firstRun.status !== 0 || !firstRun.stdout.includes('Ada Lovelace')) {
       throw new Error(`the consumer main did not run: ${firstRun.stdout}${firstRun.stderr}`);
@@ -176,7 +221,7 @@ function main() {
       }
     }
 
-    runChecked(maven.command, [...mavenBase, 'compile'], { env, cwd: SCRATCH });
+    runChecked(maven.command, [...mavenBase, 'package'], { env, cwd: SCRATCH });
     const secondRun = run(jdk.java, ['-cp', consumerClasspath, 'gen.mvp.Main'], { env, stdio: 'pipe' });
     if (secondRun.status !== 0 || !secondRun.stdout.includes('Ada Lovelace')) {
       throw new Error(`the consumer main did not run after incremental: ${secondRun.stdout}${secondRun.stderr}`);
@@ -201,8 +246,14 @@ function main() {
       what: 'MVP consumer check passed',
       detail: `(full ${fullMs.toFixed(0)}ms, incremental ${incrementalMs.toFixed(0)}ms, check ${checkMs.toFixed(0)}ms)`,
     }));
+    if (rootAdded) {
+      removeDaemonRoot(SCRATCH);
+    }
     return 0;
   } catch (error) {
+    if (rootAdded) {
+      removeDaemonRoot(SCRATCH);
+    }
     return fail(error.message, `scratch tree left at ${SCRATCH}`);
   }
 }

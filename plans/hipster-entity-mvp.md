@@ -435,10 +435,11 @@ Measured: full **3064 ms**, incremental **4313 ms** with `emitted 1, reused 1`, 
 state under `src/main/java` and the second looked for it under the module. It now matches the report path's
 `.jcodebuddy` component even before the directory exists.
 
-**Corrected for Design B 2026-11-18.** The check now reads `run.json` and only asserts incremental mode
-when an fs-meta daemon serves the scratch root; without one it runs the full consumer path, compiles/runs
-the app, and still runs `--check`, reporting that incremental assertions were skipped. Measured here: full
-**3.7 s**, check **6.2 s**, total **18.2 s**; the pre-Design-B incremental timing is no longer comparable.
+**Corrected for Design B 2026-11-18.** The check defaults to the full consumer path because a broad
+ambient daemon root is not a stable test fixture. With `FSMETA_MVP_INCREMENTAL=1` and a private daemon
+registered at the scratch root, it reads `run.json` and asserts incremental mode. Verified that way: full
+**8.8 s**, incremental **11.4 s** with `affected PersonDetail, emitted 1, reused 1`, check **13.1 s**,
+total **53.4 s**. Without the opt-in daemon: full **8.8 s**, check **12.7 s**, total **40.8 s**.
 
 ### E9 — Declare the MVP (S)
 **Who:** agent · **Depends:** E8
