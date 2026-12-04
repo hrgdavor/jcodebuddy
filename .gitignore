@@ -42,6 +42,7 @@ java-watch-scp/bad.conf
 # subtrees (context/, reports/) are deliberately absent, so they stay visible in
 # `git status`.
 .jcodebuddy/metadata/
+.jcodebuddy/index/
 .jcodebuddy/agent-state/
 .jcodebuddy/worktrees/
 # Belt-and-braces for every module: these are never project material, whatever a module's own
