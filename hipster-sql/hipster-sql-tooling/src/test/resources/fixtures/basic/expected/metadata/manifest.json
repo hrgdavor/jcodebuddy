@@ -1,0 +1,7 @@
+{
+  "format": 1,
+  "entities": [
+    { "fqn": "demo.Account", "metadata": "demo/Account.metadata.json", "source": "demo/Account.java", "artifacts": ["AccountImmutable", "AccountMeta"] },
+    { "fqn": "demo.User", "metadata": "demo/User.metadata.json", "source": "demo/User.java", "artifacts": ["UserImmutable", "UserMeta"] }
+  ]
+}

@@ -27,9 +27,18 @@ public final class AllEntitiesEmitter {
             out.line("package " + packageName + ";");
             out.blank();
         }
-        out.line("import hr.hrg.hipster.entity.IEntityMeta;");
-        out.line("import hr.hrg.hipster.sql.HipsterSqlUtil;");
-        out.blank();
+        ImportCollector imports = new ImportCollector(packageName);
+        imports.add("hr.hrg.hipster.entity.IEntityMeta");
+        imports.add("hr.hrg.hipster.sql.HipsterSqlUtil");
+        for (EntityModel entity : entities) {
+            imports.add(entity.entityImportFqn());
+        }
+        for (String imported : imports.imports()) {
+            out.line("import " + imported + ";");
+        }
+        if (!imports.imports().isEmpty()) {
+            out.blank();
+        }
 
         out.line("/** Explicit registry for the generated entities in this package. */");
         out.line("public class AllEntitiesInPackage {");
@@ -46,7 +55,7 @@ public final class AllEntitiesEmitter {
         out.line("public static final Class[] ALL_ENTITIES = HipsterSqlUtil.toArray(");
         out.indent();
         for (int i = 0; i < entities.size(); i++) {
-            out.line(entities.get(i).simpleName() + ".class"
+            out.line(entities.get(i).entityType() + ".class"
                     + (i == entities.size() - 1 ? "" : ","));
         }
         out.unindent();

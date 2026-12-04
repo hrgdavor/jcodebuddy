@@ -45,11 +45,13 @@ class OptionSurfaceTest {
         assertFalse(meta.contains("fromResultSet"));
         assertFalse(meta.contains("visitResult"));
         assertFalse(meta.contains("_typeHandler"));
-        assertTrue(meta.contains("public Class[] getImplClasses()"));
+        assertTrue(meta.contains("public final Class[] getImplClasses()"));
         assertFalse(meta.contains("UserUpdate.class"),
                 "genMeta does not imply Update; the legacy getImplClasses is conditional");
         assertFalse(meta.contains("getUpdateClass"));
         assertFalse(meta.contains("Update mutableCopy"));
+        assertFalse(meta.contains("Example visitor lambda:"),
+                "the visitor example is only emitted when the visitor hook exists");
     }
 
     @Test
@@ -118,6 +120,23 @@ class OptionSurfaceTest {
                 "--gen-meta"}) == 0);
         assertTrue(Files.isRegularFile(out.resolve("demo/UserMeta.java")),
                 "an explicit CLI flag overrides the config default");
+    }
+
+    @Test
+    void builderCarriesTheLegacyDirectSerializerWhenJsonIsOn() throws Exception {
+        GenerationOptions options = new GenerationOptions(true, true, false, true, false, false,
+                false, false, false, false, false, GenerationOptions.DEFAULT_COLUMN_META_CLASS);
+        String builder = hr.hrg.hipster.sql.tooling.emit.BuilderEmitter.render(user(), options);
+
+        assertTrue(builder.contains("@JsonSerialize(using = DirectSerializer.class)"), builder);
+        assertTrue(builder.contains("implements User, IDirectSerializerReady"), builder);
+        assertTrue(builder.contains("import com.fasterxml.jackson.databind.annotation.JsonSerialize;"));
+        assertTrue(builder.contains("import hr.hrg.hipster.jackson.DirectSerializer;"));
+        assertTrue(builder.contains("import hr.hrg.hipster.jackson.IDirectSerializerReady;"));
+
+        String withoutJson = hr.hrg.hipster.sql.tooling.emit.BuilderEmitter.render(user());
+        assertFalse(withoutJson.contains("@JsonSerialize"));
+        assertFalse(withoutJson.contains("IDirectSerializerReady"));
     }
 
     @Test

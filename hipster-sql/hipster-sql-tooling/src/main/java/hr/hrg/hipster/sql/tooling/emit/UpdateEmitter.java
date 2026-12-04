@@ -40,7 +40,7 @@ public final class UpdateEmitter {
             out.line("@JsonSerialize(using = DirectSerializer.class)");
         }
         out.line("public class " + entity.simpleName() + "Update implements "
-                + entity.simpleName() + ", IUpdatable"
+                + entity.entityType() + ", IUpdatable"
                 + (genJson ? ", IDirectSerializerReady" : "") + " {");
         out.indent();
 
@@ -67,24 +67,26 @@ public final class UpdateEmitter {
         if (genJson) {
             out.line("@JsonCreator");
         }
+        List<PropertyModel> persisted = entity.properties().stream()
+                .filter(property -> !property.transient_()).toList();
         out.line("public " + entity.simpleName() + "Update("
-                + parameters(entity.properties(), genJson) + ") {");
+                + parameters(persisted, genJson) + ") {");
         out.indent();
-        for (PropertyModel property : entity.properties()) {
+        for (PropertyModel property : persisted) {
             out.line("this." + property.name() + " = " + property.name() + ";");
         }
         out.unindent();
         out.line("}");
         out.blank();
 
-        out.line("public " + entity.simpleName() + "Update(" + entity.simpleName() + " v) {");
+        out.line("public " + entity.simpleName() + "Update(" + entity.entityType() + " v) {");
         out.indent();
         out.line("if (v == null) {");
         out.indent();
         out.line("return;");
         out.unindent();
         out.line("}");
-        for (PropertyModel property : entity.properties()) {
+        for (PropertyModel property : persisted) {
             out.line("this." + property.name() + " = v." + property.getterName() + "();");
         }
         for (PropertyModel property : entity.skipped()) {
@@ -171,7 +173,7 @@ public final class UpdateEmitter {
         out.blank();
 
         out.line("@Override");
-        out.line("public final <T> boolean isChanged(Key<T> column) {");
+        out.line("public <T> boolean isChanged(Key<T> column) {");
         out.indent();
         out.line("return isChanged(column.ordinal());");
         out.unindent();
@@ -179,7 +181,7 @@ public final class UpdateEmitter {
         out.blank();
 
         out.line("@Override");
-        out.line("public final boolean isChanged(int _ordinal) {");
+        out.line("public boolean isChanged(int _ordinal) {");
         out.indent();
         emitOrdinalDispatch(out, changeSets, "_ordinal",
                 ordinal -> "return (_changeSet" + (ordinal / 64) + " & (1L << _ordinal)) != 0;",
@@ -189,7 +191,7 @@ public final class UpdateEmitter {
         out.blank();
 
         out.line("@Override");
-        out.line("public final <T> void setChanged(Key<T> column, boolean changed) {");
+        out.line("public <T> void setChanged(Key<T> column, boolean changed) {");
         out.indent();
         out.line("setChanged(column.ordinal(), changed);");
         out.unindent();
@@ -197,7 +199,7 @@ public final class UpdateEmitter {
         out.blank();
 
         out.line("@Override");
-        out.line("public final void setChanged(int _ordinal, boolean changed) {");
+        out.line("public void setChanged(int _ordinal, boolean changed) {");
         out.indent();
         if (changeSets == 0) {
             out.line("// no properties, nothing to change");
@@ -219,7 +221,7 @@ public final class UpdateEmitter {
         out.blank();
 
         out.line("@Override");
-        out.line("public final void setChanged(boolean changed) {");
+        out.line("public void setChanged(boolean changed) {");
         out.indent();
         if (changeSets == 0) {
             out.line("// no properties, nothing to change");
@@ -311,6 +313,7 @@ public final class UpdateEmitter {
         for (PropertyModel property : entity.properties()) {
             imports.collect(property.typeText(), entity.imports());
         }
+        imports.add(entity.entityImportFqn());
         for (PropertyModel property : entity.skipped()) {
             imports.collect(property.typeText(), entity.imports());
         }
@@ -334,13 +337,19 @@ public final class UpdateEmitter {
                 imports.add("hr.hrg.hipster.jackson.JacksonUtil");
             }
         }
+        for (String wildcard : entity.wildcardImports()) {
+            imports.addWildcard(wildcard);
+        }
         for (String imported : imports.imports()) {
             out.line("import " + imported + ";");
         }
-        if (!imports.imports().isEmpty()) {
+        for (String wildcard : imports.wildcards()) {
+            out.line("import " + wildcard + ".*;");
+        }
+        if (!imports.imports().isEmpty() || !imports.wildcards().isEmpty()) {
             out.blank();
         }
-        out.line("/** Update implementation of {@link " + entity.simpleName() + "}. */");
+        out.line("/** Update implementation of {@link " + entity.entityType() + "}. */");
     }
 
     private static void emitOrdinalDispatch(JavaSourceWriter out, int changeSets, String ordinalVar,
@@ -418,6 +427,9 @@ public final class UpdateEmitter {
             String fqn = entity.imports().get(annotation.name());
             if (fqn != null) {
                 imports.add(fqn);
+            }
+            for (String argument : annotation.arguments()) {
+                imports.collect(argument, entity.imports());
             }
         }
     }

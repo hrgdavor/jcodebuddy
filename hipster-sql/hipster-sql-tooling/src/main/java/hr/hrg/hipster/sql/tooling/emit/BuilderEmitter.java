@@ -2,6 +2,7 @@ package hr.hrg.hipster.sql.tooling.emit;
 
 import hr.hrg.hipster.sql.tooling.model.EntityModel;
 import hr.hrg.hipster.sql.tooling.model.PropertyModel;
+import hr.hrg.hipster.sql.tooling.options.GenerationOptions;
 
 import java.util.List;
 import java.util.stream.Collectors;
@@ -11,7 +12,9 @@ import java.util.stream.Collectors;
  * {@code Immutable}.
  *
  * <p>It changes no state layout of its own; every setter delegates to the {@code Update} method, so
- * the change-set bits and ordinals have one owner.</p>
+ * the change-set bits and ordinals have one owner. When {@code genJson} is on, the Builder carries
+ * the legacy class-level direct-serializer annotation and marker; the method itself is inherited from
+ * {@code Update}.</p>
  */
 public final class BuilderEmitter {
 
@@ -20,7 +23,13 @@ public final class BuilderEmitter {
     private BuilderEmitter() {
     }
 
+    /** The no-JSON compatibility entry point. */
     public static String render(EntityModel entity) {
+        return render(entity, GenerationOptions.DEFAULTS);
+    }
+
+    public static String render(EntityModel entity, GenerationOptions options) {
+        boolean genJson = options.genJson();
         String builder = entity.simpleName() + "Builder";
         JavaSourceWriter out = JavaSourceWriter.defaultWriter();
         out.line("// @generated file " + GENERATOR + " \u2014 Builder for the "
@@ -34,16 +43,31 @@ public final class BuilderEmitter {
         for (PropertyModel property : entity.properties()) {
             imports.collect(property.typeText(), entity.imports());
         }
+        imports.add(entity.entityImportFqn());
+        if (genJson) {
+            imports.add("com.fasterxml.jackson.databind.annotation.JsonSerialize");
+            imports.add("hr.hrg.hipster.jackson.DirectSerializer");
+            imports.add("hr.hrg.hipster.jackson.IDirectSerializerReady");
+        }
+        for (String wildcard : entity.wildcardImports()) {
+            imports.addWildcard(wildcard);
+        }
         for (String imported : imports.imports()) {
             out.line("import " + imported + ";");
         }
-        if (!imports.imports().isEmpty()) {
+        for (String wildcard : imports.wildcards()) {
+            out.line("import " + wildcard + ".*;");
+        }
+        if (!imports.imports().isEmpty() || !imports.wildcards().isEmpty()) {
             out.blank();
         }
 
-        out.line("/** Fluent builder for {@link " + entity.simpleName() + "}. */");
+        out.line("/** Fluent builder for {@link " + entity.entityType() + "}. */");
+        if (genJson) {
+            out.line("@JsonSerialize(using = DirectSerializer.class)");
+        }
         out.line("public class " + builder + " extends " + entity.simpleName() + "Update implements "
-                + entity.simpleName() + " {");
+                + entity.entityType() + (genJson ? ", IDirectSerializerReady" : "") + " {");
         out.indent();
 
         out.line("public " + builder + "() {");
@@ -53,16 +77,23 @@ public final class BuilderEmitter {
         out.line("}");
         out.blank();
 
-        out.line("public " + builder + "(" + entity.simpleName() + " v) {");
+        out.line("public " + builder + "(" + entity.entityType() + " v) {");
         out.indent();
         out.line("super(v);");
         out.unindent();
         out.line("}");
         out.blank();
 
+        List<PropertyModel> persisted = entity.properties().stream()
+                .filter(property -> !property.transient_()).toList();
         out.line("public " + builder + "(" + parameters(entity.properties()) + ") {");
         out.indent();
-        out.line("super(" + arguments(entity.properties()) + ");");
+        out.line("super(" + arguments(persisted) + ");");
+        for (PropertyModel property : entity.properties()) {
+            if (property.transient_()) {
+                out.line("this." + property.name() + " = " + property.name() + ";");
+            }
+        }
         out.unindent();
         out.line("}");
         out.blank();

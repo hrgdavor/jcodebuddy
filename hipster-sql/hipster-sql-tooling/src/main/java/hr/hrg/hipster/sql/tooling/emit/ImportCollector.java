@@ -22,9 +22,22 @@ public final class ImportCollector {
 
     private final String packageName;
     private final SortedSet<String> imports = new TreeSet<>();
+    private final SortedSet<String> wildcards = new TreeSet<>();
 
     public ImportCollector(String packageName) {
         this.packageName = packageName == null ? "" : packageName;
+    }
+
+    /**
+     * Copies a source file's wildcard import ({@code java.util.*}) into the generated file. A
+     * wildcard for the generated file's own package is redundant and is skipped.
+     */
+    public void addWildcard(String importedPackage) {
+        if (importedPackage == null || importedPackage.isBlank()
+                || importedPackage.equals(packageName)) {
+            return;
+        }
+        wildcards.add(importedPackage);
     }
 
     /**
@@ -72,5 +85,10 @@ public final class ImportCollector {
     /** The imports in sorted order, so two passes over one entity write identical bytes. */
     public List<String> imports() {
         return new ArrayList<>(imports);
+    }
+
+    /** The wildcard packages in sorted order, copied from the entity source. */
+    public List<String> wildcards() {
+        return new ArrayList<>(wildcards);
     }
 }

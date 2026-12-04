@@ -44,6 +44,7 @@ public final class ImmutableEmitter {
         for (PropertyModel property : entity.properties()) {
             imports.collect(property.typeText(), entity.imports());
         }
+        imports.add(entity.entityImportFqn());
         for (PropertyModel property : entity.skipped()) {
             imports.collect(property.typeText(), entity.imports());
         }
@@ -67,19 +68,25 @@ public final class ImmutableEmitter {
                 imports.add("hr.hrg.hipster.jackson.JacksonUtil");
             }
         }
+        for (String wildcard : entity.wildcardImports()) {
+            imports.addWildcard(wildcard);
+        }
         for (String imported : imports.imports()) {
             out.line("import " + imported + ";");
         }
-        if (!imports.imports().isEmpty()) {
+        for (String wildcard : imports.wildcards()) {
+            out.line("import " + wildcard + ".*;");
+        }
+        if (!imports.imports().isEmpty() || !imports.wildcards().isEmpty()) {
             out.blank();
         }
 
-        out.line("/** Immutable implementation of {@link " + entity.simpleName() + "}. */");
+        out.line("/** Immutable implementation of {@link " + entity.entityType() + "}. */");
         if (genJson) {
             out.line("@JsonSerialize(using = DirectSerializer.class)");
         }
         out.line("public final class " + entity.simpleName() + "Immutable implements "
-                + entity.simpleName() + ", IEnumGetter"
+                + entity.entityType() + ", IEnumGetter"
                 + (genJson ? ", IDirectSerializerReady" : "") + " {");
         out.indent();
 
@@ -100,24 +107,26 @@ public final class ImmutableEmitter {
         if (genJson) {
             out.line("@JsonCreator");
         }
+        List<PropertyModel> persisted = entity.properties().stream()
+                .filter(property -> !property.transient_()).toList();
         out.line("public " + entity.simpleName() + "Immutable("
-                + parameters(entity.properties(), genJson) + ") {");
+                + parameters(persisted, genJson) + ") {");
         out.indent();
-        for (PropertyModel property : entity.properties()) {
+        for (PropertyModel property : persisted) {
             out.line("this." + property.name() + " = " + property.name() + ";");
         }
         out.unindent();
         out.line("}");
         out.blank();
 
-        out.line("public " + entity.simpleName() + "Immutable(" + entity.simpleName() + " v) {");
+        out.line("public " + entity.simpleName() + "Immutable(" + entity.entityType() + " v) {");
         out.indent();
         out.line("if (v == null) {");
         out.indent();
         out.line("return;");
         out.unindent();
         out.line("}");
-        for (PropertyModel property : entity.properties()) {
+        for (PropertyModel property : persisted) {
             out.line("this." + property.name() + " = v." + property.getterName() + "();");
         }
         for (PropertyModel property : entity.skipped()) {
@@ -138,6 +147,15 @@ public final class ImmutableEmitter {
             out.unindent();
             out.line("}");
             out.blank();
+            if (property.transient_()) {
+                out.line("public void " + property.setterName() + "(" + property.typeText() + " "
+                        + property.name() + ") {");
+                out.indent();
+                out.line("this." + property.name() + " = " + property.name() + ";");
+                out.unindent();
+                out.line("}");
+                out.blank();
+            }
         }
         for (PropertyModel property : entity.skipped()) {
             for (AnnotationModel annotation : property.annotations()) {
@@ -202,16 +220,16 @@ public final class ImmutableEmitter {
         out.line("return true;");
         out.unindent();
         out.line("}");
-        out.line("if (o == null || !(o instanceof " + entity.simpleName() + ")) {");
+        out.line("if (o == null || !(o instanceof " + entity.entityType() + ")) {");
         out.indent();
         out.line("return false;");
         out.unindent();
         out.line("}");
         if (primitive) {
-            out.line("return " + primary.name() + " == ((" + entity.simpleName() + ") o)."
+            out.line("return " + primary.name() + " == ((" + entity.entityType() + ") o)."
                     + primary.getterName() + "();");
         } else {
-            out.line("return Objects.equals(" + primary.name() + ", ((" + entity.simpleName() + ") o)."
+            out.line("return Objects.equals(" + primary.name() + ", ((" + entity.entityType() + ") o)."
                     + primary.getterName() + "());");
         }
         out.unindent();
@@ -379,6 +397,9 @@ public final class ImmutableEmitter {
             String fqn = entity.imports().get(annotation.name());
             if (fqn != null) {
                 imports.add(fqn);
+            }
+            for (String argument : annotation.arguments()) {
+                imports.collect(argument, entity.imports());
             }
         }
     }

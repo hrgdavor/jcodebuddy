@@ -25,9 +25,8 @@
 > `--check`, `--allow-reorder`, `--config`, `--gen-update`, `--gen-builder`, `--gen-meta`,
 > `--gen-visitor`, `--gen-json`, `--gen-sql`, `--gen-mongo`, `--gen-annotations`,
 > `--inspect-change`, `--mongo-skip-null`, `--mongo-use-field-name`, the matching `--no-*`
-> overrides, `--classpath`, `--packages` and `--version`, and has **46 passing tests**. Remaining:
-> the frozen oracle/`--model-dump`, nested-entity FQNs, the UI consumer fixture, a real consumer
-> switch-over, and the watch phase.
+> overrides, `--classpath`, `--packages`, `--model-dump` and `--version`, and has **73 passing tests**.
+> Remaining: a real consumer switch-over and the watch phase.
 >
 > **D3 and D6 are confirmed.** The new generator must match the legacy processor's generated behaviour
 > semantically, not byte-for-byte. The generated files are a **new starting point and the new baseline**; their
@@ -104,7 +103,17 @@ The output format is new; the contract is not.
 | Append-only ordinal ledger (bootstrap, append, refused removal, `--allow-reorder` renumber, atomic write, `--check`) | **done**                 |
 | Javac compile of generated Visitors/Immutables/Updates/Builders/Meta/registry at `--release 8` against `sql` | **done for default and full option sets** |
 | `@HipsterColumn`/`@Column` details (`sql`, `customType`, `customTypeKey`, `required`, `name`, `@JsonIgnore`, `@JsonTypeInfo`) | **done**        |
-| Remaining: frozen oracle/`--model-dump`, nested-entity FQN, UI consumer fixture, real consumer switch-over, watch phase | **next**              |
+| Transient properties (Immutable setter; constructors/copy exclude; Meta columns/count/arrays/type handlers/fromResultSet skip) | **done**       |
+| Wildcard imports (reported as `wildcard_import` and copied into generated source)                  | **done**                                   |
+| Builder direct serializer (`@JsonSerialize` + `IDirectSerializerReady` when `genJson`)             | **done**                                   |
+| Frozen legacy structural oracle (basic, transient, wildcard, annotations, skip, inheritance, nested; types, supertypes, public/protected fields, method signatures) | **done** |
+| Portable `--model-dump` (entities, options, properties, ordinals, annotations; no source paths/hashes) | **done**                               |
+| Nested entities: actual source FQN, generated `pkg.Enclosing_` package, qualified `Outer.Item` entity type | **done**                           |
+| Metadata consumer fixture: JSON-only entity/field/artifact view; orphan/corrupt ledger recovery; frozen metadata schema snapshot | **done**     |
+| Annotation namespace resolution (exact FQNs for `@HipsterEntity`, `@HipsterColumn`, `@Id`, `@Column`, `@Transient`, `@JsonIgnore`, `@JsonTypeInfo`) | **done** |
+| Meta class Javadoc examples (EntitySource, Dao, Cache, listener, visitor) restored                 | **done**                                   |
+| Consumer comparison project (`jcodebuddy_proto/hipster-sql-proto`): `app` + private `project-automation`, legacy and new trees, compile both, `javap -public` diff; transient/nested/package options | **done** |
+| Remaining: real consumer switch-over, watch phase                                                  | **next**                                   |
 
 
 ### Core metadata extended (2026-11-17)
@@ -417,7 +426,7 @@ classes.
 java -cp hipster-sql/hipster-sql-tooling/target/classes:<deps> \
     hr.hrg.hipster.sql.tooling.HipsterSqlGenerator \
     [--source-root <dir>] [--java-out <dir>] [--metadata-out <dir>] [--ledger-out <dir>] \
-    [--packages a.b,c.d] [--classpath <path>] [--config <json5>] \
+    [--model-dump <file>] [--packages a.b,c.d] [--classpath <path>] [--config <json5>] \
     [--check] [--allow-reorder] [--version]
 ```
 
@@ -427,6 +436,7 @@ java -cp hipster-sql/hipster-sql-tooling/target/classes:<deps> \
 | `--java-out`      | where generated `.java` is written; required unless `--check`                          |
 | `--metadata-out`  | where the per-entity metadata + manifest is written; optional (Â§ 9.3)                 |
 | `--ledger-out`    | where the ordinal ledger is written; defaults to `<metadata-out>/ledger`; track this directory (Â§ 9.3) |
+| `--model-dump`    | write the portable resolved-model JSON (no source paths, hashes or locations) for model-parity checks |
 | `--packages`      | restrict **emission** to these packages; indexing still covers the whole root          |
 | `--classpath`     | the consumer's compile classpath, used only as the wildcard/type name oracle           |
 | `--config`        | optional JSON5 options file; CLI wins                                                  |
@@ -1285,8 +1295,10 @@ Estimates are for one developer familiar with the code; `Meta` is the bulk.
 
 ### Phase 0 â€” Baseline, oracle, decisions (1â€“2 days) â€” **partial**
 
-- Freeze the legacy processor's output/model for the fixture set as the oracle (Â§ 11.3). The basic
-  fixture is in place; the frozen oracle is still to be captured.
+- Freeze the legacy processor's output/model for the fixture set as the oracle (Â§ 11.3). The outputs
+  for `basic`, `transient`, `wildcard`, `annotations`, `skip` and `inheritance` are frozen under
+  `fixtures/<case>/expected/legacy`; `cycle` cannot be frozen because `javac` rejects it before the
+  processor runs, and its divergence is covered separately.
 - D5 is confirmed (Java 25 minimum); JDK 25.0.3 and Maven were verified locally. The approved
   one-line `HipsterSqlUtil.annotation` fix is applied and its regression test
   (`HipsterSqlUtilAnnotationTest`) passes in the `sql` module.
@@ -1296,7 +1308,7 @@ Estimates are for one developer familiar with the code; `Meta` is the bulk.
 
 - `hipster-sql/hipster-sql-tooling` created, added to the root reactor, with the parent POM's
   Java 25 release, JCodeBuddy/OpenRewrite dependencies, `hipster-sql` provided, and JUnit 5.
-- The module builds on JDK 25 and its tests run (46 tests green as of 2026-12-03).
+- The module builds on JDK 25 and its tests run (73 tests green as of 2026-12-03).
 - **Exit:** the module builds and tests on JDK 25.
 
 ### Phase 2 â€” Model and discovery (4â€“6 days) â€” **mostly done**
@@ -1305,8 +1317,8 @@ Estimates are for one developer familiar with the code; `Meta` is the bulk.
   `skip`/`keepRest`, import table, deterministic FQN sort, unreadable/nested divergences, annotated
   super-interface inheritance (visited set, cycle divergence, import merge), `package-info.java`
   options, option precedence, and the type-name oracle.
-- Remaining: a typed `TypeRef` (the model still keeps source type text plus a resolved import), the
-  nested-entity FQN, and `--model-dump` vs the frozen oracle.
+- Remaining: a typed `TypeRef` (the model still keeps source type text plus a resolved import).
+  `--model-dump` and the `pkg.Enclosing_` nested-entity layout are implemented.
 - **Exit:** the model matches the oracle for every fixture, with differences only where Â§ 2.6 says
   the old behavior was wrong (documented).
 
@@ -1360,10 +1372,9 @@ Estimates are for one developer familiar with the code; `Meta` is the bulk.
   `--check` over source + metadata + ledger.
 - Done: metadata locations use the accessor's declaring file, so an inherited `@Id` links to the
   super-interface and reports `declaredIn` alongside `location`.
-- Done: 46 tests, including a field inserted between existing accessors keeping the old ordinals and
+- Done: 73 tests, including a field inserted between existing accessors keeping the old ordinals and
   the new one appended (age stays 2, nickname becomes 6).
-- Remaining: the UI consumer fixture, orphan/corrupt-ledger integration tests, and the golden
-  metadata schema test.
+- Remaining: none for this phase; the metadata consumer and frozen schema snapshot pin the keys.
 - **Exit:** a second pass is byte-identical; a reordered interface does not move ordinals; `--check`
   compares `.java` + ledger + metadata; the ledger is stable across a metadata-only change; a
   metadata consumer can render an entity/field/artifact view without parsing Java.
@@ -1408,9 +1419,12 @@ Estimates are for one developer familiar with the code; `Meta` is the bulk.
 The full repository gate last ran on 2026-11-17: `bun scripts/mvn-jdk25.js` → **BUILD SUCCESS**, exit 0,
 20 modules, 10:29 (hipster-entity-tooling 617 tests, hipster-sql-tooling 29, jcodebuddy-core 90,
 project-automation 122 with 1 skipped). The 2026-12-03 slice was verified with targeted runs, not the
-full suite: `mvn -o -f hipster-sql/hipster-sql-tooling/pom.xml test` on JDK 25 → **46 tests green**
+full suite: `mvn -o -f hipster-sql/hipster-sql-tooling/pom.xml test` on JDK 25 → **73 tests green**
 (discovery/inheritance/cycle, option precedence and the full option surface, column details
-(`sql`, `customType`, `customTypeKey`, `@JsonIgnore`, `@JsonTypeInfo`), Visitor/Immutable/Update/
+(`sql`, `customType`, `customTypeKey`, `@JsonIgnore`, `@JsonTypeInfo`), transient construction/setter/
+column behavior, wildcard-import reporting/copying, a frozen legacy structural oracle for
+basic/transient/wildcard/annotations/skip/inheritance/nested, `--model-dump` determinism/check,
+nested `pkg_` generation, Visitor/Immutable/Update/
 Builder shape and behavior, Immutable Jackson serialization, Meta/registry shape with gated SQL/
 Jackson/Mongo/visitor/annotations/Update sections, `fromResultSet`/`visitResult` against H2, Mongo
 encode/decode and its name/null options, CLI write/check, `--config`, javac compile of the default,

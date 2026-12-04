@@ -193,13 +193,111 @@ public final class JcodeBuddyLogToolWindowFactory implements ToolWindowFactory, 
         watchRow.add(refreshRoots);
         watchRow.add(refreshErrors);
 
+        JcodeBuddySettings settings = JcodeBuddySettings.getInstance(project);
+        JButton enable = new JButton("Enable for this project");
+        enable.setToolTipText("Turn on the incremental build for this project. Nothing is written to the project "
+                + "until you answer the two setup offers that follow");
+        JButton gitignore = new JButton("Add to .gitignore");
+        gitignore.setToolTipText("Offer to ignore the generated cache and the local tool socket "
+                + "(.jcodebuddy/cache/, .jcodebuddy/ipc/) so a checkout never commits them");
+        JButton watchRoot = new JButton("Watch project root");
+        watchRoot.setToolTipText("Offer to add this project root to the fs-meta daemon (fsmeta root add), so the "
+                + "watch can report changes instead of the plugin having none");
         JButton diagnose = new JButton("Diagnose");
         diagnose.setToolTipText("Check the build state for the regressions this plugin has already had: "
                 + "class-hash store versus disk, source ledger, output stamps, classes no source can regenerate, "
                 + "Problems-view markers versus compiler diagnostics. Reads only; writes the full report under "
                 + ".jcodebuddy/cache");
         diagnose.addActionListener(event -> service.diagnose());
+
+        Runnable updateSetupButtons = () -> {
+            boolean enabled = settings.isEnabled();
+            enable.setVisible(!enabled);
+            gitignore.setEnabled(enabled);
+            watchRoot.setEnabled(enabled);
+        };
+
+        enable.addActionListener(event -> {
+            settings.setEnabled(true);
+            service.applyEnabledState();
+            service.log("Enabled incremental build for this project");
+            updateSetupButtons.run();
+            ProjectSetupActions.notify(project, "JCodeBuddy incremental build is enabled for this project.",
+                    com.intellij.notification.NotificationType.INFORMATION);
+        });
+
+        gitignore.addActionListener(event -> {
+            Path root = project.getBasePath() == null ? null : Path.of(project.getBasePath());
+            if (root == null) {
+                return;
+            }
+            java.util.List<String> missing = ProjectSetupActions.missingGitignoreEntries(root);
+            if (missing.isEmpty()) {
+                service.log(".gitignore already ignores " + ProjectSetupActions.GITIGNORE_ENTRIES);
+                ProjectSetupActions.notify(project, "This project's .gitignore already covers the generated cache "
+                        + "and the tool socket.", com.intellij.notification.NotificationType.INFORMATION);
+                return;
+            }
+            String question = "Add these entries to .gitignore?\n\n" + String.join("\n", missing)
+                    + "\n\n" + root.resolve(".gitignore");
+            if (Messages.showYesNoDialog(project, question, "JCodeBuddy: update .gitignore",
+                    Messages.getQuestionIcon()) != Messages.YES) {
+                return;
+            }
+            ApplicationManager.getApplication().executeOnPooledThread(() -> {
+                try {
+                    java.util.List<String> written = ProjectSetupActions.appendGitignore(root, missing);
+                    service.log(".gitignore: added " + written);
+                    runOnEdt(() -> ProjectSetupActions.notify(project,
+                            "Added to .gitignore: " + String.join(", ", written),
+                            com.intellij.notification.NotificationType.INFORMATION));
+                } catch (IOException failed) {
+                    service.log(".gitignore not updated: " + failed);
+                    runOnEdt(() -> ProjectSetupActions.notify(project,
+                            "Cannot update .gitignore: " + failed.getMessage(),
+                            com.intellij.notification.NotificationType.WARNING));
+                }
+            });
+        });
+
+        watchRoot.addActionListener(event -> {
+            Path root = project.getBasePath() == null ? null : Path.of(project.getBasePath());
+            if (root == null) {
+                return;
+            }
+            ApplicationManager.getApplication().executeOnPooledThread(() -> {
+                if (ProjectSetupActions.daemonServes(root)) {
+                    service.log("fs-meta already serves " + root);
+                    runOnEdt(() -> ProjectSetupActions.notify(project,
+                            "fs-meta already serves this project root.",
+                            com.intellij.notification.NotificationType.INFORMATION));
+                    return;
+                }
+                String binary = ProjectSetupActions.findFsmetaBinary();
+                if (binary == null) {
+                    service.log("No fsmeta binary found (FSMETA_BIN, ../fs-meta/zig-out/bin/fsmeta, PATH)");
+                    runOnEdt(() -> ProjectSetupActions.notify(project,
+                            "No fsmeta binary found. Set FSMETA_BIN or put fsmeta on PATH, then start the daemon.",
+                            com.intellij.notification.NotificationType.WARNING));
+                    return;
+                }
+                String question = "Add this project root to the fs-meta daemon?\n\n" + root + "\n\n" + binary
+                        + " root add <root>";
+                if (runOnEdt(() -> Messages.showYesNoDialog(project, question,
+                        "JCodeBuddy: watch project root", Messages.getQuestionIcon()) != Messages.YES)) {
+                    return;
+                }
+                String output = ProjectSetupActions.addRootToDaemon(root, service::log);
+                service.log("fsmeta root add: " + output);
+                runOnEdt(() -> ProjectSetupActions.notify(project,
+                        output == null ? "No fsmeta binary found." : ("fsmeta root add: " + output),
+                        com.intellij.notification.NotificationType.INFORMATION));
+            });
+        });
         JPanel utilityRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 2));
+        utilityRow.add(enable);
+        utilityRow.add(gitignore);
+        utilityRow.add(watchRoot);
         utilityRow.add(diagnose);
         utilityRow.add(detailedClasspath);
         utilityRow.add(listRoots);
@@ -239,6 +337,7 @@ public final class JcodeBuddyLogToolWindowFactory implements ToolWindowFactory, 
         toolbar.add(watchRow);
         toolbar.add(utilityRow);
 
+        updateSetupButtons.run();
         JPanel panel = new JPanel(new BorderLayout());
         panel.add(toolbar, BorderLayout.NORTH);
         panel.add(new JScrollPane(area), BorderLayout.CENTER);
@@ -253,6 +352,19 @@ public final class JcodeBuddyLogToolWindowFactory implements ToolWindowFactory, 
             }
         });
         toolWindow.getContentManager().addContent(content);
+    }
+
+    /** Runs {@code work} on the dispatch thread and returns its value, waiting for it. */
+    private static <T> T runOnEdt(java.util.function.Supplier<T> work) {
+        java.util.concurrent.atomic.AtomicReference<T> result =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        ApplicationManager.getApplication().invokeAndWait(() -> result.set(work.get()));
+        return result.get();
+    }
+
+    /** Runs {@code work} on the dispatch thread. */
+    private static void runOnEdt(Runnable work) {
+        ApplicationManager.getApplication().invokeLater(work);
     }
 
     private static void openLogFolder(Project project, IncrementalLogService logs) {

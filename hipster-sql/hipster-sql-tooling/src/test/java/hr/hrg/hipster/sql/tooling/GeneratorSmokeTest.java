@@ -9,6 +9,7 @@ import hr.hrg.hipster.sql.tooling.emit.VisitorEmitter;
 import hr.hrg.hipster.sql.tooling.ledger.OrdinalLedger;
 import hr.hrg.hipster.sql.tooling.model.EntityModel;
 import hr.hrg.hipster.sql.tooling.model.PropertyModel;
+import hr.hrg.hipster.sql.tooling.options.GenerationOptions;
 import hr.hrg.hipster.sql.tooling.read.EntityDiscovery;
 import hr.hrg.hipster.sql.tooling.read.TypeOracle;
 import hr.hrg.hipster.sql.HipsterSql;
@@ -171,7 +172,10 @@ class GeneratorSmokeTest {
         assertTrue(meta.contains("new ColumnMeta<Long>(0, \"id\", \"id\", \"getId\", false, this, Long.class, null, \"\", _typeHandler[0]);"));
         assertTrue(meta.contains("\"user_name\""), "the @Column(name) column name is kept");
         assertTrue(meta.contains("\"getAge\", true"), "required=true reaches ColumnMeta");
-        assertTrue(meta.contains("public Class[] getImplClasses() {"));
+        assertTrue(meta.contains("public final Class[] getImplClasses() {"));
+        assertTrue(meta.contains("Example meta from EntitySource:"), "legacy usage examples are kept");
+        assertTrue(meta.contains("public class UserDao extends EntityDao&lt;User, Long, ColumnMeta, UserMeta&gt;{"));
+        assertTrue(meta.contains("Example visitor lambda:"));
     }
 
     @Test
@@ -208,8 +212,8 @@ class GeneratorSmokeTest {
         String meta = MetaEmitter.render(user, true, true);
         assertTrue(meta.contains("extends MongoEntityMeta<User, Long, ColumnMeta, UserVisitor> implements WithMapper"));
         assertTrue(meta.contains("private ObjectMapper mapper;"));
-        assertTrue(meta.contains("public ObjectMapper getMapper()"));
-        assertTrue(meta.contains("public User decode(BsonReader reader, DecoderContext decoderContext)"));
+        assertTrue(meta.contains("public final ObjectMapper getMapper()"));
+        assertTrue(meta.contains("public final User decode(BsonReader reader, DecoderContext decoderContext)"));
         assertTrue(meta.contains("public void encode(BsonWriter writer, User value, EncoderContext encoderContext)"));
     }
 
@@ -423,7 +427,11 @@ class GeneratorSmokeTest {
             Files.writeString(update, UpdateEmitter.render(entity, true), StandardCharsets.UTF_8);
             sources.add(update);
             Path builder = packageDir.resolve(entity.simpleName() + "Builder.java");
-            Files.writeString(builder, BuilderEmitter.render(entity), StandardCharsets.UTF_8);
+            GenerationOptions jsonOptions = new GenerationOptions(true, true, false, true, false,
+                    false, false, false, false, false, false,
+                    GenerationOptions.DEFAULT_COLUMN_META_CLASS);
+            Files.writeString(builder, BuilderEmitter.render(entity, jsonOptions),
+                    StandardCharsets.UTF_8);
             sources.add(builder);
             Path meta = packageDir.resolve(entity.simpleName() + "Meta.java");
             Files.writeString(meta, MetaEmitter.render(entity, true, true, true), StandardCharsets.UTF_8);

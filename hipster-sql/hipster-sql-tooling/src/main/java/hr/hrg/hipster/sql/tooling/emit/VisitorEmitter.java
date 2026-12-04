@@ -33,14 +33,21 @@ public final class VisitorEmitter {
         for (PropertyModel property : entity.properties()) {
             imports.collect(property.typeText(), entity.imports());
         }
+        imports.add(entity.entityImportFqn());
+        for (String wildcard : entity.wildcardImports()) {
+            imports.addWildcard(wildcard);
+        }
         for (String imported : imports.imports()) {
             out.line("import " + imported + ";");
         }
-        if (!imports.imports().isEmpty()) {
+        for (String wildcard : imports.wildcards()) {
+            out.line("import " + wildcard + ".*;");
+        }
+        if (!imports.imports().isEmpty() || !imports.wildcards().isEmpty()) {
             out.blank();
         }
 
-        out.line("/** Visitor for {@link " + entity.simpleName() + "}. */");
+        out.line("/** Visitor for {@link " + entity.entityType() + "}. */");
         out.line("public interface " + entity.visitorName() + " {");
         out.indent();
         out.line(visitSignature(entity.properties()));

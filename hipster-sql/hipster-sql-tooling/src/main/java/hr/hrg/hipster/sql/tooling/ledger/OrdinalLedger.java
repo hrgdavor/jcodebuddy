@@ -163,7 +163,8 @@ public final class OrdinalLedger {
         EntityModel nextEntity = new EntityModel(entity.packageName(), entity.simpleName(),
                 entity.tableName(), entity.sourcePath(), entity.supertypes(), entity.imports(),
                 properties, entity.skipped(), entity.options(), entity.packageInfo(),
-                entity.jsonTypeInfo());
+                entity.jsonTypeInfo(), entity.wildcardImports(), entity.sourcePackage(),
+                entity.entityFqn());
         return new Assigned(nextEntity, new Ledger(nextEntries), divergences, false);
     }
 
@@ -190,7 +191,8 @@ public final class OrdinalLedger {
         EntityModel nextEntity = new EntityModel(entity.packageName(), entity.simpleName(),
                 entity.tableName(), entity.sourcePath(), entity.supertypes(), entity.imports(),
                 properties, entity.skipped(), entity.options(), entity.packageInfo(),
-                entity.jsonTypeInfo());
+                entity.jsonTypeInfo(), entity.wildcardImports(), entity.sourcePackage(),
+                entity.entityFqn());
         return new Assigned(nextEntity, new Ledger(next), divergences, false);
     }
 

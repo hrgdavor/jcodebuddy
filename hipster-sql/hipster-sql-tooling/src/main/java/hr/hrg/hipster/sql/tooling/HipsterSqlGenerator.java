@@ -8,6 +8,7 @@ import hr.hrg.hipster.sql.tooling.emit.UpdateEmitter;
 import hr.hrg.hipster.sql.tooling.emit.VisitorEmitter;
 import hr.hrg.hipster.sql.tooling.ledger.OrdinalLedger;
 import hr.hrg.hipster.sql.tooling.metadata.EntityMetadataWriter;
+import hr.hrg.hipster.sql.tooling.metadata.ModelDump;
 import hr.hrg.hipster.sql.tooling.model.EntityModel;
 import hr.hrg.hipster.sql.tooling.options.GenOptions;
 import hr.hrg.hipster.sql.tooling.options.GenerationConfig;
@@ -56,7 +57,8 @@ public final class HipsterSqlGenerator {
             boolean allowReorder,
             GenOptions cliOptions,
             List<String> packages,
-            TypeOracle oracle) {
+            TypeOracle oracle,
+            Path modelDump) {
 
         public RenderRequest {
             cliOptions = cliOptions == null ? GenOptions.NONE : cliOptions;
@@ -64,9 +66,18 @@ public final class HipsterSqlGenerator {
             oracle = oracle == null ? TypeOracle.empty() : oracle;
         }
 
+        /** A request without a model dump. */
+        public RenderRequest(Path sourceRoot, Path javaOut, Path metadataOut, Path ledgerOut,
+                             boolean allowReorder, GenOptions cliOptions, List<String> packages,
+                             TypeOracle oracle) {
+            this(sourceRoot, javaOut, metadataOut, ledgerOut, allowReorder, cliOptions, packages,
+                    oracle, null);
+        }
+
         /** The minimal request: source in, generated Java out, built-in defaults. */
         public RenderRequest(Path sourceRoot, Path javaOut) {
-            this(sourceRoot, javaOut, null, null, false, GenOptions.NONE, List.of(), TypeOracle.empty());
+            this(sourceRoot, javaOut, null, null, false, GenOptions.NONE, List.of(),
+                    TypeOracle.empty(), null);
         }
     }
 
@@ -107,6 +118,7 @@ public final class HipsterSqlGenerator {
         Path javaOut = null;
         Path metadataOut = null;
         Path ledgerOut = null;
+        Path modelDump = null;
         Path configFile = null;
         boolean check = false;
         boolean allowReorder = false;
@@ -141,6 +153,10 @@ public final class HipsterSqlGenerator {
                 case "--ledger-out" -> {
                     if (++i >= args.length) return usage("--ledger-out needs a value");
                     ledgerOut = Path.of(args[i]);
+                }
+                case "--model-dump" -> {
+                    if (++i >= args.length) return usage("--model-dump needs a value");
+                    modelDump = Path.of(args[i]);
                 }
                 case "--config" -> {
                     if (++i >= args.length) return usage("--config needs a value");
@@ -209,7 +225,7 @@ public final class HipsterSqlGenerator {
         TypeOracle oracle = oracleOf(classpath);
 
         RenderResult result = render(new RenderRequest(sourceRoot, javaOut, metadataOut, ledgerDir,
-                allowReorder, defaults, effectivePackages, oracle));
+                allowReorder, defaults, effectivePackages, oracle, modelDump));
         if (result.refused()) {
             for (String divergence : result.divergences()) {
                 System.err.println("[gen] divergence: " + divergence);
@@ -260,7 +276,7 @@ public final class HipsterSqlGenerator {
         boolean failed = false;
         for (EntityModel entity : sourceEntities) {
             GenOptions packageOptions = discovered.packageOptions()
-                    .getOrDefault(entity.packageName(), GenOptions.NONE);
+                    .getOrDefault(entity.sourcePackage(), GenOptions.NONE);
             GenerationOptions options = GenerationOptions.resolve(request.cliOptions(),
                     packageOptions, entity.options());
             optionsByFqn.put(entity.fqn(), options);
@@ -312,7 +328,7 @@ public final class HipsterSqlGenerator {
             }
             if (options.genBuilder()) {
                 files.add(new OutputFile(packageDir.resolve(entity.simpleName() + "Builder.java"),
-                        BuilderEmitter.render(entity)));
+                        BuilderEmitter.render(entity, options)));
             }
             if (options.genMeta()) {
                 files.add(new OutputFile(packageDir.resolve(entity.simpleName() + "Meta.java"),
@@ -331,7 +347,9 @@ public final class HipsterSqlGenerator {
 
         Map<String, List<EntityModel>> metaByPackage = new LinkedHashMap<>();
         for (EntityModel entity : entities) {
-            if (optionsByFqn.get(entity.fqn()).genMeta()) {
+            // The legacy processor emits the package registry for top-level entities only; a nested
+            // entity lives in its own pkg_ package and does not get one.
+            if (optionsByFqn.get(entity.fqn()).genMeta() && !entity.nested()) {
                 metaByPackage.computeIfAbsent(entity.packageName(), key -> new ArrayList<>())
                         .add(entity);
             }
@@ -346,6 +364,10 @@ public final class HipsterSqlGenerator {
             files.add(new OutputFile(request.metadataOut().resolve("manifest.json"),
                     EntityMetadataWriter.renderManifest(entities, optionsByFqn,
                             request.javaOut())));
+        }
+        if (request.modelDump() != null) {
+            files.add(new OutputFile(request.modelDump(),
+                    ModelDump.render(entities, optionsByFqn)));
         }
         return new RenderResult(files, divergences, entities.size(), false);
     }
@@ -396,7 +418,7 @@ public final class HipsterSqlGenerator {
     private static void printUsage() {
         System.err.println("""
                 usage: HipsterSqlGenerator --source-root <dir> --java-out <dir>
-                       [--metadata-out <dir>] [--ledger-out <dir>] [--check] [--allow-reorder]
+                       [--metadata-out <dir>] [--ledger-out <dir>] [--model-dump <file>] [--check] [--allow-reorder]
                        [--config <file>]
                        [--gen-update] [--gen-builder] [--gen-meta] [--gen-visitor] [--gen-json]
                        [--gen-sql] [--gen-mongo] [--gen-annotations] [--inspect-change]
@@ -410,6 +432,7 @@ public final class HipsterSqlGenerator {
                   --java-out      where generated .java is written
                   --metadata-out  where the entity metadata + manifest is written
                   --ledger-out    where the ordinal ledger is written (default <metadata-out>/ledger)
+                  --model-dump    write the portable resolved-model JSON (for model-parity checks)
                   --config        JSON5 defaults + package filter (DEC-021 subset)
                   --check         compare instead of writing; exit 1 on a difference
                   --allow-reorder permit a field removal and renumber the ledger densely

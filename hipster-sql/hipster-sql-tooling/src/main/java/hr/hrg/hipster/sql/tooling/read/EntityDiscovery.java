@@ -42,7 +42,14 @@ import java.util.stream.Stream;
  */
 public final class EntityDiscovery {
 
-    private static final String HIPSTER_ENTITY = "HipsterEntity";
+    private static final String HIPSTER_ENTITY = "hr.hrg.hipster.entity.HipsterEntity";
+    private static final String HIPSTER_COLUMN = "hr.hrg.hipster.entity.HipsterColumn";
+    private static final String JPA_ID = "javax.persistence.Id";
+    private static final String JPA_COLUMN = "javax.persistence.Column";
+    private static final String JPA_TRANSIENT = "javax.persistence.Transient";
+    private static final String BEANS_TRANSIENT = "java.beans.Transient";
+    private static final String JSON_IGNORE = "com.fasterxml.jackson.annotation.JsonIgnore";
+    private static final String JSON_TYPE_INFO = "com.fasterxml.jackson.annotation.JsonTypeInfo";
 
     private EntityDiscovery() {
     }
@@ -97,12 +104,20 @@ public final class EntityDiscovery {
             if (compilation == null) {
                 continue;
             }
+            if (!compilation.wildcardPackages().isEmpty()) {
+                divergences.add("wildcard_import, location=" + compilation.relativePath()
+                        + ", imports=" + String.join(",", compilation.wildcardPackages())
+                        + ", action=copied to generated source");
+            }
             J.Package packageDeclaration = compilation.unit().getPackageDeclaration();
             if (file.getFileName().toString().equals("package-info.java")) {
                 List<AnnotationModel> annotations = packageDeclaration == null
                         ? List.of() : annotationsOf(packageDeclaration.getAnnotations());
+                AnnotationResolver resolver = AnnotationResolver.of(compilation.packageName(),
+                        compilation.imports(), compilation.wildcardPackages());
                 packages.put(compilation.packageName(), new PackageLevel(compilation.packageName(),
-                        compilation.relativePath(), GenOptions.fromAnnotations(annotations, HIPSTER_ENTITY)));
+                        compilation.relativePath(),
+                        GenOptions.fromAnnotation(resolver.find(annotations, HIPSTER_ENTITY))));
                 continue;
             }
             for (TreeQueries.EnclosedType enclosed : TreeQueries.typesWithEnclosing(compilation.unit())) {
@@ -115,22 +130,10 @@ public final class EntityDiscovery {
             }
         }
 
-        // A nested entity is valid Java and valid in the old processor, but its generated package has
-        // the `pkg_` suffix; the model does not carry that second package yet. Report it rather than
-        // silently generating into the outer package.
-        for (SourceType type : byFqn.values()) {
-            if (!type.topLevel() && TreeQueries.isKind(type.declaration(), J.ClassDeclaration.Kind.Type.Interface)
-                    && TreeQueries.hasAnnotation(type.declaration(), HIPSTER_ENTITY)) {
-                divergences.add("nested entity not supported: " + type.fqn()
-                        + " in " + type.compilation().relativePath());
-            }
-        }
-
         List<EntityModel> entities = new ArrayList<>();
         for (SourceType type : byFqn.values()) {
-            if (!type.topLevel()
-                    || !TreeQueries.isKind(type.declaration(), J.ClassDeclaration.Kind.Type.Interface)
-                    || !TreeQueries.hasAnnotation(type.declaration(), HIPSTER_ENTITY)) {
+            if (!TreeQueries.isKind(type.declaration(), J.ClassDeclaration.Kind.Type.Interface)
+                    || !hasEntityAnnotation(type)) {
                 continue;
             }
             EntityModel entity = entityOf(type, byFqn, byPackage, packages.get(type.packageName()),
@@ -200,13 +203,16 @@ public final class EntityDiscovery {
         mergedFiles.add(root.compilation().relativePath());
         Map<String, PropertyModel> properties = new LinkedHashMap<>();
         Map<String, PropertyModel> skipped = new LinkedHashMap<>();
-        AnnotationModel entityAnnotation = AnnotationModel.find(root.annotations(), HIPSTER_ENTITY);
+        AnnotationResolver resolver = AnnotationResolver.of(root.compilation().packageName(),
+                root.compilation().imports(), root.compilation().wildcardPackages());
+        AnnotationModel entityAnnotation = resolver.find(root.annotations(), HIPSTER_ENTITY);
         String tableName = entityAnnotation == null ? root.simpleName()
                 : entityAnnotation.stringArg("table", root.simpleName());
         boolean defaultRequired = entityAnnotation != null
                 && entityAnnotation.booleanArg("defaultColumnsRequired", false);
+        Set<String> wildcardImports = new LinkedHashSet<>(root.compilation().wildcardPackages());
         boolean valid = collect(root, root, byFqn, byPackage, properties, skipped, imports, mergedFiles,
-                new LinkedHashSet<>(), defaultRequired, divergences);
+                new LinkedHashSet<>(), wildcardImports, defaultRequired, divergences);
         if (!valid) {
             return null;
         }
@@ -229,17 +235,37 @@ public final class EntityDiscovery {
                     property.customTypeKey(), property.jsonIgnore()));
         }
 
-        AnnotationModel annotation = AnnotationModel.find(root.annotations(), HIPSTER_ENTITY);
+        AnnotationModel annotation = entityAnnotation;
         String packageInfo = packageLevel == null ? "" : packageLevel.sourcePath();
 
         Map<String, String> resolvedImports = new LinkedHashMap<>(imports);
         resolveTypes(root.packageName(), orderedProperties, resolvedImports, oracle, divergences,
                 root.fqn());
-        return new EntityModel(root.packageName(), root.simpleName(), tableName,
+        return new EntityModel(generatedPackage(root), root.simpleName(), tableName,
                 root.compilation().relativePath(), TreeQueries.supertypeTexts(root.declaration()),
                 resolvedImports, orderedProperties, new ArrayList<>(skipped.values()),
                 GenOptions.fromAnnotation(annotation), packageInfo,
-                AnnotationModel.find(root.annotations(), "JsonTypeInfo") != null);
+                resolver.find(root.annotations(), JSON_TYPE_INFO) != null,
+                List.copyOf(wildcardImports), root.packageName(), root.fqn());
+    }
+
+    /**
+     * The legacy generated package: a top-level entity stays in its package; a nested entity moves to
+     * {@code pkg.Enclosing_}, matching {@code HipsterSqlUtil.entityNamesPrefixArray}.
+     */
+    private static String generatedPackage(SourceType type) {
+        if (type.topLevel()) {
+            return type.packageName();
+        }
+        String fqn = type.fqn();
+        int dot = fqn.lastIndexOf('.');
+        return dot < 0 ? fqn + "_" : fqn.substring(0, dot) + "_";
+    }
+
+    private static boolean hasEntityAnnotation(SourceType type) {
+        AnnotationResolver resolver = AnnotationResolver.of(type.compilation().packageName(),
+                type.compilation().imports(), type.compilation().wildcardPackages());
+        return resolver.find(type.annotations(), HIPSTER_ENTITY) != null;
     }
 
     /**
@@ -251,7 +277,8 @@ public final class EntityDiscovery {
                                    Map<String, PropertyModel> properties,
                                    Map<String, PropertyModel> skipped, Map<String, String> imports,
                                    Set<String> mergedFiles, Set<String> visiting,
-                                   boolean defaultRequired, List<String> divergences) {
+                                   Set<String> wildcardImports, boolean defaultRequired,
+                                   List<String> divergences) {
         if (!visiting.add(type.fqn())) {
             divergences.add("inheritance_cycle, location=" + root.fqn() + ", through=" + type.fqn()
                     + ", action=artifacts not written");
@@ -264,14 +291,15 @@ public final class EntityDiscovery {
                 if (superType == null) {
                     continue;
                 }
-                if (!TreeQueries.hasAnnotation(superType.declaration(), HIPSTER_ENTITY)) {
+                if (!hasEntityAnnotation(superType)) {
                     continue;
                 }
                 if (mergedFiles.add(superType.compilation().relativePath())) {
                     mergeImports(imports, superType.compilation().imports(), root.fqn(), divergences);
+                    wildcardImports.addAll(superType.compilation().wildcardPackages());
                 }
                 valid &= collect(root, superType, byFqn, byPackage, properties, skipped, imports,
-                        mergedFiles, visiting, defaultRequired, divergences);
+                        mergedFiles, visiting, wildcardImports, defaultRequired, divergences);
             }
 
             for (J.MethodDeclaration method : TreeQueries.methodsOf(type.declaration())) {
@@ -281,12 +309,15 @@ public final class EntityDiscovery {
                 String getterName = method.getName().getSimpleName();
                 String typeText = TreeQueries.typeText(method.getReturnTypeExpression());
                 List<AnnotationModel> annotations = annotationsOf(method);
-                AnnotationModel column = AnnotationModel.find(annotations, "HipsterColumn");
-                boolean transientField = AnnotationModel.find(annotations, "Transient") != null;
+                AnnotationResolver resolver = AnnotationResolver.of(type.compilation().packageName(),
+                        type.compilation().imports(), type.compilation().wildcardPackages());
+                AnnotationModel column = resolver.find(annotations, HIPSTER_COLUMN);
+                boolean transientField = resolver.find(annotations, JPA_TRANSIENT,
+                        BEANS_TRANSIENT) != null;
                 boolean keepRest = column != null && column.booleanArg("keepRest", false);
-                boolean isId = AnnotationModel.find(annotations, "Id") != null;
+                boolean isId = resolver.find(annotations, JPA_ID) != null;
                 String initial = column == null ? "" : firstInitial(column);
-                String columnName = columnName(annotations, getterName);
+                String columnName = columnName(annotations, getterName, resolver);
 
                 Boolean requiredArg = column == null ? null
                         : GenOptions.enumValue(column.writtenArg("required"));
@@ -294,7 +325,7 @@ public final class EntityDiscovery {
                 String sql = column == null ? "" : column.stringArg("sql", "");
                 String customTypeKey = column == null ? "" : column.stringArg("customTypeKey", "");
                 String customType = customTypeText(column, type, imports);
-                boolean jsonIgnore = AnnotationModel.find(annotations, "JsonIgnore") != null;
+                boolean jsonIgnore = resolver.find(annotations, JSON_IGNORE) != null;
 
                 if (column != null && column.booleanArg("skip", false)) {
                     skipped.putIfAbsent(getterName, new PropertyModel(-1, propertyName(getterName),
@@ -544,16 +575,17 @@ public final class EntityDiscovery {
      * The SQL/Mongo column name: {@code @Column(name)} first, then {@code @HipsterColumn(name)}, then
      * the property name. The order matches the legacy {@code Property} constructor.
      */
-    private static String columnName(List<AnnotationModel> annotations, String getterName) {
+    private static String columnName(List<AnnotationModel> annotations, String getterName,
+                                     AnnotationResolver resolver) {
         String name = propertyName(getterName);
-        AnnotationModel column = AnnotationModel.find(annotations, "Column");
+        AnnotationModel column = resolver.find(annotations, JPA_COLUMN);
         if (column != null) {
             String written = column.stringArg("name", "");
             if (!written.isEmpty()) {
                 name = written;
             }
         }
-        AnnotationModel hipsterColumn = AnnotationModel.find(annotations, "HipsterColumn");
+        AnnotationModel hipsterColumn = resolver.find(annotations, HIPSTER_COLUMN);
         if (hipsterColumn != null) {
             String written = hipsterColumn.stringArg("name", "");
             if (!written.isEmpty()) {

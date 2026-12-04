@@ -59,7 +59,7 @@ public final class EntityMetadataWriter {
         out.append("{\n");
         out.append("  \"format\": 1,\n");
         out.append("  \"entity\": ").append(quote(entity.fqn())).append(",\n");
-        out.append("  \"package\": ").append(quote(entity.packageName())).append(",\n");
+        out.append("  \"package\": ").append(quote(entity.sourcePackage())).append(",\n");
         out.append("  \"kind\": \"interface\",\n");
         out.append("  \"jsonTypeInfo\": ").append(entity.jsonTypeInfo()).append(",\n");
         out.append("  \"source\": ").append(quote(entity.sourcePath())).append(",\n");
@@ -106,6 +106,7 @@ public final class EntityMetadataWriter {
             out.append(i == 0 ? "\n" : ",\n");
             out.append("    { \"name\": ").append(quote(property.name()))
                     .append(", \"ordinal\": ").append(property.ordinal())
+                    .append(", \"column\": ").append(quote(property.columnName()))
                     .append(", \"type\": ").append(quote(property.typeText()))
                     .append(", \"getter\": ").append(quote(property.getterName()))
                     .append(", \"transient\": ").append(property.transient_())
