@@ -120,6 +120,14 @@ public final class IncrementalBuildService implements Disposable {
     /** True while any build is running; the tool window's indicator polls it. */
     private final AtomicBoolean buildRunning = new AtomicBoolean();
     private volatile boolean lastBuildOk = true;
+    /**
+     * The compiler errors of the last pass, so List Failed can show what the compiler said even for a file ECJ did not
+     * name. A failure recorded only as "this file failed" is invisible in the Problems view and a placeholder in the
+     * listing; the raw messages are the one thing that always exists.
+     */
+    private volatile List<String> lastCompileErrors = List.of();
+    /** The raw messages recorded while a pass runs; copied to {@link #lastCompileErrors} when it ends. */
+    private final List<String> passErrors = java.util.Collections.synchronizedList(new ArrayList<>());
 
     /** Whether a build is in progress right now. */
     public boolean isBuildRunning() {
@@ -1172,6 +1180,9 @@ public final class IncrementalBuildService implements Disposable {
                 for (SourceRoot root : sourceRoots) {
                     Set<Path> files = byRoot.get(root.root());
                     EcjIncrementalCompiler compiler = compilers.get(root.root());
+                    if (compiler == null) {
+                        compiler = compilerForMissingRoot(root);
+                    }
                     if (files == null || files.isEmpty() || compiler == null) {
                         continue;
                     }
@@ -1218,7 +1229,16 @@ public final class IncrementalBuildService implements Disposable {
             log("FAILED [" + module + "] " + file);
             List<Diagnostic> diagnosticsForFile = diagnostics.forFile(file.toString());
             if (diagnosticsForFile.isEmpty()) {
-                log("  (no file-level diagnostic; see the compiler errors above this line)");
+                log("  (no diagnostic names this file; the compiler's errors for this pass follow)");
+                int shown = 0;
+                for (String error : lastCompileErrors) {
+                    if (shown >= 5) {
+                        log("  ... " + (lastCompileErrors.size() - shown) + " more compiler error(s)");
+                        break;
+                    }
+                    log("  " + error);
+                    shown++;
+                }
             } else {
                 for (Diagnostic diagnostic : diagnosticsForFile) {
                     log("  " + file + ":" + diagnostic.line() + ":" + diagnostic.column()
@@ -1229,6 +1249,20 @@ public final class IncrementalBuildService implements Disposable {
         for (Map.Entry<String, Integer> entry : byModule.entrySet()) {
             log("Failed summary [" + entry.getKey() + "]: " + entry.getValue());
         }
+    }
+
+    /** The raw compiler messages of the last pass, deduplicated and bounded. */
+    private static List<String> bounded(List<String> errors) {
+        List<String> unique = new ArrayList<>();
+        synchronized (errors) {
+            for (String error : errors) {
+                String text = error == null ? "" : error.trim();
+                if (!text.isEmpty() && !unique.contains(text)) {
+                    unique.add(text);
+                }
+            }
+        }
+        return List.copyOf(unique.size() > 50 ? unique.subList(0, 50) : unique);
     }
 
     /** Drops the current fs-meta subscription and attempts daemon discovery again. */
@@ -1890,6 +1924,10 @@ public final class IncrementalBuildService implements Disposable {
         try {
             Tally tally = compileChangedInternal(changed, deleted);
             lastBuildOk = tally.ok;
+            // The same guarantee the full pass gives: every failed file ends the pass with a diagnostic, and it runs
+            // here, after every group (and retry) has published, so no replaceRoot can wipe it again.
+            ensureDiagnosticsForFailures();
+            reportProjectViewProblems();
             return tally;
         } finally {
             buildRunning.set(false);
@@ -1897,7 +1935,9 @@ public final class IncrementalBuildService implements Disposable {
     }
 
     private Tally compileChangedInternal(Set<Path> changed, Set<Path> deleted) {
+        passErrors.clear();
         refreshCompilersIfPomsChanged();
+        ensureCompilersMatchRoots();
         Tally tally = new Tally();
         tally.changedFiles = changed.size();
         tally.deletedFiles = deleted.size();
@@ -1926,8 +1966,23 @@ public final class IncrementalBuildService implements Disposable {
                 continue;
             }
             if (compiler == null) {
+                compiler = compilerForMissingRoot(root);
+            }
+            if (compiler == null) {
+                // Never fail a file without compiling it and without saying why: a root whose compiler is missing used
+                // to be marked failed here, which is how 95 test files appeared in List Failed with no diagnostics and
+                // an empty Problems view.
+                String reason = "no compiler for source root " + root.root()
+                        + " (the roots changed after the compilers were created; try Refresh Roots or Rebuild)";
+                log(reason);
+                passErrors.add(reason);
+                lastCompileErrors = bounded(passErrors);
+                ensureDiagnosticsForFailures();
                 success = false;
                 failedFiles.addAll(files);
+                diagnostics.addDiagnostics(files.stream()
+                        .map(file -> new Diagnostic(file, 0, 0, reason))
+                        .toList());
                 continue;
             }
             log("Compiling [" + root.module().getName() + "] " + files.size() + " hash-changed file(s)");
@@ -1939,6 +1994,7 @@ public final class IncrementalBuildService implements Disposable {
                 clearProjectViewProblems(files);
             } else {
                 failedFiles.addAll(errorFiles(compiler, files, root.root()));
+                passErrors.addAll(compiler.lastErrors());
             }
             success &= rootOk;
             publish(root, compiler);
@@ -1948,6 +2004,7 @@ public final class IncrementalBuildService implements Disposable {
         saveHashes();
         refreshHighlighting();
         tally.ok = success;
+        lastCompileErrors = bounded(passErrors);
         log("Incremental compile: " + tally.summary());
         rememberPass("hash-driven compile", tally);
         return tally;
@@ -3000,6 +3057,35 @@ public final class IncrementalBuildService implements Disposable {
             }
         }
     }
+
+    /**
+     * Recreates the compilers when they no longer cover the current source roots.
+     *
+     * <p>A roots refresh can add, move or remove a source folder (a test root appearing after the project opens is the
+     * common case). The compilers map is built from the roots at that moment, so without this the next pass finds no
+     * compiler for the new root — and the old code marked every file of that root failed without compiling any of
+     * them, which is exactly a listing full of test files with no diagnostics.</p>
+     */
+    private void ensureCompilersMatchRoots() {
+        Map<Path, EcjIncrementalCompiler> current = compilers;
+        for (SourceRoot root : sourceRoots) {
+            if (!current.containsKey(root.root())) {
+                log("Source roots changed since the compilers were created; recreating them");
+                compilers = createCompilers(sourceRoots);
+                return;
+            }
+        }
+    }
+
+    /** One rebuild attempt for a root whose compiler is missing; {@code null} when even that cannot provide one. */
+    private EcjIncrementalCompiler compilerForMissingRoot(SourceRoot root) {
+        ensureCompilersMatchRoots();
+        EcjIncrementalCompiler compiler = compilers.get(root.root());
+        if (compiler == null) {
+            log("No compiler for " + root.root() + " even after rebuilding; the root may have been removed");
+        }
+        return compiler;
+    }
     private Tally compileAllInternal() {
         refreshCompilersIfPomsChanged();
         long totalStart = System.nanoTime();
@@ -3019,10 +3105,28 @@ public final class IncrementalBuildService implements Disposable {
         Set<List<SourceRoot>> unresolved = new LinkedHashSet<>();
         long groupsStart = System.nanoTime();
         List<List<SourceRoot>> groups = sourceGroups();
+        ensureCompilersMatchRoots();
+        boolean orphanedRoots = false;
         collectNanos += System.nanoTime() - groupsStart;
         for (List<SourceRoot> group : groups) {
             EcjIncrementalCompiler compiler = compilers.get(group.get(0).root());
             if (compiler == null) {
+                compiler = compilerForMissingRoot(group.get(0));
+            }
+            if (compiler == null) {
+                String reason = "no compiler for source group " + group.get(0).root()
+                        + " (the roots changed after the compilers were created; try Refresh Roots or Rebuild)";
+                log(reason);
+                passErrors.add(reason);
+                Set<Path> orphaned = new LinkedHashSet<>();
+                for (SourceRoot root : group) {
+                    orphaned.addAll(javaFiles(root.root()));
+                }
+                failedFiles.addAll(orphaned);
+                diagnostics.addDiagnostics(orphaned.stream()
+                        .map(file -> new Diagnostic(file, 0, 0, reason))
+                        .toList());
+                orphanedRoots = true;
                 continue;
             }
             long collectStart = System.nanoTime();
@@ -3098,6 +3202,7 @@ public final class IncrementalBuildService implements Disposable {
                 deferred.put(group, errors);
                 unresolved.add(group);
                 failedFiles.addAll(errors);
+                passErrors.addAll(compiler.lastErrors());
             }
             hashNanos += System.nanoTime() - hashStart;
             long publishStart = System.nanoTime();
@@ -3152,12 +3257,13 @@ public final class IncrementalBuildService implements Disposable {
         }
         retryNanos += System.nanoTime() - retryStart;
 
-        boolean success = unresolved.isEmpty();
+        boolean success = unresolved.isEmpty() && !orphanedRoots;
         for (EcjIncrementalCompiler.WriteStats stats : groupStats.values()) {
             tally.add(stats);
         }
         tally.changedFiles = fileCount;
         tally.ok = success;
+        lastCompileErrors = bounded(passErrors);
         ensureDiagnosticsForFailures();
         rememberOutputStamps();
         reportProjectViewProblems();
@@ -3710,6 +3816,11 @@ public final class IncrementalBuildService implements Disposable {
                 }
             }
         }
+        if (fallbackMessage == null && !lastCompileErrors.isEmpty()) {
+            // A file ECJ never parsed (a path it refused before the batch) leaves no IProblem at all; its raw message
+            // is the only explanation, and without it the Problems view shows a generic entry.
+            fallbackMessage = lastCompileErrors.get(0);
+        }
         List<Diagnostic> added = new ArrayList<>();
         for (Path failed : failedFiles) {
             if (!diagnostics.forFile(failed.toString()).isEmpty()) {
@@ -3752,6 +3863,7 @@ public final class IncrementalBuildService implements Disposable {
     private void removeHashAndClasses(SourceRoot root, Path file) {
         compiledHashes.remove(file);
         diagnostics.removeFile(file);
+        failedFiles.remove(file);
         deleteCompiledClasses(root, file);
     }
 
