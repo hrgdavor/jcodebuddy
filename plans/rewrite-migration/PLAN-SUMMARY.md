@@ -90,16 +90,16 @@ All migration work must comply with JCodeBuddy architecture decisions:
 
 ---
 
-### Phase 5: Integration with Project Automation
+### Phase 5: Integration with devrig
 
-**Status**: **Delivered** 2026-09-22 — `AutomationEngine`, `BatchProcessor`, `ProjectAutomation`, `TransformationRegistry`, the result records, `SourceFiles` and `SourceFacts` are in `project-automation/.../automation/` with 67 tests; the sketches' defects were fixed rather than copied (`05-Automation.md` § *Status*)
+**Status**: **Delivered** 2026-09-22 — `AutomationEngine`, `BatchProcessor`, `DevRig`, `TransformationRegistry`, the result records, `SourceFiles` and `SourceFacts` are in `devrig/.../automation/` with 67 tests; the sketches' defects were fixed rather than copied (`05-Automation.md` § *Status*)
 
-**Goal**: Integrate OpenRewrite tools with project-automation module
+**Goal**: Integrate OpenRewrite tools with devrig module
 
 **Key Files**:
-- `project-automation/src/main/java/hr/hrg/jcodebuddy/automation/AutomationEngine.java` - Orchestration engine
-- `project-automation/src/main/java/hr/hrg/jcodebuddy/automation/BatchProcessor.java` - Batch processing utilities
-- `project-automation/src/main/java/hr/hrg/jcodebuddy/automation/ProjectAutomation.java` - The facade
+- `devrig/src/main/java/hr/hrg/jcodebuddy/automation/AutomationEngine.java` - Orchestration engine
+- `devrig/src/main/java/hr/hrg/jcodebuddy/automation/BatchProcessor.java` - Batch processing utilities
+- `devrig/src/main/java/hr/hrg/jcodebuddy/automation/DevRig.java` - The facade
 
 ---
 
@@ -161,7 +161,7 @@ made the plan's status lines misleading.
 | 2 — Core AST Utilities            | **Delivered as specified, and superseded in practice** | `02-utilities/util/{AstPrinter,NodeTraversal,SourceManipulation,TypeUtils}.java` and their four test sketches exist. The *working* equivalents were written during Phase 6 where they are used: `hipster-entity-tooling`'s `TreeQueries` (traversal/kind/annotation queries), `JavaSyntaxCheck` (positions, which the plan did not anticipate needing javac for) and `TypeLiterals`/`JdkImportSupport` (type text and class literals). The plan's `util/` files are sketches in the docs tree, not compiled code. |
 | 3 — Code Generation               | **Delivered**                                          | Its own Status line already said "Implementation Complete"; the generators are ported and green in the tree (`ViewBuilderGenerator`, `ViewInterfaceGenerator`, `ValidationGenerator`, `ViewRecordGenerator`, `FieldBoilerplateGenerator`, and `jwa-builder`'s `RecordBuilderProcessor`/`ClassMemberProcessor`). `03-codegen/` holds the design notes, not code. |
 | 4 — Validation                    | **Delivered**                                          | Its own heading says so, and the tree agrees: `EntityRulesValidator` plus `EntityRule`, `MarkerEntityRule`, `ViewAnnotationRule`, `ViewInterfaceRule`, `AuditableRule`, `EntityFieldEnumOrderRule` and `EnumConstantOrderChecker` are all ported and green. |
-| 5 — Automation                    | **Delivered** (2026-09-22)                             | The eleven classes are in `project-automation/src/main/java/hr/hrg/jcodebuddy/automation/` (`Transformation`, `TransformationRegistry`, `AutomationEngine`, `BatchProcessor` + `BatchReport`, `ProjectAutomation`, `TransformationResult`, `ValidationResult`, `AnalysisResult`, `TransformationException`, `SourceFiles`, `SourceFacts`) with 67 tests. The ten sketches in `05-automation/` were reviewed line by line and rewritten: two registries became one, the reflective registration overload and the empty `initialize()` are gone, `apply` returns a result rather than a `String`, writes are opt-in, and the regex-based counting / whole-path glob / hard-coded thread count / stdout reporting were replaced. `ValidationException` had no caller and was deleted. Delivery record: `05-Automation.md` § *Status*. |
+| 5 — Automation                    | **Delivered** (2026-09-22)                             | The eleven classes are in `devrig/src/main/java/hr/hrg/jcodebuddy/automation/` (`Transformation`, `TransformationRegistry`, `AutomationEngine`, `BatchProcessor` + `BatchReport`, `DevRig`, `TransformationResult`, `ValidationResult`, `AnalysisResult`, `TransformationException`, `SourceFiles`, `SourceFacts`) with 67 tests. The ten sketches in `05-automation/` were reviewed line by line and rewritten: two registries became one, the reflective registration overload and the empty `initialize()` are gone, `apply` returns a result rather than a `String`, writes are opt-in, and the regex-based counting / whole-path glob / hard-coded thread count / stdout reporting were replaced. `ValidationException` had no caller and was deleted. Delivery record: `05-Automation.md` § *Status*. |
 | 6 — Migration of Existing Tooling | **COMPLETE** (2026-09-22)                              | 34/34 queue files ported; `javaparser-core` declared by no module; `verify-migration.js` `RESULT: PASS`; whole reactor `clean test` green (1164 tests at that point; 1231 after Phase 5). Delivery record: `06-Migration-Checklist.md` § *Delivery record*. |
 | 7 — Testing & Validation          | **Delivered** (2026-09-22)                             | Re-scoped first, because its deliverables named Phase 2 sketches (`AstVisitorTests`, `TypeUtilsTests`) and two of them compared against JavaParser, which Phase 6 removed. What exists: `TreeQueriesTest` (40), `JavaSyntaxCheckTest` (22), `LargeSourceEdgeCaseTest` (4), `MigrationCompletenessTest` (3 over 283 real files), four more `SourceReader` entry-point cases, `AutomationChainIntegrationTest` (4, a chain over a generated tree), `ToolSeamTest` (18, `java-watch-agent`'s first tests), two `*JmhBenchmark` classes with 18 measured results, and Bun-rendered `TEST-REPORT.md` / `BenchmarkReport.md`. Reactor total 1231 to **1326 tests, 0 failures**, gate `RESULT: PASS`. The new tests found and fixed three production defects in the position-lookup half (reversed enclosing chain; `@Foo`/`Outer.Foo` stealing a name line; a match inside a string literal), with committed output byte-identical. Delivery record: `07-Testing-Validation.md` § *Status*. |
 | 8 — Documentation                 | **Delivered** (2026-09-22)                             | The five "decide first" questions are answered in `08-Documentation.md` § *Status*. What exists: `AGENTS.md` § 2 now states the OpenRewrite rule with its four operations; `doc_knowledge/code.graph.md` is rewritten as *Reading and writing Java source* (read contract and the two channels, javac positions and the `(simpleName, enclosingChain)` match, the `TreeQueries` trap table, the splice rule, the measured read cost); `docs/RecordBuilderGenerator.md` rewritten against `jwa-builder` and `jcodebuddy/jcodebuddy-agent/record builder.md` retired into it; 20 DEC/brainstorm/record appendix notes appended (`DEC-009`, `DEC-020`, `DEC-023`, `DEC-029`, `gen-freezing`, six brainstorms, five watch-series DECs, four `merge-java` records, the legacy continuation plan, `jcodebuddy/jcodebuddy-agent/plan.md`); `DEC-030-openrewrite-source-representation.md` written and registered in the decisions index; `docs-honest` added to `verify-migration.js` with a 28-entry `DOC_ALLOWLIST` in `curation.js`. Measured result: 284 markdown files scanned, 51 still mention the library (13 live, 17 decisions, 21 records/generated), **0 live documents teach a removed API** except one recorded warning, gate `RESULT: PASS with 1 warning(s)`, and `DocConformanceTest` 7/7 green over the rewritten links. |
@@ -191,7 +191,7 @@ remaining work.
 **Verified in this session (Phase 7, unchanged by Phase 8)**:
 - the whole reactor builds and its tests pass: `1326` tests, `0` failures, `0` errors, counted from the
   fresh surefire reports of a single `clean test` (1231 before Phase 7, plus the 95 it added:
-  `hipster-entity-tooling` 361 to 434, `project-automation` 81 to 85, `java-watch-agent` 0 to 18).
+  `hipster-entity-tooling` 361 to 434, `devrig` 81 to 85, `java-watch-agent` 0 to 18).
   The largest module is `merge-java` (601), which is also the last in the reactor — the earlier "601
   tests" figure in this file was that module's own total mistaken for the reactor's;
 - `verify-migration.js` reports `RESULT: PASS` — no module declares `javaparser-core`. Phase 7 added two
@@ -289,7 +289,7 @@ The plan documents live in `plans/rewrite-migration/`; the sketches they were wr
 
 ### Phase 5/6 Files (the code the migration actually runs)
 
-- `project-automation/src/main/java/hr/hrg/jcodebuddy/automation/` - the automation layer
+- `devrig/src/main/java/hr/hrg/jcodebuddy/automation/` - the automation layer
 - `hipster-entity/hipster-entity-tooling/src/main/java/hr/hrg/hipster/entity/tooling/` - the ported generators, validators
   and the OpenRewrite hub (`TreeQueries`, `JavaSyntaxCheck`, `SourceReader`, `EntityMetadataGenerator`)
 - `scripts/rewrite-migration/` - the phase gate, checklist generator and migration report

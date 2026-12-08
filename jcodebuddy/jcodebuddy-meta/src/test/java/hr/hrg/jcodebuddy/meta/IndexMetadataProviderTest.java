@@ -16,7 +16,7 @@ import java.util.List;
  * The engine-backed provider: DEC-W008's {@code parse} from source bytes, and the class and type questions answered
  * from the class index (plan step 3.0j).
  *
- * <p>The parse cases moved here from {@code project-automation} with the code, because the method they test is now
+ * <p>The parse cases moved here from {@code devrig} with the code, because the method they test is now
  * the interface's own default — the reader it needs lives in the engine, which is what let DEC-W008's original
  * requirement be met instead of waived. The properties are the ones that make it usable in a fresh checkout: it is
  * a function of its two arguments, the checksum is stable across line endings, a broken file is reported rather

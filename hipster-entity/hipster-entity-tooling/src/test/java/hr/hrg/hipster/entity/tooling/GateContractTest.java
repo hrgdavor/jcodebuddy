@@ -41,7 +41,7 @@ class GateContractTest {
             "hipster-entity-api", "hipster-entity-core", "hipster-entity-tooling", "hipster-sql-tooling",
             "hipster-entity-jackson",
             "hipster-entity-test", "hipster-entity-example", "hipster-ioc-api", "hipster-ioc-tooling",
-            "hipster-ioc-test", "project-automation");
+            "hipster-ioc-test", "devrig");
 
     /**
      * {@code -Dmaven.compiler.useIncrementalCompilation=false} is the other half of F-47's fix. {@code clean}

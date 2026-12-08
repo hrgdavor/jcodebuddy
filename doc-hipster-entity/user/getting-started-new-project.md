@@ -48,7 +48,7 @@ against):
 
 Keep the tooling dependency out of the packaged artifact. The root
 [`README.md`](../../README.md) states the rule in its Dev-Time Only
-Guarantee: the dev-time orchestrator (`project-automation`) and its tools
+Guarantee: the dev-time orchestrator (`devrig`) and its tools
 do not participate when the project is packaged. Generated source is
 plain Java and compiles against `hipster-entity-api` /
 `hipster-entity-core` alone.
@@ -206,7 +206,7 @@ java -cp hipster-entity-tooling.jar hr.hrg.hipster.entity.tooling.EntityMetadata
 | Argument                             | Meaning                                                                                 |
 | ------------------------------------ | --------------------------------------------------------------------------------------- |
 | positional 1                         | the source root, or a single `.java` file — for a file, the tool searches upward for `src/main/java` or `src/test/java` to derive the root |
-| positional 2                         | the output directory for the metadata JSON. The convention is the module's own `.jcodebuddy/metadata/entity` — the `.jcodebuddy/` directory is the marker that says "this module uses JCodeBuddy", and only modules that apply `project-automation` have one |
+| positional 2                         | the output directory for the metadata JSON. The convention is the module's own `.jcodebuddy/metadata/entity` — the `.jcodebuddy/` directory is the marker that says "this module uses JCodeBuddy", and only modules that apply `devrig` have one |
 | `--java-out <dir>`                   | **where the generated `.java` goes.** Without it, generated source is written into positional 2 — the *metadata* directory — which is almost never what you want. Passing your source root here is what makes the generated files land next to the view; it is the flag every pass passes, including this repository's `bun scripts/gen.js` |
 | `--packages a.b,c.d`                 | restrict **generation** to these packages. Indexing is *not* restricted: every source file under the root is still parsed, so cross-package supertypes and addons stay resolvable. Omit it to generate everything |
 | `--validate[=OFF\|REPORT\|STRICT]`   | run the entity rules before writing anything. Bare `--validate` = `REPORT` (print the issues, keep going); `STRICT` refuses to write until they are fixed; `OFF` is the default for a library caller |

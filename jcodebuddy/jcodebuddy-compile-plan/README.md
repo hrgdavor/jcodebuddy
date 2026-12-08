@@ -71,7 +71,7 @@ bun scripts/compile-plan.js all    --project <dir> [--module <dir>]...
 ```
 
 `index` builds this module (Maven, offline) and runs `IndexProjectMain`; `plan` is a pure function of the
-tables the index wrote, in `project-automation/cycles/src/model.mjs`; `bench` compiles the plan's groups
+tables the index wrote, in `devrig/cycles/src/model.mjs`; `bench` compiles the plan's groups
 through `CompilePlanBenchMain` and compares them with one batch; `report` merges the two into the bounded,
 two-section artefact, and **records a comparison row**: `--label baseline` (or any label) appends to
 `<out>/measurements.md` and `.json` the volumes (source/index/class bytes), the index pass's

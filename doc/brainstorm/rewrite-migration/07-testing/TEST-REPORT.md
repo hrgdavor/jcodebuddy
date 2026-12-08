@@ -24,7 +24,7 @@ Edit the inputs and re-run; editing this page would only make it disagree with t
 
 ## Tests executed
 
-Modules read: `hipster-entity-api`, `hipster-entity-core`, `hipster-entity-jackson`, `hipster-entity-test`, `hipster-entity-tooling`, `hipster-ioc-test`, `java-watch-agent`, `java-watch-core`, `java-watch-scp`, `jwa-builder`, `merge-java`, `metadata-arena`, `metadata-server`, `project-automation`.
+Modules read: `hipster-entity-api`, `hipster-entity-core`, `hipster-entity-jackson`, `hipster-entity-test`, `hipster-entity-tooling`, `hipster-ioc-test`, `java-watch-agent`, `java-watch-core`, `java-watch-scp`, `jwa-builder`, `merge-java`, `metadata-arena`, `metadata-server`, `devrig`.
 
 Ran with no test classes: `hipster-ioc-test` — the module built and Surefire ran, and there was nothing to run.
 
@@ -36,10 +36,10 @@ Ran with no test classes: `hipster-ioc-test` — the module built and Surefire r
 | `AllLevelsCompileTest`                   | `hipster-entity-tooling` | 18    | 0        | 0      | 0       | 4.86 s  |
 | `ApiIncompatibilityConflictResolverTest` | `merge-java`             | 33    | 0        | 0      | 0       | 0.10 s  |
 | `AuditableRuleTest`                      | `hipster-entity-tooling` | 2     | 0        | 0      | 0       | 0.25 s  |
-| `AutomationChainIntegrationTest`         | `project-automation`     | 4     | 0        | 0      | 0       | 3.31 s  |
-| `AutomationEngineTest`                   | `project-automation`     | 22    | 0        | 0      | 0       | 0.39 s  |
-| `AutomationResultsTest`                  | `project-automation`     | 6     | 0        | 0      | 0       | 0.01 s  |
-| `BatchProcessorTest`                     | `project-automation`     | 7     | 0        | 0      | 0       | 0.04 s  |
+| `AutomationChainIntegrationTest`         | `devrig`                 | 4     | 0        | 0      | 0       | 3.31 s  |
+| `AutomationEngineTest`                   | `devrig`                 | 22    | 0        | 0      | 0       | 0.39 s  |
+| `AutomationResultsTest`                  | `devrig`                 | 6     | 0        | 0      | 0       | 0.01 s  |
+| `BatchProcessorTest`                     | `devrig`                 | 7     | 0        | 0      | 0       | 0.04 s  |
 | `BranchConflictStoreTest`                | `merge-java`             | 16    | 0        | 0      | 0       | 0.08 s  |
 | `BuilderTransformationEngineTest`        | `jwa-builder`            | 2     | 0        | 0      | 0       | 0.75 s  |
 | `ChecksumDatabaseTest`                   | `java-watch-core`        | 1     | 0        | 0      | 0       | 0.03 s  |
@@ -73,7 +73,7 @@ Ran with no test classes: `hipster-ioc-test` — the module built and Surefire r
 | `EntityJacksonDeepChangeSerializerTest`  | `hipster-entity-jackson` | 11    | 0        | 0      | 0       | 0.20 s  |
 | `EntityJacksonMapperTest`                | `hipster-entity-test`    | 4     | 0        | 0      | 0       | 0.03 s  |
 | `EntityMetadataGeneratorTest`            | `hipster-entity-tooling` | 5     | 0        | 0      | 0       | 6.56 s  |
-| `EntityRegenerationWatcherTest`          | `project-automation`     | 13    | 0        | 0      | 0       | 5.67 s  |
+| `EntityRegenerationWatcherTest`          | `devrig`                 | 13    | 0        | 0      | 0       | 5.67 s  |
 | `EntityRulesValidatorTest`               | `hipster-entity-tooling` | 5     | 0        | 0      | 0       | 0.83 s  |
 | `EntityUpdateTrackingArrayTest`          | `hipster-entity-core`    | 20    | 0        | 0      | 0       | 0.01 s  |
 | `EnumCompactionCliTest`                  | `hipster-entity-tooling` | 9     | 0        | 0      | 0       | 0.44 s  |
@@ -110,7 +110,7 @@ Ran with no test classes: `hipster-ioc-test` — the module built and Surefire r
 | `MergeReportWriterTest`                  | `merge-java`             | 6     | 0        | 0      | 0       | 8.33 s  |
 | `MergeUtilTest`                          | `merge-java`             | 8     | 0        | 0      | 0       | 3.73 s  |
 | `MergeWorkflowTest`                      | `merge-java`             | 14    | 0        | 0      | 0       | 24.06 s |
-| `MetadataAnalysisRunnerTest`             | `project-automation`     | 1     | 0        | 0      | 0       | 0.00 s  |
+| `MetadataAnalysisRunnerTest`             | `devrig`                 | 1     | 0        | 0      | 0       | 0.00 s  |
 | `MetadataFileIdsTest`                    | `hipster-entity-tooling` | 7     | 0        | 0      | 0       | 58.42 s |
 | `MetadataLocationsTest`                  | `hipster-entity-tooling` | 4     | 0        | 0      | 0       | 25.97 s |
 | `MetadataServerTest`                     | `metadata-server`        | 5     | 0        | 0      | 0       | 0.48 s  |
@@ -121,22 +121,22 @@ Ran with no test classes: `hipster-ioc-test` — the module built and Surefire r
 | `PackageChangeConflictResolverTest`      | `merge-java`             | 32    | 0        | 0      | 0       | 0.01 s  |
 | `ParseGuardTest`                         | `hipster-entity-tooling` | 4     | 0        | 0      | 0       | 2.22 s  |
 | `PolymorphicGenerationTest`              | `hipster-entity-tooling` | 5     | 0        | 0      | 0       | 2.31 s  |
-| `ProjectAutomationTest`                  | `project-automation`     | 8     | 0        | 0      | 0       | 0.11 s  |
+| `DevRigTest`                             | `devrig`                 | 8     | 0        | 0      | 0       | 0.11 s  |
 | `RecordBuilderFormattingTest`            | `jwa-builder`            | 5     | 0        | 0      | 0       | 0.34 s  |
 | `RecordBuilderProcessorTest`             | `jwa-builder`            | 7     | 0        | 0      | 0       | 0.95 s  |
 | `RegionTest`                             | `merge-java`             | 13    | 0        | 0      | 0       | 0.00 s  |
 | `RenameConflictResolverTest`             | `merge-java`             | 33    | 0        | 0      | 0       | 0.01 s  |
 | `ResolverExtensionTest`                  | `merge-java`             | 11    | 0        | 0      | 0       | 0.01 s  |
 | `ResultSetRowAdapterTest`                | `hipster-entity-test`    | 4     | 0        | 0      | 0       | 0.01 s  |
-| `SourceFactsTest`                        | `project-automation`     | 8     | 0        | 0      | 0       | 0.31 s  |
-| `SourceFilesTest`                        | `project-automation`     | 7     | 0        | 0      | 0       | 0.03 s  |
+| `SourceFactsTest`                        | `devrig`                 | 8     | 0        | 0      | 0       | 0.31 s  |
+| `SourceFilesTest`                        | `devrig`                 | 7     | 0        | 0      | 0       | 0.03 s  |
 | `SourceReaderTest`                       | `hipster-entity-tooling` | 16    | 0        | 0      | 0       | 1.30 s  |
 | `StructuralChangeConflictResolverTest`   | `merge-java`             | 32    | 0        | 0      | 0       | 0.01 s  |
 | `StructuralResidualTest`                 | `merge-java`             | 6     | 0        | 0      | 0       | 0.00 s  |
 | `ThreeWayFixtureTest`                    | `merge-java`             | 12    | 0        | 0      | 0       | 29.95 s |
 | `TombstoneLedgerTest`                    | `hipster-entity-tooling` | 8     | 0        | 0      | 0       | 6.65 s  |
 | `ToolSeamTest`                           | `java-watch-agent`       | 18    | 0        | 0      | 0       | 1.11 s  |
-| `TransformationRegistryTest`             | `project-automation`     | 9     | 0        | 0      | 0       | 0.01 s  |
+| `TransformationRegistryTest`             | `devrig`                 | 9     | 0        | 0      | 0       | 0.01 s  |
 | `TreeQueriesTest`                        | `hipster-entity-tooling` | 40    | 0        | 0      | 0       | 1.96 s  |
 | `TypeChangeConflictResolverTest`         | `merge-java`             | 66    | 0        | 0      | 0       | 0.03 s  |
 | `TypeFactsTest`                          | `hipster-entity-tooling` | 8     | 0        | 0      | 0       | 0.43 s  |

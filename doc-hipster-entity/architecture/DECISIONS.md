@@ -44,7 +44,7 @@ Architecture decisions are organized individually in the [decisions](decisions/)
 | [DEC-028](decisions/DEC-028.md)                                     | Metadata addresses source through a central index                       | Accepted |
 | [DEC-029](decisions/DEC-029.md)                                     | Module class index keyed by fully qualified name                        | Accepted |
 | [DEC-030](decisions/DEC-030-openrewrite-source-representation.md)   | OpenRewrite as the source representation                                | Accepted |
-| [DEC-031](decisions/DEC-031-project-automations-are-living-code.md) | Project automations are living code, never loaded artifacts             | Accepted |
+| [DEC-031](decisions/DEC-031-automations-are-living-code.md)         | Automations are living code, never loaded artifacts                     | Accepted |
 | [DEC-032](decisions/DEC-032.md)                                     | `.jcodebuddy/` in two scopes — project and user home                    | Accepted |
 | [DEC-033](decisions/DEC-033.md)                                     | One serving host per project — port, health identity, claim             | Accepted |
 | [DEC-034](decisions/DEC-034.md)                                     | Entity relations are key references, never object references            | Proposed |

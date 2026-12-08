@@ -14,7 +14,7 @@ import hr.hrg.jcodebuddy.engine.query.TypeResolver;
  * project's sources has nothing here to do it with. That restraint is the same boundary JCodeBuddy
  * draws everywhere else, and it is why this type belongs to the engine, which publishes the SPI, rather
  * than to the project whose files are being written — a generator implements it without depending on
- * anybody's `project-automation` (step 3.0i, DEC-037 decision 2).
+ * anybody's `devrig` (step 3.0i, DEC-037 decision 2).
  *
  * <p>{@link #getTypeResolver()} is optional in practice — a generator that only rewrites syntax can
  * ignore it — and {@link #getSourceMetadata()} may be {@code null} for a file no metadata pass has

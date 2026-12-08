@@ -5,7 +5,7 @@
 > runs (`bun scripts/compile-bench.js`, `CompileBenchMain` in `jcodebuddy-compile`); its first
 > numbers are on a 7-file fixture, not yet on the user's 3,000-file module. P1's indexer and planner
 > exist (`jcodebuddy/jcodebuddy-compile-plan`, `bun scripts/compile-plan.js`, and the extracted
-> `project-automation/cycles/src/model.mjs`), and were run end to end on modules of this
+> `devrig/cycles/src/model.mjs`), and were run end to end on modules of this
 > repository — the private project's run is the user's step and is **not** recorded here yet. The
 > plan is deliberately not yet scheduled in [`unified-plan.md`](unified-plan.md): the private
 > project's P0 phase split and P1 cycle numbers are what decide whether P2's strategies and P4's
@@ -27,11 +27,11 @@ parallelism possible, or an ECJ lever that makes the parallel part actually fast
 | 4   | [`.../compile/CachingNameEnvironment.java`](../jcodebuddy/jcodebuddy-compile/src/main/java/hr/hrg/jcodebuddy/compile/CachingNameEnvironment.java) | the shared index — its javadoc says **"not thread-safe by design"**, which P3 changes |
 | 5   | [`.../compile/ClassFileWriter.java`](../jcodebuddy/jcodebuddy-compile/src/main/java/hr/hrg/jcodebuddy/compile/ClassFileWriter.java) | the `ICompilerRequestor`; identical-byte suppression and batching |
 | 6   | [`webview/webview-intellij-incremental/README.md`](../webview/webview-intellij-incremental/README.md) § "What it does" | the measured baseline and the failed chunking experiment              |
-| 7   | [`project-automation/cycles/README.md`](../project-automation/cycles/README.md)                   | the SCC/condensation/layer model that already exists, in the browser                       |
+| 7   | [`devrig/cycles/README.md`](../devrig/cycles/README.md)                                           | the SCC/condensation/layer model that already exists, in the browser                       |
 | 8   | [`.../engine/index/ClassIndex.java`](../jcodebuddy/jcodebuddy-core/src/main/java/hr/hrg/jcodebuddy/engine/index/ClassIndex.java) | `classes.json`, `imports.json`, and the `TypeReferencesIndex` (`type-refs.json`) beside it |
 | 9   | ECJ 3.46.100 sources                                                                              | already on this machine: `~/.m2/repository/org/eclipse/jdt/ecj/3.46.100/ecj-3.46.100-sources.jar` — `Compiler`, `ProcessTaskManager`, `ReadManager`, `LookupEnvironment`, `ClassFile`, `ClassFilePool` |
 | 10  | [`jcodebuddy/jcodebuddy-compile-plan/README.md`](../jcodebuddy/jcodebuddy-compile-plan/README.md) | P1's indexer and P2's bench: the four tables they write, module discovery, why `module.json` exists, and what the bench verifies |
-| 11  | [`project-automation/cycles/src/model.mjs`](../project-automation/cycles/src/model.mjs)           | the shared model: `buildModel` (the page) and `plan` (P1.3/P1.4), the estimate constants, and what `plan` refuses |
+| 11  | [`devrig/cycles/src/model.mjs`](../devrig/cycles/src/model.mjs)                                   | the shared model: `buildModel` (the page) and `plan` (P1.3/P1.4), the estimate constants, and what `plan` refuses |
 | 12  | [`scripts/compile-plan.js`](../scripts/compile-plan.js)                                           | the one command: `index`/`plan` (P1), `bench`/`report` (P2), and `all`                     |
 
 The two files P0 added are the ones to open first when changing the measurement:
@@ -103,8 +103,8 @@ wrong; splitting by dependency is the only split that does not lie to the compil
 | Class file pool              | `ClassFilePool`                                                                             | `acquire`/`release`/`acquireForModule` are `synchronized`                                 |
 | Type index                   | `ClassIndex` → `.jcodebuddy/index/classes.json` (+ `imports.json`)                          | one row per type: path, kind, line, checksum, relations, members                          |
 | **Resolved reference index** | `TypeReferencesIndex` → `.jcodebuddy/index/type-refs.json`                                  | `owner` → `reference.resolvedFqn` with `via`/`status` — **the compile-graph edge source**; no import heuristic needed |
-| SCC + layers                 | `project-automation/cycles/src/model.mjs` (`buildModel`, `buildLayers`, `stronglyConnectedComponents`, `findSimpleCycles`) | the algorithm, extracted from the page in P1.2 so the planner runs it headless; `plan()` adds units, layers and groups |
-| Compile plan                 | `project-automation/cycles/src/model.mjs` (`plan`), `scripts/compile-plan.js`               | units/SCCs/layers/groups + `plan.json`/`plan.md`; the P1 work, measured on this repository's own modules (0 cycles there, 11 groups) |
+| SCC + layers                 | `devrig/cycles/src/model.mjs` (`buildModel`, `buildLayers`, `stronglyConnectedComponents`, `findSimpleCycles`) | the algorithm, extracted from the page in P1.2 so the planner runs it headless; `plan()` adds units, layers and groups |
+| Compile plan                 | `devrig/cycles/src/model.mjs` (`plan`), `scripts/compile-plan.js`                           | units/SCCs/layers/groups + `plan.json`/`plan.md`; the P1 work, measured on this repository's own modules (0 cycles there, 11 groups) |
 | Compile harness              | `benchmarks/fsmeta-auto-build` (`CompileBatchRunner`)                                       | a one-batch fs-meta → ECJ measurement pattern to imitate                                  |
 
 **Prior art in the frozen module.** [`watch/java-watch-run/README.md`](../watch/java-watch-run/README.md)
@@ -163,7 +163,7 @@ index  → java  hr.hrg.jcodebuddy.compile.plan.IndexProjectMain
          SourceReader + ClassIndex.forPassAt(...) once per module (all its production roots)
          writes <out>/index/<module>/{classes,imports,type-refs,module}.json
 plan   → bun   scripts/compile-plan.js                     (imports model.mjs; renders)
-         project-automation/cycles/src/model.mjs           (the pure model, from index.jsx)
+         devrig/cycles/src/model.mjs           (the pure model, from index.jsx)
          Tarjan SCC → condensation → layers → LPT grouping
          writes <out>/plan.json, <out>/plan.md
 bench  → java  hr.hrg.jcodebuddy.compile.plan.CompilePlanBenchMain   (P2, landed 2026-11-27)
@@ -316,7 +316,7 @@ is what makes a `package-info.java` a unit (the class index cannot hold one — 
 FQN). `ProjectIndexerTest` covers this and the determinism the gate needs. Verify one source
 root end to end before writing the loop — done; the loop grew from it.
 
-**P1.2 — `project-automation/cycles/src/model.mjs`.** Move `normalizeType`, the graph build,
+**P1.2 — `devrig/cycles/src/model.mjs`.** Move `normalizeType`, the graph build,
 Tarjan, `buildLayers` and `findSimpleCycles` out of `index.jsx` into a pure ES module (no DOM,
 no `window`), export `buildModel(indexes)` and `plan(model, options)`, and have `index.jsx`
 import it. The page must render identically afterwards — that is the extraction test.
@@ -584,7 +584,7 @@ re-tries it without new evidence.
 - **Benchmarks**: `benchmarks/fsmeta-auto-build` gains a `--plan` mode so the same measurement
   runs from the repository's own benchmark harness.
 - **Docs**: `jcodebuddy-compile/README.md` gains "Parallel compilation" (the executor contract
-  and the report), `project-automation/cycles/README.md` gains the `plan` subcommand, and this
+  and the report), `devrig/cycles/README.md` gains the `plan` subcommand, and this
   plan gains a "Follow-up measurements" section per gate.
 - **Schedule**: add the steps to `plans/unified-plan.md` once P0's numbers exist (the schedule
   wants effort-sized, gated steps; P0–P2 are three such steps).

@@ -107,12 +107,12 @@ function checkQueueImportFree(model) {
  */
 function checkStagingCompiles(model) {
   const check = 'staging-compiles';
-  const stagingDir = 'project-automation/src/main/java/hr/hrg/rewrite';
+  const stagingDir = 'devrig/src/main/java/hr/hrg/rewrite';
   const stagingFiles = model.files.filter((file) => file.repoPath.startsWith(stagingDir));
 
   // The scan only sees JavaParser mentions; staging files that were already
   // converted away from JavaParser need a direct existence check.
-  const pomPath = join(model.root, 'project-automation/pom.xml');
+  const pomPath = join(model.root, 'devrig/pom.xml');
   const hasRewriteDependency =
     existsSync(pomPath) && /org\.openrewrite/.test(readText(pomPath));
 
@@ -124,12 +124,12 @@ function checkStagingCompiles(model) {
   if (!hasRewriteDependency) {
     fail(
       check,
-      'project-automation/pom.xml declares no org.openrewrite dependency, so the ' +
+      'devrig/pom.xml declares no org.openrewrite dependency, so the ' +
         'ported hr.hrg.rewrite staging package has no OpenRewrite API to compile ' +
         'against. See prerequisite P0-3 in curation.js.',
     );
   } else {
-    pass(check, 'project-automation declares an OpenRewrite dependency');
+    pass(check, 'devrig declares an OpenRewrite dependency');
   }
 
   const invented = inventedTypeRefs(model.root, stagingDir);

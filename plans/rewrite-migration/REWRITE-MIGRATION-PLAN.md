@@ -31,7 +31,7 @@ This document outlines a multi-step plan to migrate the JCodeBuddy project from 
 4. [Phase 2: Core AST Utilities](#4-phase-2-core-ast-utilities)
 5. [Phase 3: Code Generation Tools](#5-phase-3-code-generation-tools)
 6. [Phase 4: Validation & Analysis Tools](#6-phase-4-validation--analysis-tools)
-7. [Phase 5: Integration with Project Automation](#7-phase-5-integration-with-project-automation)
+7. [Phase 5: Integration with devrig](#7-phase-5-integration-with-devrig)
 8. [Phase 6: Migration of Existing Tooling](#8-phase-6-migration-of-existing-tooling)
 9. [Phase 7: Testing & Validation](#9-phase-7-testing--validation)
 10. [Rollback Plan](#10-rollback-plan)
@@ -52,7 +52,7 @@ Based on codebase scan, JavaParser is used in:
 | `jwa-builder`               | `src/main/java/hr/hrg/watch2/builder/`         | Record builder generation                                                      |
 | `java-watch-agent`          | `src/main/java/hr/hrg/watch2/agent/`           | Contextual analysis, builder generation                                        |
 | `webview/webview-jetbrains` | `src/main/java/hr/hrg/jetbrains/webview/`      | LSP server support                                                             |
-| `project-automation`        | `src/main/java/`                               | Various tooling utilities                                                      |
+| `devrig`                    | `src/main/java/`                               | Various tooling utilities                                                      |
 
 ### 1.2 Key JavaParser Components Used
 
@@ -173,7 +173,7 @@ public class MyVisitor extends JavaVisitor<Void> {
 
 #### 3.2.2 Create API Compatibility Layer
 
-**Directory**: `project-automation/src/main/java/hr/hrg/rewrite/api/`
+**Directory**: `devrig/src/main/java/hr/hrg/rewrite/api/`
 
 **Files to create**:
 
@@ -184,7 +184,7 @@ public class MyVisitor extends JavaVisitor<Void> {
 
 #### 3.2.3 Create Utility Modules
 
-**Directory**: `project-automation/src/main/java/hr/hrg/rewrite/util/`
+**Directory**: `devrig/src/main/java/hr/hrg/rewrite/util/`
 
 **Files to create**:
 
@@ -196,7 +196,7 @@ public class MyVisitor extends JavaVisitor<Void> {
 ### 3.3 Deliverables
 
 - [ ] Updated parent `pom.xml` with OpenRewrite dependencies
-- [ ] `project-automation` module with API compatibility layer
+- [ ] `devrig` module with API compatibility layer
 - [ ] Comprehensive testing infrastructure
 - [ ] Documentation for OpenRewrite API usage
 
@@ -215,7 +215,7 @@ public class MyVisitor extends JavaVisitor<Void> {
 
 #### 4.2.1 Traversal Utilities
 
-**File**: `project-automation/src/main/java/hr/hrg/rewrite/util/NodeTraversal.java`
+**File**: `devrig/src/main/java/hr/hrg/rewrite/util/NodeTraversal.java`
 
 ```java
 package hr.hrg.rewrite.util;
@@ -265,7 +265,7 @@ public class NodeTraversal {
 
 #### 4.2.2 Source Printing
 
-**File**: `project-automation/src/main/java/hr/hrg/rewrite/util/AstPrinter.java`
+**File**: `devrig/src/main/java/hr/hrg/rewrite/util/AstPrinter.java`
 
 ```java
 package hr.hrg.rewrite.util;
@@ -391,11 +391,11 @@ public class AstPrinter {
 
 ---
 
-## 7. Phase 5: Integration with Project Automation
+## 7. Phase 5: Integration with devrig
 
 ### 7.1 Goals
 
-- Integrate OpenRewrite tools with project-automation module
+- Integrate OpenRewrite tools with devrig module
 - Create orchestration utilities
 - Enable batch processing of files
 - Support incremental updates
@@ -404,7 +404,7 @@ public class AstPrinter {
 
 #### 7.2.1 Orchestration Utilities
 
-**File**: `project-automation/src/main/java/hr/hrg/rewrite/automation/AutomationEngine.java`
+**File**: `devrig/src/main/java/hr/hrg/rewrite/automation/AutomationEngine.java`
 
 ```java
 package hr.hrg.rewrite.automation;
@@ -462,7 +462,7 @@ public class AutomationEngine {
 
 #### 7.2.2 Batch Processing
 
-**File**: `project-automation/src/main/java/hr/hrg/rewrite/automation/BatchProcessor.java`
+**File**: `devrig/src/main/java/hr/hrg/rewrite/automation/BatchProcessor.java`
 
 ```java
 package hr.hrg.rewrite.automation;
@@ -647,7 +647,7 @@ Initiate rollback if:
 
 ### 10.3 Rollback Script
 
-Create `project-automation/rollback.sh`:
+Create `devrig/rollback.sh`:
 
 ```bash
 #!/bin/bash

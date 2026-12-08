@@ -7,7 +7,7 @@ the descriptor and proxies HTTP to it. Nothing binds a TCP port: there is no num
 collide with, and the operating system scopes the socket to its user.
 
 The decision is [DEC-053](../../doc-hipster-entity/architecture/decisions/DEC-053.md). The compiler plugin is
-the first endpoint; `project-automation/compiler-console/` is the first page.
+the first endpoint; `devrig/compiler-console/` is the first page.
 
 ## Files
 
@@ -102,7 +102,7 @@ A tool that produces events declares **topics** in its descriptor and answers `t
   stopped;
 - a tool refusal is `400`, an unreachable tool `502`, an unknown tool `404`.
 
-`project-automation/compiler-console` uses this: the retained tail once with `build.log`, then the stream.
+`devrig/compiler-console` uses this: the retained tail once with `build.log`, then the stream.
 
 ## Lifecycle and ownership
 

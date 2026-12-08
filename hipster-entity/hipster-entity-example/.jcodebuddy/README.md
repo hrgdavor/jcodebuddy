@@ -1,6 +1,6 @@
 # `.jcodebuddy/` — this module's JCodeBuddy output
 
-This directory exists because **this module applies `project-automation`**. It is not a
+This directory exists because **this module applies `devrig`**. It is not a
 repo-wide convention: a module that does not use JCodeBuddy has no `.jcodebuddy/`, and no
 tool may create one on its behalf. The repository root gets a `.jcodebuddy/` only in the
 rare case of a repo-wide generator.

@@ -9,7 +9,7 @@
 
 ## Context
 
-The `project-automation` module provides a unified interface for code generators. Before this decision, generators in different modules had inconsistent APIs: some used `ActionTool`, some used raw JavaParser AST manipulation, and some used custom interfaces. A common contract was needed for generators to be composable, testable, and tool-agnostic.
+The `devrig` module provides a unified interface for code generators. Before this decision, generators in different modules had inconsistent APIs: some used `ActionTool`, some used raw JavaParser AST manipulation, and some used custom interfaces. A common contract was needed for generators to be composable, testable, and tool-agnostic.
 
 ## Decision
 
@@ -47,7 +47,7 @@ public interface CodeContext {
 
 ## Consequences
 
-- Positive: Generators are composable, testable, and tool-agnostic; `project-automation` can wrap any `ActionTool` into the `CodeGenerator<T>` interface; type resolution is optional.
+- Positive: Generators are composable, testable, and tool-agnostic; `devrig` can wrap any `ActionTool` into the `CodeGenerator<T>` interface; type resolution is optional.
 - Negative: The `CodeContext` interface may grow as new generator use cases emerge; consumers must implement it for custom contexts.
 - Follow-up: Consider a `CodeGeneratorRegistry` that auto-discovers generators via SPI or annotation scanning in a future ADR.
 

@@ -494,7 +494,7 @@ export const MAPPINGS = {
     status: 'inferred',
     note:
       'Note the name collision with the invented `hr.hrg.hipster.entity.tooling.TypeTree` ' +
-      'in `project-automation`: that type does not exist, and the real ' +
+      'in `devrig`: that type does not exist, and the real ' +
       '`org.openrewrite.java.tree.TypeTree` is what was meant.',
   },
   'com.github.javaparser.ast.type.ClassOrInterfaceType': {

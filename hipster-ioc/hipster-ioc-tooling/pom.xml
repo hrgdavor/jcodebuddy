@@ -21,7 +21,7 @@
             <version>${project.version}</version>
         </dependency>
         <!--
-            `project-automation` was declared here and is deliberately absent.
+            `devrig` was declared here and is deliberately absent.
 
             It is a project's strictly private dev-time assistant: another module must never depend on
             it, and it must never be installed or deployed (AGENTS.md § 1). No source in this module —

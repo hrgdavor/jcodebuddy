@@ -65,7 +65,7 @@ const FAST_PROFILE = '-Pfast-tests';
 const PARALLEL_TESTS_PROFILE = '-Pparallel-tests';
 /**
  * The fast lane's module set: the generator module and the dependencies `-am` needs. It is deliberately
- * narrower than the gate's set — the edit loop is usually about the tooling, and pulling project-automation
+ * narrower than the gate's set — the edit loop is usually about the tooling, and pulling devrig
  * and the other consumers into a unit-only run spends time on code the change cannot have affected. The
  * full gate still uses [`GATE_MODULES`].
  */

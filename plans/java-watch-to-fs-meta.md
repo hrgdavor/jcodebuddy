@@ -3,7 +3,7 @@
 **Status: 2026-11-07 — W1–W7 done; the full gate is green; `WatcherBoundaryTest` enforces the boundary.
 There is no accepted writer exception: Design B moved `EntityBuildState` to a daemon-generation marker.**
 W1 measured the consumers, added the check script and settled the event-source shape. W2 moved the code-edit types
-to the builder. W3 added `jcodebuddy-watch`; W4 moved the agent onto it; W5a/W5b moved project-automation's state to
+to the builder. W3 added `jcodebuddy-watch`; W4 moved the agent onto it; W5a/W5b moved devrig's state to
 `fs-meta` and its events to `jcodebuddy-watch`; W6 removed the last unused dependency and made the consumer check part
 of the gate. The frozen `watch/*` modules are untouched. **`jcodebuddy-watch` is the daemon client and the Java
 `FsMetaWriter` is now a test/tool writer only**: the intended watcher is fs-meta's Zig daemon, with tools as clients
@@ -36,13 +36,13 @@ The six JCodeBuddy consumers of the `java-watch-core` artifact:
 | Module                            | POM                                                              | What it uses                                                              | Target                                                 |
 | --------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------ |
 | `jcodebuddy-agent`                | [`pom.xml:22`](../jcodebuddy/jcodebuddy-agent/pom.xml#L22)       | [`ProjectWatcher`](../jcodebuddy/jcodebuddy-agent/src/main/java/hr/hrg/watch2/agent/ProjectWatcher.java#L5-L6) uses `PathFilter` | event port + wildmatch filter + `fs-meta` state (W4) |
-| `project-automation`              | [`pom.xml:27`](../project-automation/pom.xml#L27)                | [`WatchedRegeneration`](../project-automation/src/main/java/hr/hrg/jcodebuddy/automation/watch/WatchedRegeneration.java#L3-L5) uses `BatchedFileWatcher`, `ChangeSet`, `FileFilter`; [`EntityRegenerationWatcher`](../project-automation/src/main/java/hr/hrg/jcodebuddy/automation/entity/EntityRegenerationWatcher.java#L7) and [`IocRegenerationWatcher`](../project-automation/src/main/java/hr/hrg/jcodebuddy/automation/ioc/IocRegenerationWatcher.java#L116) consume `ChangeSet`; three tests construct it | **resolved 2026-10-31** (W5a state + W5b event source) |
+| `devrig`                          | [`pom.xml:27`](../devrig/pom.xml#L27)                            | [`WatchedRegeneration`](../devrig/src/main/java/hr/hrg/jcodebuddy/automation/watch/WatchedRegeneration.java#L3-L5) uses `BatchedFileWatcher`, `ChangeSet`, `FileFilter`; [`EntityRegenerationWatcher`](../devrig/src/main/java/hr/hrg/jcodebuddy/automation/entity/EntityRegenerationWatcher.java#L7) and [`IocRegenerationWatcher`](../devrig/src/main/java/hr/hrg/jcodebuddy/automation/ioc/IocRegenerationWatcher.java#L116) consume `ChangeSet`; three tests construct it | **resolved 2026-10-31** (W5a state + W5b event source) |
 | `jcodebuddy-builder`              | [`pom.xml:53`](../jcodebuddy/jcodebuddy-builder/pom.xml#L53)     | [`BuilderTransformationEngine`](../jcodebuddy/jcodebuddy-builder/src/main/java/hr/hrg/jcodebuddy/builder/BuilderTransformationEngine.java#L5-L6) uses `CodeEdit`, `TransformationResult`; [`LineLookup`](../jcodebuddy/jcodebuddy-builder/src/main/java/hr/hrg/jcodebuddy/builder/LineLookup.java#L72) names `CodeEdit` in javadoc; two tests use `CodeEdit`/`CodeEditApplier` | JCodeBuddy-owned code-edit types (W2) |
 | `webview/jwa-sidecar`             | [`pom.xml:32`](../webview/jwa-sidecar/pom.xml#L32)               | [`JwaTextDocumentService`](../webview/jwa-sidecar/src/main/java/hr/hrg/watch2/sidecar/JwaTextDocumentService.java#L148-L158) uses `TransformationResult`, `CodeEdit` | code-edit types (W2) |
 | `hipster-ioc/hipster-ioc-tooling` | [`pom.xml:39`](../hipster-ioc/hipster-ioc-tooling/pom.xml#L39)   | **No source reference** to `hr.hrg.watch2.core`; the dependency is unused | remove the dependency (W6)                             |
 
 The one-file sample that consumes `ChangeSet` in tests is
-[`AutomationChainIntegrationTest`](../project-automation/src/test/java/hr/hrg/jcodebuddy/automation/AutomationChainIntegrationTest.java#L6);
+[`AutomationChainIntegrationTest`](../devrig/src/test/java/hr/hrg/jcodebuddy/automation/AutomationChainIntegrationTest.java#L6);
 the other two are the watcher tests named in the table.
 
 ### Not dependencies, despite the name
@@ -63,8 +63,8 @@ This is the finding that decides the step split — one dependency, three differ
 
 | API                                                                                            | Used by                                                                              | Where it belongs |
 | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ | ---------------- |
-| `ManagedFileWatcher`, `BatchedFileWatcher`, `FileFilter`, `DirectoryScanner`, `WatchConstants` | agent (`ProjectWatcher`, `ToolSetAgent`); project-automation (`WatchedRegeneration`) | An **event source** owned by JCodeBuddy (W3), with `wildmatch`/`fs-meta` filters. Not `fs-meta` itself, which has no events. |
-| `ChangeSet`, `ChecksumDatabase`                                                                | project-automation (`WatchedRegeneration`, the two regeneration watchers, tests)     | **`fs-meta`**: the trio, `FsMetaDiff.between`, `FsMetaScanner.scanFile`, `FsMetaPair.load`; the loop-breaker's SHA-1 map becomes the trio's content hashes. |
+| `ManagedFileWatcher`, `BatchedFileWatcher`, `FileFilter`, `DirectoryScanner`, `WatchConstants` | agent (`ProjectWatcher`, `ToolSetAgent`); devrig (`WatchedRegeneration`)             | An **event source** owned by JCodeBuddy (W3), with `wildmatch`/`fs-meta` filters. Not `fs-meta` itself, which has no events. |
+| `ChangeSet`, `ChecksumDatabase`                                                                | devrig (`WatchedRegeneration`, the two regeneration watchers, tests)                 | **`fs-meta`**: the trio, `FsMetaDiff.between`, `FsMetaScanner.scanFile`, `FsMetaPair.load`; the loop-breaker's SHA-1 map becomes the trio's content hashes. |
 | `CodeEdit`, `CodeEditApplier`, `TransformationResult`                                          | builder, watch-tools, sidecar                                                        | A **JCodeBuddy code-edit API** in `jcodebuddy-builder-api` (values) + `jcodebuddy-builder` (applier). This is not file watching and not `fs-meta`. |
 
 `fs-meta`'s Java API is concrete: `FsMetaScanner.scan`/`scanFile` for an incremental entry,
@@ -95,15 +95,15 @@ as an ADR if it changes a public boundary).
 **Done 2026-10-31.**
 
 - **The check exists and matches the table**: `bun scripts/check-java-watch-consumers.js` reported **6 consumer
-  modules, 0 unexpected** (858 files, **68 ms**) at W1; W5b has since resolved project-automation, so it now reports
+  modules, 0 unexpected** (858 files, **68 ms**) at W1; W5b has since resolved devrig, so it now reports
   **5**. It prints the POM dependency and the Java references to `hr.hrg.watch2.core` for each. `--strict` exits 1
   while any consumer remains, which is the W6 gate. It finds the fully-qualified use in `JwaTextDocumentService` that
   an import-only scan would miss, and it excludes the agent's `.watch/` audit copies.
 - **Event source settled: a new tiny `jcodebuddy-watch` module** (W3), not a port inside a consumer.
-  `jcodebuddy-core` must stay watcher-free (DEC-037, `EngineHasNoWatcherTest`), and `project-automation` must not
+  `jcodebuddy-core` must stay watcher-free (DEC-037, `EngineHasNoWatcherTest`), and `devrig` must not
   depend on the runtime agent; a leaf both can depend on is the only shape that does not invert a boundary. It uses
   `WatchService`, debounce/batching and the `gitignore`/`wildmatch` authority — no `java-watch*`.
-- **Smallest unit chosen: `project-automation`'s `WatchedRegeneration`.** It is one class but it is the smallest unit
+- **Smallest unit chosen: `devrig`'s `WatchedRegeneration`.** It is one class but it is the smallest unit
   that uses **both** the watcher and `fs-meta`-relevant state (`ChangeSet` plus its own SHA-1 map); the agent's
   `ProjectWatcher` is smaller but only needs events, and the builder/watch-tools/sidecar need only code-edit types,
   so none of those can test the state migration.
@@ -159,7 +159,7 @@ in `hr.hrg.jcodebuddy.builder.edit`. The builder, watch-tools, the sidecar and t
 no longer name `java-watch-core`, and no `hr.hrg.watch2.core` reference remains in their sources. The builder tests are
 **20/0**, the sidecar **26/0**, and the module set builds; the W1 check now reports **two consumers** (agent and the
 unused hipster-ioc dependency). The frozen `java-watch-core` keeps its own copies for `watch/*`.
-**Gate**: `bun scripts/mvn-jdk25.js` **BUILD SUCCESS** (33.8 s), with the builder's 20 and project-automation's 114
+**Gate**: `bun scripts/mvn-jdk25.js` **BUILD SUCCESS** (33.8 s), with the builder's 20 and devrig's 114
 tests run; the sidecar's 26 tests run in its own module set.
 
 ### W3 — Add the JCodeBuddy event source (M) — done 2026-10-31
@@ -197,7 +197,7 @@ reaches a tool; no `hr.hrg.watch2.core` reference; POM has no `java-watch*`.
 `MetadataCache` had been getting it transitively, so the removal exposed the hidden dependency. Tests **30/0**
 (`RemoteJumpTest`, `WebviewHandshakeTest`, `RenameMemberToolTest`, `ToolSeamTest`); the consumer check drops the
 agent, leaving only the unused hipster-ioc dependency. **Gate**: the agent module set is **30/0**; the recorded gate
-(12:53) covers the shared builder and project-automation, and the agent is outside `GATE_MODULES` as before.
+(12:53) covers the shared builder and devrig, and the agent is outside `GATE_MODULES` as before.
 
 ### W5a — `WatchedRegeneration`'s state half on `fs-meta` (M) — done 2026-10-31
 **Who:** agent · **Depends:** W1
@@ -221,8 +221,8 @@ the state trio exists and validates; `java-watch-core` remains only for the even
 - **POM**: `hr.hrg:fs-meta:0.3.6` added (explicit version; the root POM deliberately does not manage it) and
   `hr.hrg:gitignore` moved to `0.3.5`, the version `fs-meta` consumes. `java-watch-core` remains because the event
   source has not moved yet.
-- **Tests**: project-automation **114 tests, 0 failures**, including a new
-  [`WatchedRegenerationFsMetaTest`](../project-automation/src/test/java/hr/hrg/jcodebuddy/automation/watch/WatchedRegenerationFsMetaTest.java)
+- **Tests**: devrig **114 tests, 0 failures**, including a new
+  [`WatchedRegenerationFsMetaTest`](../devrig/src/test/java/hr/hrg/jcodebuddy/automation/watch/WatchedRegenerationFsMetaTest.java)
   that asserts the seeded trio validates, contains the watched file, ignores a same-content save, and runs a pass on
   a real content change. The first run found one real edge: a full-recompile batch with an empty changed set is
   still a pass (four tests failed until the empty-triggering guard was scoped to non-full batches).
@@ -230,10 +230,10 @@ the state trio exists and validates; `java-watch-core` remains only for the even
   `FsMetaFile` list, include generated output in the state) are implemented here. A batch-apply helper remains an
   optional later improvement.
 - **Gate**: `bun scripts/mvn-jdk25.js` **BUILD SUCCESS** (20.4 s with the unchanged modules cached),
-  project-automation **114 tests, 0 failures**. The state is written under `.jcodebuddy/cache/watch-fs-meta`; the
+  devrig **114 tests, 0 failures**. The state is written under `.jcodebuddy/cache/watch-fs-meta`; the
   event source is still `java-watch-core`, which is exactly what W5b removes.
 
-### W5b — Remove the event source from project-automation (M) — done 2026-10-31
+### W5b — Remove the event source from devrig (M) — done 2026-10-31
 **Who:** agent · **Depends:** W3, W5a
 
 Replace `BatchedFileWatcher`/`ChangeSet`/`FileFilter` with the W3 batch and `wildmatch` filters. The two
@@ -243,14 +243,14 @@ regeneration watchers and their tests move from `ChangeSet` to the new batch typ
 **Gate:** the watcher, entity and IOC tests pass; the loop breaker still ignores a self-write and a same-content
 save; no `hr.hrg.watch2.core` reference; POM has no `java-watch*`.
 
-**Done 2026-10-31.** project-automation now depends only on `jcodebuddy-watch` + `fs-meta`; `FileFilter`,
+**Done 2026-10-31.** devrig now depends only on `jcodebuddy-watch` + `fs-meta`; `FileFilter`,
 `BatchedFileWatcher` and `ChangeSet` are gone from its sources and POM. `WatchedRegeneration` takes a
 `WatchBatch`, and both wrappers expose `onBatch(WatchBatch)`; their tests use relative-path batches (create, modify,
-delete, overflow). The 114 project-automation tests pass, and the W1 check now reports project-automation as
+delete, overflow). The 114 devrig tests pass, and the W1 check now reports devrig as
 **resolved** — five consumers remain. The module's test `WatchedRegenerationFsMetaTest` still proves the state half,
 now with the JCodeBuddy event source in front of it.
 **Gate**: `bun scripts/mvn-jdk25.js` **BUILD SUCCESS** (8:37), with `jcodebuddy-watch` **4/0** newly in
-`GATE_MODULES` and project-automation **114/0**; `GateContractTest` was updated in the same change.
+`GATE_MODULES` and devrig **114/0**; `GateContractTest` was updated in the same change.
 
 ### W6 — Remove the unused dependency and enforce the boundary (S) — done 2026-10-31
 **Who:** agent · **Depends:** W2, W4, W5b
@@ -267,7 +267,7 @@ source references `hr.hrg.watch2.core`; full `bun scripts/mvn-jdk25.js` green; t
 check with `--strict` reports **0 modules, 0 unexpected; all six baseline entries resolved**. `mvn-jdk25.js` now runs
 that check after a successful Maven build, so the boundary is enforced by the recorded gate rather than by a
 document. The module map's dependency table/description was updated for the builder, sidecar, watch-tools, agent and
-project-automation; `watch/*` was not touched. **Gate**: full `bun scripts/mvn-jdk25.js` **BUILD SUCCESS** (12:53),
+devrig; `watch/*` was not touched. **Gate**: full `bun scripts/mvn-jdk25.js` **BUILD SUCCESS** (12:53),
 and the new post-Maven check printed **0 consumer modules, 6 of the baseline resolved**.
 
 ### W7 — Use fs-meta's Zig daemon over its Unix socket (M/L) — W7a done, W7b open
@@ -299,9 +299,9 @@ event source and Java `FsMetaWriter.publish` with the daemon socket and a read-o
 `FsMetaDaemonDiscovery` resolves the socket from the daemon's `roots.json` host state (never the trio);
 `FsMetaDaemonWatch` uses the W7a `FsMetaClient`, handles replay, batch-gap/batch-too-old by one full pass then
 `LATEST`, reconnects three times, and keeps the old `Pass`/`onBatch` contract. Production Java in
-`project-automation` no longer publishes the trio and starts no `WatchService`; `.jcodebuddy/cache/watch-fs-meta`
+`devrig` no longer publishes the trio and starts no `WatchService`; `.jcodebuddy/cache/watch-fs-meta`
 is read-only legacy. Tests: `jcodebuddy-watch` **9/9** with `FSMETA_BIN` (8 + 1 skip without),
-project-automation targeted **43/43** with the daemon, including two concurrent clients on one root; the
+devrig targeted **43/43** with the daemon, including two concurrent clients on one root; the
 agent module **30/30**; `check-java-watch-consumers --strict` 0 consumers. Full gate not run.
 
 **W7c — promote the client, move the agent, retire `FileWatch` (done 2026-11-06).**
@@ -310,7 +310,7 @@ agent module **30/30**; `check-java-watch-consumers --strict` 0 consumers. Full 
 the exact `attachProblem()` when no daemon is running, and no longer starts a `WatchService`. `FileWatch` and
 its test were deleted because no production consumer remained. `jcodebuddy-watch` added the managed Jackson
 dependency for host-state discovery. Tests: `jcodebuddy-watch` **18** (1 daemon test skipped without
-`FSMETA_BIN`), `project-automation` **26** (1 skipped without the daemon), `jcodebuddy-agent` **32/32**
+`FSMETA_BIN`), `devrig` **26** (1 skipped without the daemon), `jcodebuddy-agent` **32/32**
 including a fake-daemon `ProjectWatcherTest`; with `FSMETA_BIN`, the two-client daemon tests pass.
 
 **W7d — webviewd SSE is daemon-only (done 2026-11-06).** `ProjectEventStream` no longer starts a
@@ -323,7 +323,7 @@ and the opt-in `ProjectEventStreamDaemonTest` starts a real `fsmeta daemon`, sub
 skipped; the full webviewd module is 59 + 1 skipped in the ordinary run, and 60/60 with the daemon binary.
 
 **W7 boundary — asserted 2026-11-06, exception removed 2026-11-07.** `WatcherBoundaryTest` (jcodebuddy-watch,
-3/3) walks the production sources of `jcodebuddy-watch`, `jcodebuddy-agent`, `project-automation`, `webviewd`
+3/3) walks the production sources of `jcodebuddy-watch`, `jcodebuddy-agent`, `devrig`, `webviewd`
 and `hipster-entity-tooling` and asserts: no `newWatchService(` call or `java.nio.file.WatchService` import; no
 production `FsMetaWriter.publish(` and no import of the writer; `webviewd` depends on `jcodebuddy-watch`; and
 `FileWatch` is gone. The literal W7 sentence is now fully enforced: no production Java publishes a trio, and no
@@ -352,18 +352,18 @@ server-side. Before relying on per-module subscriptions, rebuild/install the dae
 daemon: it discovers the project root, filters to the module `sourceRoot/**/*.java`, stops its subscription
 before each pass, runs the same `EntityBuildState` incremental pass, settles the daemon head and resubscribes at
 `LATEST`; overflow is a full pass. `scripts/gen.js` forwards `--watch` and no longer routes watch through
-`project-automation`'s `EntityRegenerationWatcher`. No second tracker, state directory or `WatchService`; the
+`devrig`'s `EntityRegenerationWatcher`. No second tracker, state directory or `WatchService`; the
 `EntityWatchLoopTest`/`WatchCommandTest` seam tests and the opt-in real-daemon test prove the loop guard.
 
 **Gate:** the JCodeBuddy modules take events from the Zig daemon over the socket; no production Java code publishes a
 trio and no JCodeBuddy code starts a `WatchService`; two concurrent clients see the same batch stream; a
-`batch-gap`/`batch-too-old` is handled explicitly; the agent and project-automation tests pass; full gate green.
+`batch-gap`/`batch-too-old` is handled explicitly; the agent and devrig tests pass; full gate green.
 
 ## 5. Done when
 
 - The check script reports **0 JCodeBuddy consumers** outside `watch/`.
 - The six POMs in § 2 no longer name `java-watch-core`; no JCodeBuddy source references `hr.hrg.watch2.core`.
-- The agent and project-automation use the event source + `fs-meta`; the code-edit types live in
+- The agent and devrig use the event source + `fs-meta`; the code-edit types live in
   `jcodebuddy-builder-api`/`jcodebuddy-builder`.
 - `fs-meta` is the only state/diff authority; the event source owns events and policy stays in the consumers.
 - **W7:** the event/state path is the Zig daemon over its Unix socket; no production Java writer or in-process

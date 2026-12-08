@@ -23,7 +23,7 @@
  *   <li>{@code index} → the Java indexer ({@code IndexProjectMain}, module
  *       {@code jcodebuddy/jcodebuddy-compile-plan}): per module, {@code classes.json}, {@code imports.json} and
  *       {@code type-refs.json} under {@code <out>/index/<module>/}.</li>
- *   <li>{@code plan} → {@code plan()} from {@code project-automation/cycles/src/model.mjs}, written as
+ *   <li>{@code plan} → {@code plan()} from {@code devrig/cycles/src/model.mjs}, written as
  *       {@code <out>/plan.json} and {@code <out>/plan.md}. No Maven, no JDK: it is a pure function of the
  *       index files, so it is the cheap step to re-run after an edit.</li>
  * </ul>
@@ -45,7 +45,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename, delimiter, dirname, join, resolve } from 'node:path'
-import { ESTIMATE_DEFAULTS, PLAN_DEFAULTS, plan } from '../project-automation/cycles/src/model.mjs'
+import { ESTIMATE_DEFAULTS, PLAN_DEFAULTS, plan } from '../devrig/cycles/src/model.mjs'
 import { aggregatorRoot, resolveProjectClasspath } from './lib/maven-classpath.js'
 import { reportDuration, stopwatch } from './lib/timing.js'
 

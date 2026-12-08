@@ -417,7 +417,7 @@ Four things are worth reading out of that table rather than inferring:
   as this repository already runs its own generator. That means the sidecar stops being an "addon host" and
   becomes an LSP transport over the project's own module, and it means the bootstrap for a new project is a
   **generated stub** or a **copied example**, not an installation. Full reasoning and accepted costs:
-  [DEC-031](../../doc-hipster-entity/architecture/decisions/DEC-031-project-automations-are-living-code.md); the
+  [DEC-031](../../doc-hipster-entity/architecture/decisions/DEC-031-automations-are-living-code.md); the
   follow-up work it creates (stub generator, a documented example, the launch path) is listed there and is not
   done.
 - **The JWA "Sync Builder" code action is tested** as of 2026-09-26 (5 tests in `SidecarCodeActionTest`): it is

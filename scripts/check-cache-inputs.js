@@ -9,7 +9,7 @@
  * from *outside* the module, which Maven therefore cannot see. The extension resolves each entry against **each
  * module's own basedir**, so a repository-relative path needs `../` repeated once per directory level — and when
  * this check was written (2026-10-08) the list held a bare form and a `../../` form only. Measured: that covered the
- * root and the 25 depth-2 modules, while **`project-automation` (depth 1, and in the recorded gate set) and all seven
+ * root and the 25 depth-2 modules, while **`devrig` (depth 1, and in the recorded gate set) and all seven
  * depth-3 modules resolved NOTHING** — so a change under `scripts/` was invisible to them and could be answered from a
  * cache entry that never saw it. That is the F-47 class of failure this repository keeps a scar for.
  *

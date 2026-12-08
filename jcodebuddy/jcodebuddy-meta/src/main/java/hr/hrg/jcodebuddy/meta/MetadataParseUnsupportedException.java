@@ -35,6 +35,6 @@ public class MetadataParseUnsupportedException extends UnsupportedOperationExcep
     public MetadataParseUnsupportedException(String providerName) {
         super(providerName + " has no source parser, so it cannot implement DEC-W008's parse(...): "
                 + "the provider that has the source reader (OpenRewrite's LST, DEC-030) overrides it — "
-                + "see project-automation's InMemoryMetadataCacheProvider for the reference implementation");
+                + "see devrig's InMemoryMetadataCacheProvider for the reference implementation");
     }
 }

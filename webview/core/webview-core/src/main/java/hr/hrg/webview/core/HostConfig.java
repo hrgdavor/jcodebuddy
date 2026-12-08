@@ -206,7 +206,7 @@ public final class HostConfig {
     }
 
     /**
-     * An authored project-automation server that owns the app content and its data.
+     * An authored devrig server that owns the app content and its data.
      *
      * <p>When present the IDE host still binds its own loopback port for the editor API and the standard
      * namespaces ({@code /source}, {@code /lib}, {@code /reports}, {@code /api/v1/metadata}), opens the app

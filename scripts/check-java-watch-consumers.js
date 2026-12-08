@@ -38,7 +38,7 @@ const EXPECTED = new Set([
   'jcodebuddy/jcodebuddy-builder',
   'jcodebuddy/jcodebuddy-watch-tools',
   'hipster-ioc/hipster-ioc-tooling',
-  'project-automation',
+  'devrig',
   'webview/jwa-sidecar',
 ]);
 

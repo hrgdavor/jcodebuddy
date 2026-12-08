@@ -36,7 +36,7 @@ import java.util.function.Consumer;
  */
 final class WatchCommand implements AutoCloseable {
 
-    /** The default coalescing window; the same order of magnitude as the retired project-automation watcher. */
+    /** The default coalescing window; the same order of magnitude as the retired devrig watcher. */
     static final long DEFAULT_DEBOUNCE_MS = EntityWatchLoop.DEFAULT_DEBOUNCE_MS;
 
     private final EntityBuildState.Daemon daemon;

@@ -306,7 +306,7 @@ function renderChecklist(model, generatedAt) {
       'one file: `hipster-entity/hipster-entity-tooling/src/test/java/.../validation/EnumCompactionCliTest.java` |',
   );
   push(
-    '| `project-automation` — "all files using JavaParser" | ' +
+    '| `devrig` — "all files using JavaParser" | ' +
       'the `hr.hrg.rewrite` package uses no JavaParser and does not compile; it needs Phase-0 ' +
       'repair, not a port |',
   );

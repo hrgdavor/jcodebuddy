@@ -22,7 +22,7 @@
 > that "works correctly regardless of whether overriding exists" — is therefore satisfied rather than waived, and
 > `MetadataParseUnsupportedException` is now what a provider *chooses* to throw rather than the only option.
 > The reference implementation moved with it: `parse` lives in `jcodebuddy-meta`, over the engine's model, and
-> `project-automation`'s `SourceMetadataParser` is deleted rather than left as a second assembly of the same
+> `devrig`'s `SourceMetadataParser` is deleted rather than left as a second assembly of the same
 > facts. The class-and-type half arrived at the same time: `IndexMetadataProvider` answers `listClasses`,
 > `get(hash)` and `hasChanged` from the class index, and `WatchMetadataProvider` delegates those questions to it
 > while keeping what only a watcher knows.
@@ -61,7 +61,7 @@
 >    [`plans/unified-plan.md`](../../../plans/unified-plan.md).~~ **Closed 2026-10-08 (plan step 7.7) — it
 >    exists.** The command is `bun scripts/jcodebuddy.js metadata parse <file>`: a Bun launcher (rule § 2 —
 >    JavaScript script, Maven build step, never a `.cmd`) resolves JDK 25 through `scripts/lib/toolchain.js`,
->    compiles `project-automation` with its dependencies, exports the classpath once into `.tmp/`, and runs
+>    compiles `devrig` with its dependencies, exports the classpath once into `.tmp/`, and runs
 >    `hr.hrg.jcodebuddy.automation.cli.MetadataCli`, which calls `IndexMetadataProvider.parseSource` — the
 >    no-cache path this decision names — and prints the `CacheEntry` as one line of JSON. Exit `0` on success,
 >    `2` for a usage error or an unreadable file, and nothing on stdout in that case so a caller piping the
@@ -83,7 +83,7 @@ This blocks two important workflows:
 
 DEC-W006 and DEC-W007 already define the cache architecture and the `CacheEntry` / `SourceMetadata` model. The metadata cache is an optimization layer, but it currently sits in front of all metadata generation, making cache the prerequisite rather than an optional accelerator.
 
-The sequencing problem is that the cache stack blocks metadata generation entirely when no cache entry exists. The `MetadataAnalysis.scan()` workflow in project-automation populates the cache eagerly, but ad-hoc single-file use cases cannot afford that overhead.
+The sequencing problem is that the cache stack blocks metadata generation entirely when no cache entry exists. The `MetadataAnalysis.scan()` workflow in devrig populates the cache eagerly, but ad-hoc single-file use cases cannot afford that overhead.
 
 ## Decision
 
@@ -111,9 +111,9 @@ The returned `CacheEntry` MUST contain:
 
 A CLI entry point `jcodebuddy metadata parse <file>` MUST invoke `MetadataProvider.parse` directly and emit the resulting `SourceMetadata` (or a serialized representation) to stdout. This command MUST work in a fresh checkout with no daemon, no cache folder, and no prior `scan` invocation.
 
-The CLI module owning this command SHOULD be `project-automation`, since it already hosts `MetadataAnalysisRunner` and `InMemoryMetadataCacheProvider`.
+The CLI module owning this command SHOULD be `devrig`, since it already hosts `MetadataAnalysisRunner` and `InMemoryMetadataCacheProvider`.
 
-**Implemented 2026-10-08 (plan step 7.7).** `project-automation` owns
+**Implemented 2026-10-08 (plan step 7.7).** `devrig` owns
 `hr.hrg.jcodebuddy.automation.cli.MetadataCli`, and the entry point a person types is
 
 ```sh
@@ -124,7 +124,7 @@ Four choices are worth recording, because each could have gone the other way:
 
 - **The script is Bun JavaScript and the build step is Maven** (rule § 2), so there is no `.cmd` and no `.sh`.
   The launcher mirrors [`scripts/gen.js`](../../../scripts/gen.js): one
-  `-pl project-automation -am compile dependency:build-classpath` invocation, then
+  `-pl devrig -am compile dependency:build-classpath` invocation, then
   `java -cp <target/classes><delimiter><exported dependencies>`. `mvn exec:java` is deliberately **not** used,
   for the two measured reasons that file records (a direct goal runs on every module in the reactor, and it
   resolves a `provided` dependency from `~/.m2` instead of the reactor). Nothing is packaged and nothing is
@@ -153,9 +153,9 @@ Persisting `CacheEntry` records by hash to `.cache/<hash>.fury` and maintaining 
 
 ### Implementation boundaries
 
-- `InMemoryMetadataCacheProvider` SHOULD override `parse` to avoid redundant work when the caller already has access to the in-memory map, but this is not required. ~~The default behavior of `parse` MUST work correctly regardless of whether overriding exists.~~ **Amended 2026-10-01:** the default throws `MetadataParseUnsupportedException` instead, because a default that parses would need the source reader, which lives in `hipster-entity-tooling` (DEC-030) and is not on this module's classpath. The reference implementation is the override, in `project-automation`.
+- `InMemoryMetadataCacheProvider` SHOULD override `parse` to avoid redundant work when the caller already has access to the in-memory map, but this is not required. ~~The default behavior of `parse` MUST work correctly regardless of whether overriding exists.~~ **Amended 2026-10-01:** the default throws `MetadataParseUnsupportedException` instead, because a default that parses would need the source reader, which lives in `hipster-entity-tooling` (DEC-030) and is not on this module's classpath. The reference implementation is the override, in `devrig`.
 - The metadata-server module adds `parseFile` to its RPC surface and `parse_file` to its MCP tool surface as optional, additive methods. These MUST NOT change the behavior of existing cache-backed methods. **Implemented 2026-10-01**, with a test that a provider which has no parser still serves `listEntries` unchanged.
-- ~~`hipster-entity-tooling` (which provides JavaParser-based parsing)~~ **Amended 2026-10-01:** `hipster-entity-tooling` (which provides the OpenRewrite LST reader; JavaParser left the repository on 2026-09-22, DEC-030) is the expected implementation of `parse`. Whether `parse` lives in `metadata-server` or `project-automation` depends on module dependency resolution; the contract is defined here, and the implementation location is a follow-up decision. **Resolved 2026-10-01:** the reader is in `hipster-entity-tooling`, so the implementation lives in `project-automation` (`SourceMetadataParser`), which already depends on both it and this module.
+- ~~`hipster-entity-tooling` (which provides JavaParser-based parsing)~~ **Amended 2026-10-01:** `hipster-entity-tooling` (which provides the OpenRewrite LST reader; JavaParser left the repository on 2026-09-22, DEC-030) is the expected implementation of `parse`. Whether `parse` lives in `metadata-server` or `devrig` depends on module dependency resolution; the contract is defined here, and the implementation location is a follow-up decision. **Resolved 2026-10-01:** the reader is in `hipster-entity-tooling`, so the implementation lives in `devrig` (`SourceMetadataParser`), which already depends on both it and this module.
 
 ### Source metadata as interchange
 
@@ -195,10 +195,10 @@ Persisting `CacheEntry` records by hash to `.cache/<hash>.fury` and maintaining 
 
 - Define the MCP `parse_file` parameter shape and request/response schema.
 - ~~Choose the CLI module and packaging for the `jcodebuddy metadata parse` command.~~ **Settled 2026-10-08 (plan
-  step 7.7)**: the module is `project-automation`, as this decision's *SHOULD* proposed, and the packaging is a
+  step 7.7)**: the module is `devrig`, as this decision's *SHOULD* proposed, and the packaging is a
   Bun launcher plus `java -cp` over `target/classes` — **no jar and no install**, so the command works in a
   checkout nobody has built. See § *Manual-mode CLI* for the invocation and the four choices it records.
-- Determine whether `hipster-entity-tooling` is added as a `metadata-server` dependency or whether `parse` lives in `project-automation`.
+- Determine whether `hipster-entity-tooling` is added as a `metadata-server` dependency or whether `parse` lives in `devrig`.
 
 ## Out of scope
 

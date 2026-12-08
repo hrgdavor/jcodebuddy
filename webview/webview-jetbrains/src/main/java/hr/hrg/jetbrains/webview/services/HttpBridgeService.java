@@ -143,7 +143,7 @@ public final class HttpBridgeService {
     private volatile PageServer pageServer;
     /** The one-time path segment that makes a served page and its assets a capability URL. */
     private volatile String pageToken = "";
-    /** Project-automation server to proxy /app, /source, /lib, /reports and metadata reads to, or null. */
+    /** devrig server to proxy /app, /source, /lib, /reports and metadata reads to, or null. */
     private volatile String customServerBase;
 
     /** Why the bridge is in the state it is in, for the settings UI: the claim's own sentence. */
@@ -278,7 +278,7 @@ public final class HttpBridgeService {
         }
     }
 
-    /** True when a project-automation server is configured to own the page/data namespaces. */
+    /** True when a devrig server is configured to own the page/data namespaces. */
     public boolean isCustomServerConfigured() {
         return customServerBase != null;
     }
@@ -1127,7 +1127,7 @@ public final class HttpBridgeService {
     }
 
     /**
-     * Proxies one page/data request to the project-automation server. Editor routes are checked before this
+     * Proxies one page/data request to the devrig server. Editor routes are checked before this
      * method, so {@code /open}, {@code /health} and the write API always stay on this IDE's port.
      */
     private void proxyToCustomServer(@NotNull HttpExchange exchange, @NotNull String path)

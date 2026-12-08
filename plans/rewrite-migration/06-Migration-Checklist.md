@@ -121,7 +121,7 @@ Run verification script:
 - `HttpBridgeStartupActivity.java`
 - `JwaTextDocumentService.java`
 
-#### project-automation/src/main/java/
+#### devrig/src/main/java/
 
 - All files using JavaParser
 
@@ -298,7 +298,7 @@ bun run scripts/rewrite-migration/verify-migration.js
    with OpenRewrite's printer would have regenerated every committed field enum with different bytes.
    The full reasoning, including the five printer artefacts that had to be reproduced, is in
    `MIGRATION-CAVEATS.md` § 4.2.
-2. **`project-automation`'s staging package was deleted rather than ported** (P0-1..P0-3). Nothing outside
+2. **`devrig`'s staging package was deleted rather than ported** (P0-1..P0-3). Nothing outside
    it referenced it and its own module's live classes did not either; it was written against an API that
    was imagined rather than read.
 3. **`java-watch-agent` needed three lines of repair before it could be ported at all.** It had never
@@ -321,7 +321,7 @@ without its changes, and each stopped the reactor before it reached the modules 
 the phase gate, the generated checklist (`--check`) and the migration report. The per-module counts at
 that point were `hipster-entity-tooling` 361, `merge-java` 601, `hipster-entity-core` 88, `hipster-entity-test` 31,
 `hipster-entity-jackson` 26, `jwa-builder` 20, `metadata-arena` 8, `metadata-server` 5, `hipster-entity-api` 4,
-`java-watch-core` 3, `java-watch-scp` 3 — `project-automation` 14 at the time, 81 after Phase 5.
+`java-watch-core` 3, `java-watch-scp` 3 — `devrig` 14 at the time, 81 after Phase 5.
 `jwa-sidecar` and `java-watch-agent` carry no tests; their gate is that they compile.
 
 ### Implementation note (added on delivery)
@@ -346,21 +346,21 @@ recorded in full in `Checklist.md` § *Corrections to the plan's file list*:
 2. **Step 1's command is not a usable scan.** `grep -r "import com.github.javaparser"`
    misses the six files above, and a case-insensitive form of it matches
    `org.openrewrite.java.JavaParser` — a *different library's* class with the same
-   simple name, which is why the already-converted `project-automation` staging
+   simple name, which is why the already-converted `devrig` staging
    package appears to still use JavaParser.
 3. **Check 1 cannot fail usefully.** `| grep -v "test" | grep -v "comment"` drops
    every test file from the count. `verify-migration.js` replaces it with checks
    that can fail, including whether `tracker.md` agrees with the code.
 4. **Prerequisites (Phase 5) are not actually met.**
-   `project-automation/src/main/java/hr/hrg/rewrite/**` does not compile — two
+   `devrig/src/main/java/hr/hrg/rewrite/**` does not compile — two
    syntax errors plus semantic errors behind them, including references to a
    `hr.hrg.hipster.entity.tooling.TypeTree` that exists nowhere — and the module
    declares no OpenRewrite dependency. Recorded as P0-1..P0-3. Note that a plain
    `compile` reports `BUILD SUCCESS` from stale class files (note F-47); only
    `clean compile` shows the breakage.
 
-The plan's `ProjectAutomation` / `AutomationEngine` deliverables in Phase 5 were
-never materialised in `project-automation`, which is why item 4 blocks Phase 6
+The plan's `DevRig` / `AutomationEngine` deliverables in Phase 5 were
+never materialised in `devrig`, which is why item 4 blocks Phase 6
 rather than merely preceding it.
 
 ## Quick Reference

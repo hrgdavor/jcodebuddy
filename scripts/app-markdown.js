@@ -21,7 +21,7 @@
  *   <li>relative links resolve against the Markdown file's own directory, not the app directory.</li>
  * </ul>
  *
- * <p>It is deliberately vanilla and dependency-free: it is copied by project-automation into
+ * <p>It is deliberately vanilla and dependency-free: it is copied by devrig into
  * `.jcodebuddy/app/markdown.js` and customized by changing the project's page builder, not by installing a
  * Markdown package into the served app. The renderer covers headings, paragraphs, lists, blockquotes,
  * fenced code, tables and inline emphasis/code/links/images — the shapes project documentation uses.</p>

@@ -1,7 +1,7 @@
 # AGENTS.md — hipster-ioc
 
 The repository root [`AGENTS.md`](../AGENTS.md) applies to this module, including § 1 (source-visible,
-IDE-navigable wiring), § 1.1 (`project-automation` is private) and § 2 (Bun JavaScript for scripts and
+IDE-navigable wiring), § 1.1 (`devrig` is private) and § 2 (Bun JavaScript for scripts and
 checks). This file is the **nearer** file for the hipster-ioc modules and adds the context naming rule.
 
 ## Contexts are `CtxSomething`

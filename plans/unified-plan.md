@@ -160,7 +160,7 @@ recorded Apache Maven 3.9.0 instead, which is what the gate uses.
    header. Never `.ps1`, `.cmd`, `.bat`, `.sh`. Java build steps stay Maven/Gradle.
 4. **OpenRewrite LST is the only Java source representation** (DEC-030): read via `SourceReader`, query
    via `TreeQueries`, positions from javac, and **splice text** to write — never reprint a tree.
-5. **A `project-automation` module is strictly private** (§ 1.1): never installed, never depended on.
+5. **A `devrig` module is strictly private** (§ 1.1): never installed, never depended on.
    Reusable pieces are promoted into a JCodeBuddy library instead.
 6. **Generated `.java` stays under `src/main/java`**; `.jcodebuddy/` holds derived output and `conf/`
    is the only tracked subtree (DEC-026).

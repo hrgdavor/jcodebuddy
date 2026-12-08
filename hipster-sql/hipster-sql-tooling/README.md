@@ -116,7 +116,7 @@ config or package default.
 
 A separate consumer project lives at `D:\wrk\java\jcodebuddy_proto\hipster-sql-proto`. It uses the
 JCodeBuddy module shape: `app` owns the entities and the legacy processor output, while the private
-`project-automation` module owns the new generator invocation (and is skipped by install/deploy). It
+`devrig` module owns the new generator invocation (and is skipped by install/deploy). It
 has entities including `@Transient`, `keepRest`, nested entities and package options, runs the legacy
 processor into `app/generated-old/java`, runs this tooling into `generated-new/java`, and compares the
 two trees by compiling both and diffing `javap -public` output. See its `README.md`.

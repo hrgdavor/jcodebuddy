@@ -28,7 +28,7 @@ again.
 
 ### Goals
 
-1. **One writer per file.** No two of agent, `hipster-entity`, `hipster-ioc`, project-automation or
+1. **One writer per file.** No two of agent, `hipster-entity`, `hipster-ioc`, devrig or
    the incremental compiler may write the same source concurrently or from stale input.
 2. **One implementation per generator.** Entity/IoC/generic builders must have a single source of
    truth, callable both from a build and from the agent's preview/review path.
@@ -36,7 +36,7 @@ again.
    UI; it does not own the generator bodies once they are split out.
 4. **Tools are independently usable.** Every tool can be built, tested and opened as a standalone
    page without the agent host or WebView Explorer.
-5. **Integration is explicit.** An integrated SPA is an opt-in project-automation choice; a project
+5. **Integration is explicit.** An integrated SPA is an opt-in devrig choice; a project
    may omit a standalone page only when the integrated view exists.
 6. **Source-visible output.** Generated Java remains committed/navigable, with cooperative blocks and
    no reflection/discovery hidden in registries.
@@ -98,7 +98,7 @@ again.
    idempotency key. **A tool never writes a file directly.**
 2. **UI contract** — how a tool presents itself:
    a standalone page + optional integrated view, described by a manifest under the tool's own
-   directory. The agent catalog reads the manifest; project-automation decides which form to emit.
+   directory. The agent catalog reads the manifest; devrig decides which form to emit.
 
 ### The agent's role
 
@@ -334,9 +334,9 @@ The agent dashboard becomes a **catalog**:
 - per-tool standalone links;
 - integrated views only when the app has opted in.
 
-### 8.4 Project-automation choice
+### 8.4 devrig choice
 
-Project-automation gets a per-tool UI mode:
+devrig gets a per-tool UI mode:
 
 ```text
 ui = standalone | integrated | both
@@ -365,7 +365,7 @@ Do not rename until:
 
 - the tool API and coordinator are stable;
 - entity/IoC adapters and standalone UIs exist;
-- project-automation can choose standalone/integrated;
+- devrig can choose standalone/integrated;
 - the compatibility seams below are in place.
 
 ### 9.2 Scope inventory
@@ -427,14 +427,14 @@ Candidate names are deliberately not chosen here; choosing one is the rename pha
 | Activation config                              | **implemented per tool**: `.jcodebuddy/conf/agent.json` has `explicit`/`auto`/`disabled` for each tool; auto creates proposals, never applies |
 | Legacy tool path                               | **removed**; there is one `Tool` API and one `WriteCoordinator`                                   |
 | Generated-file ownership                       | **implemented**: `.jcodebuddy/agent/owners.properties` refuses a conflicting generator            |
-| Project-automation standalone/integrated modes | **implemented for builder** in both drivers: playground is `integrated`, business-logic is `both` |
+| devrig standalone/integrated modes             | **implemented for builder** in both drivers: playground is `integrated`, business-logic is `both` |
 | Change batches and diff                        | **implemented**: per-event batch IDs, jsdiff line diffs, microlighter highlighting, per-file/batch apply and revert |
 | Active/review mode                             | **implemented per tool** via `mode: review                                                        | active`; active applies immediately and remains revertible |
 | Permanent refusal                              | **implemented**: stable case keys and `.jcodebuddy/conf/tool-refusals.json`; tools without a stable case leave it off |
 | Rename                                         | **deliberately not started**                                                                      |
 
 The remaining work is the rename phase. The tool split, coordinator, legacy migration, entity/IoC
-adapters, per-tool activation and project-automation UI modes are in place.
+adapters, per-tool activation and devrig UI modes are in place.
 
 
 | Phase | Work                                       | Acceptance                                                                                       |
@@ -445,7 +445,7 @@ adapters, per-tool activation and project-automation UI modes are in place.
 | 3     | Generic tool split                         | builder/accessor/constructor/rename in separate packages with catalog entries                    |
 | 4     | Entity/IoC adapters                        | one generator per output; ownership manifest; no duplicate output; OpenRewrite-only parser check |
 | 5     | Standalone tool UIs + agent catalog        | each tool page works without host; catalog links it; integrated mode opt-in                      |
-| 6     | Project-automation UI modes                | `standalone`/`integrated`/`both`; omission check fails if no integrated view                     |
+| 6     | devrig UI modes                            | `standalone`/`integrated`/`both`; omission check fails if no integrated view                     |
 | 7     | Rename                                     | compatibility aliases, migration tests, then remove old names                                    |
 
 The current name is used until phase 7. Every phase before it is written under `jcodebuddy-agent`,
@@ -457,7 +457,7 @@ The current name is used until phase 7. Every phase before it is written under `
    concern; the agent is its first caller. If a build must use it without the agent, promote it.
 2. **Tool execution:** in-process adapters first, one socket per tool later? The agent's method
    transport supports either.
-3. **Ownership manifest:** generated by each generator, or assembled by project-automation from
+3. **Ownership manifest:** generated by each generator, or assembled by devrig from
    the class index? It must be committed/source-visible either way.
 4. **Integrated UI:** component import vs iframe/embed. Both must keep a standalone fallback.
 5. **Rename:** name, artifact relocation window, and whether old tool id remains permanent.
@@ -468,7 +468,7 @@ The current name is used until phase 7. Every phase before it is written under `
 
 ## 12. Risks
 
-- **Two writers slip through** if project-automation generation bypasses the coordinator. The lock
+- **Two writers slip through** if devrig generation bypasses the coordinator. The lock
   must be part of the generation API, not a convention.
 - **Stale proposals** are the normal failure; the UI must show the conflict, not retry silently.
 - **Generated source ownership** is easy to duplicate when entity and generic builders both target a

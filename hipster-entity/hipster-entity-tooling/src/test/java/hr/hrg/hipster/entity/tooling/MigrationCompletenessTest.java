@@ -57,7 +57,7 @@ class MigrationCompletenessTest {
      */
     private static final List<String> MODULES = List.of(
             "hipster-entity-api", "hipster-entity-core", "hipster-entity-tooling", "hipster-entity-jackson",
-            "hipster-entity-test", "hipster-entity-example", "project-automation", "merge-java",
+            "hipster-entity-test", "hipster-entity-example", "devrig", "merge-java",
             "jcodebuddy-builder", "jcodebuddy-builder-api", "jwa-sidecar", "webview-eclipse", "jcodebuddy-agent",
             "java-watch-core", "metadata-arena", "jcodebuddy-meta", "hipster-ioc-api");
 

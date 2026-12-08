@@ -497,7 +497,7 @@ runs one initial pass, subscribes at `LATEST` with the module source-root filter
 subscription before each pass, runs the same `runPass`/`EntityBuildState` incremental pass, waits for the daemon
 head to settle, and resubscribes at `LATEST`. Overflow is a full pass; no daemon is an actionable exit 3;
 `--watch --check` is usage exit 2. It adds no second dependency graph, state directory or `WatchService`, and
-does not edit `project-automation`. Tests: `EntityWatchLoopTest` 5, `WatchCommandTest` 3, opt-in
+does not edit `devrig`. Tests: `EntityWatchLoopTest` 5, `WatchCommandTest` 3, opt-in
 `EntityWatchDaemonTest` 1, plus the 62-test regression set and 28 guard tests.
 
 ## 5. The MVP surface
@@ -553,7 +553,7 @@ These are the questions E0 must answer; the recommendation is given so the step 
   still pays one parse per content change. E10 is where that is addressed.
 - **A clean-consumer check needs a local install.** E8 is a recorded check rather than a Maven-gate test;
   the gate still covers the generator and the example. The root README must say which command installs
-  what, and that `project-automation` is never part of it.
+  what, and that `devrig` is never part of it.
 - **`--check` is a full pass by design.** It is a CI/verification command, not the edit loop; the docs
   must not present it as the fast path.
 

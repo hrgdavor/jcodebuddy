@@ -117,12 +117,12 @@
         <!-- The engine, and since 2026-10-03 also the home of the generator SPI (step 3.0i,
              DEC-037 decision 2): what a code generator is, the context it is handed, and how it
              resolves a type. The reason it is a library rather than a project's own is a rule, not a
-             feature — a tool that generates code must not depend on anybody's `project-automation`. -->
+             feature — a tool that generates code must not depend on anybody's `devrig`. -->
         <module>jcodebuddy/jcodebuddy-core</module>
         <!-- The marker vocabulary and its parser, as a leaf: DEC-035's readers are not generators, and
              the engine they used to sit in carries OpenRewrite and Jackson (step 3.0l). -->
         <module>jcodebuddy/jcodebuddy-generated</module>
-        <module>project-automation</module>
+        <module>devrig</module>
         <module>hipster-ioc/hipster-ioc-api</module>
         <module>hipster-ioc/hipster-ioc-tooling</module>
         <module>hipster-ioc/hipster-ioc-test</module>
@@ -486,7 +486,7 @@
                 <version>${project.version}</version>
             </dependency>
             <!--
-                `project-automation` is deliberately NOT managed here, for the same reason nothing may
+                `devrig` is deliberately NOT managed here, for the same reason nothing may
                 depend on it (AGENTS.md § 1.1): it is a project's private dev-time assistant, and a
                 managed entry is an invitation to add exactly the dependency the rule forbids. Maven 3.9
                 only requires a version for a *dependency* on a reactor module, and no module declares
@@ -507,7 +507,7 @@
                 <artifactId>hipster-ioc-test</artifactId>
                 <version>${project.version}</version>
             </dependency>
-            <!-- Referenced versionless by project-automation and jcodebuddy-meta-mcp (both were `metadata-*` before step 3.0m).
+            <!-- Referenced versionless by devrig and jcodebuddy-meta-mcp (both were `metadata-*` before step 3.0m).
                  Without these entries Maven 3.9 fails POM validation before compiling
                  anything; Maven 4 resolves versionless reactor dependencies itself. -->
             <dependency>
@@ -583,9 +583,9 @@
                     <version>${native.maven.plugin.version}</version>
                 </plugin>
                 <!--
-                    Pinned so `project-automation` can switch both goals off without tripping the
+                    Pinned so `devrig` can switch both goals off without tripping the
                     "'build.plugins.plugin.version' is missing" warning. See that module's POM and
-                    AGENTS.md § 1: a project-automation module must never reach a repository,
+                    AGENTS.md § 1: a devrig module must never reach a repository,
                     local or remote.
                 -->
                 <plugin>

@@ -459,17 +459,17 @@ a consumer no rule for choosing. The startup log names the socket, its descripto
 
 ### The page
 
-`project-automation/compiler-console/` is the default solo page for this tool: the same log and buttons,
+`devrig/compiler-console/` is the default solo page for this tool: the same log and buttons,
 reached over a host's proxy of the socket, with the log **pushed over SSE**. Build it into the project's
 derived output:
 
 ```sh
-bun project-automation/compiler-console/src_build/build.js --link-base .
+bun devrig/compiler-console/src_build/build.js --link-base .
 ```
 
 Then open `/app/incremental-build.html?token=<host token>` on a host that serves DEC-053's proxy: `webviewd`,
 the JetBrains **WebView Explorer** host (its HTTP bridge), or the standalone Bun metadata server
-(`project-automation/metadata`), which reads the token from `.jcodebuddy/webview/token`. The token is the
+(`devrig/metadata`), which reads the token from `.jcodebuddy/webview/token`. The token is the
 host's; without it the page explains why it cannot call the tool instead of rendering an empty log.
 
 ## Batch marker

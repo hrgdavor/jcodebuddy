@@ -22,7 +22,7 @@
  * <p>Usage (repository root):</p>
  * <pre>
  *   bun run scripts/rewrite-migration/generate-test-report.js \
- *     --module hipster-entity-tooling --module project-automation \
+ *     --module hipster-entity-tooling --module devrig \
  *     --gate-out target/gate/verify-migration.txt \
  *     --out doc/brainstorm/rewrite-migration/07-testing/TEST-REPORT.md
  * </pre>

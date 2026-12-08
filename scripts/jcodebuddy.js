@@ -26,7 +26,7 @@ import { join } from 'node:path'
 import { delimiter, envWith, repoRoot, resolveJdk25, resolveMaven, run } from './lib/toolchain.js'
 
 const REPO = repoRoot()
-const MODULE = 'project-automation'
+const MODULE = 'devrig'
 const MODULE_DIR = join(REPO, MODULE)
 const CLASSPATH_FILE = join(REPO, '.tmp', 'jcodebuddy-classpath.txt')
 

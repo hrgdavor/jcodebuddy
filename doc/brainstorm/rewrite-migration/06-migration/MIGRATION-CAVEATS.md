@@ -531,7 +531,7 @@ rejected for exactly that reason: it would have regenerated every committed fiel
 bytes. The brief that framed the choice, with both routes and their acceptance criteria, is
 [`FOLLOWUP-06-Emission.md`](FOLLOWUP-06-Emission.md).
 
-### 4.3 `project-automation` — RESOLVED by deleting the staging package
+### 4.3 `devrig` — RESOLVED by deleting the staging package
 
 *(Was an open gap. Kept because both the diagnosis and the resolution are instructive.)*
 
@@ -555,9 +555,9 @@ was imagined rather than read.
 **Resolution: deleted** — 24 main files plus 6 staging tests — after two measurements made that the
 right answer rather than merely the cheap one:
 
-- **Nothing outside `project-automation` referenced it.** Every `.java` in the tree was scanned; the
+- **Nothing outside `devrig` referenced it.** Every `.java` in the tree was scanned; the
   only references were in `doc/` and `plans/` artifacts, which are migration notes.
-- **`project-automation`'s own live classes did not reference it either** — the six staging tests were
+- **`devrig`'s own live classes did not reference it either** — the six staging tests were
   the only callers, and they tested the broken package itself.
 
 The behaviour it was reaching for already exists, ported and tested, in `hipster-entity-tooling`. The
@@ -589,7 +589,7 @@ files now have the one gate this module ever had (a compile), so they can be jud
 
 Two consequences worth knowing:
 
-- `java-watch-agent` depended on `javaparser-core` **transitively** through `project-automation`.
+- `java-watch-agent` depended on `javaparser-core` **transitively** through `devrig`.
   Removing it from that POM surfaced the missing artifact to `java-watch-agent` — a reminder that a
   transitive dependency is a real dependency for anyone who imports the classes. The same thing then
   happened one level down: removing `javaparser-core` from `jwa-builder` (once every file there was
@@ -705,7 +705,7 @@ bun run scripts/rewrite-migration/verify-migration.js
 **Why `clean` is not optional:** this repository records the hazard as note F-47. A non-clean
 `compile` reported `BUILD SUCCESS` with *"Nothing to compile - all classes are up to date"* on a
 revision whose staging package did not compile at all. During this migration that is precisely how
-the `project-automation` breakage stayed invisible.
+the `devrig` breakage stayed invisible.
 
 **A compile is not a proof.** These are behaviour-bearing generators; a port that compiles and
 emits different output is worse than one that fails to build. Diff the generated output for at

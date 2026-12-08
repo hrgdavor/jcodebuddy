@@ -8,7 +8,7 @@ see `README.md` in this directory).
 
 The generators live in `hipster-entity-tooling` (`hr.hrg.hipster.entity.tooling`) and `jwa-builder`
 (`hr.hrg.watch2.builder`). They read an OpenRewrite LST and emit text; there is no JavaParser compatibility
-layer and no `project-automation/src/main/java/hr/hrg/rewrite/**` package.
+layer and no `devrig/src/main/java/hr/hrg/rewrite/**` package.
 
 ## Entry Points
 
@@ -98,5 +98,5 @@ All generated code complies with:
 
 Phase 3 is complete. Phase 4's rules live in `hipster-entity/hipster-entity-tooling/.../validation/` and in
 `java-watch-agent`'s tools; Phase 6, the migration itself, is complete. Phase 5 (the automation engine,
-`project-automation/.../automation/`) and Phase 7 (testing and validation) are the phases after that — see
+`devrig/.../automation/`) and Phase 7 (testing and validation) are the phases after that — see
 `plans/rewrite-migration/PLAN-SUMMARY.md` § *Phase status*.

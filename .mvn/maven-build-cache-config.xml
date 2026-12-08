@@ -33,7 +33,7 @@
 
   * The include list was not merely unverified, it was UNDER-COVERING. A global include is resolved against each
     module's own basedir, so a repository-relative path needs `../` once per directory level; the bare + `../../`
-    pair covered the root and the depth-2 modules, while `project-automation` (depth 1, and in the recorded gate
+    pair covered the root and the depth-2 modules, while `devrig` (depth 1, and in the recorded gate
     set) and the three depth-3 modules resolved NOTHING - blind to every `scripts/` change. The list now carries a
     verified form per depth that exists.
   * `../../merge-java/AGENTS.md` hashed nothing: that file is not in the tree. Removed.
@@ -59,7 +59,7 @@
                 <!-- One entry per RELATIVE FORM, because a global include is resolved against each module's own
                      basedir: a repository-relative path needs `../` repeated once per directory level. Measured
                      2026-10-08 (plan step 9.8) the previous bare + `../../` pair covered the root and the
-                     depth-2 modules only, so `project-automation` (depth 1, and in the recorded gate set) and
+                     depth-2 modules only, so `devrig` (depth 1, and in the recorded gate set) and
                      all seven depth-3 modules resolved NOTHING and were blind to every `scripts/` change. The
                      list below is verified by `bun scripts/check-cache-inputs.js`, which fails when an entry
                      resolves for no module or a module resolves no entry - that script is the answer to

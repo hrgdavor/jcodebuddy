@@ -28,7 +28,7 @@ import java.util.stream.Stream;
  *
  * <blockquote>
  *   A {@code .jcodebuddy/} whose only substantive content is <b>tool state</b> is not a
- *   project-automation marker. Marker resolution skips it and keeps walking up.
+ *   devrig marker. Marker resolution skips it and keeps walking up.
  * </blockquote>
  *
  * <p>An <b>empty</b> {@code .jcodebuddy/} still counts as a marker: creating one by hand is an
@@ -62,7 +62,7 @@ public final class JcodebuddyDirectory {
     public static final Set<String> POLICY_FILES = Set.of("README.md", ".gitignore");
 
     /**
-     * True when this {@code .jcodebuddy/} means "this module applies {@code project-automation}".
+     * True when this {@code .jcodebuddy/} means "this module applies {@code devrig}".
      *
      * <p>False only for the case above: a directory whose whole content is tool state. A directory
      * that does not exist, is not a directory, or cannot be listed is not a marker either — a

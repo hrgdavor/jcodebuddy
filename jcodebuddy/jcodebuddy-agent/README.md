@@ -111,7 +111,7 @@ them.
 - `disabled`: the tool refuses previews.
 - `mode: review`: proposals wait for accept.
 - `mode: active`: proposals are applied immediately and remain revertible.
-- `ui: standalone | integrated | both` is read by project-automation.
+- `ui: standalone | integrated | both` is read by devrig.
 
 A missing entry is `explicit`/`review`. The full tool config is the tracked project decision; the
 per-checkout web port/password is not.

@@ -117,7 +117,7 @@ the check that keeps it true and the answer to *"if I change file X, which modul
 
 - **A global include is resolved against each module's own basedir**, so a repository-relative path needs `../`
   repeated once per directory level. The list held a bare form and a `../../` form, which covered the root and the
-  24 depth-2 modules — while **`project-automation` (depth 1, and in the recorded gate set) and the three depth-3
+  24 depth-2 modules — while **`devrig` (depth 1, and in the recorded gate set) and the three depth-3
   modules (`webview/core/webviewd`, `webview/core/webview-core`, `webview/eclipse/webview-eclipse`) resolved
   NOTHING**, so a change under `scripts/` was invisible to them: a cache entry could answer a build that never saw it,
   which is the F-47 failure this repository already has a scar for. The list now carries a form per depth **that
@@ -139,12 +139,12 @@ repository's, and no command in the root README's table builds anything under `p
 
 ### The reactor, and the one boundary inside it
 
-The layout is multi-module Maven: a `project-automation` module orchestrates dev-time codegen, and
-**runtime app modules depend on released JCodeBuddy libraries, never on `project-automation`** — a
-`project-automation` module is a project's own dev-time assistant and is never shared or installed as an
+The layout is multi-module Maven: a `devrig` module orchestrates dev-time codegen, and
+**runtime app modules depend on released JCodeBuddy libraries, never on `devrig`** — a
+`devrig` module is a project's own dev-time assistant and is never shared or installed as an
 artifact (DEC-031, DEC-W003).
 
-**JCodeBuddy-only.** A driver project has exactly **one** `project-automation` module of its own and must
+**JCodeBuddy-only.** A driver project has exactly **one** `devrig` module of its own and must
 not mirror this reactor's module graph. The "never a transitive dependency" half *does* bind it.
 
 ### The tool chain this repository builds against
@@ -179,7 +179,7 @@ applies to it — but that is the library's API, not this repository's internal 
 
 ### `.jcodebuddy/`, and the generated-`.java` rule
 
-`.jcodebuddy/` is per-module and means "this module applies `project-automation`". `conf/` is the tracked
+`.jcodebuddy/` is per-module and means "this module applies `devrig`". `conf/` is the tracked
 subtree; every other subfolder is derived and ignored by default, opted in with a `!` rule. **Generated
 `.java` never goes there** — it stays under `src/main/java`. `GeneratorGuardTest` walks this repository
 three levels deep and fails the build if a `.jcodebuddy/` it finds holds a `.java` file.
@@ -220,13 +220,13 @@ change here has an obligation that a change in a normal library does not:
    ```
    This is the most common "the driver project still sees the old code" confusing failure, and it is not a
    caching bug.
-4. **Do not install `project-automation`.** A plain root `mvn install` publishes this repository's own
-   `project-automation` to `~/.m2/repository/hr/hrg/jcodebuddy/project-automation/`, where an outside
-   consumer could pick it up by accident — the one thing a project-automation module must never be. If a
+4. **Do not install `devrig`.** A plain root `mvn install` publishes this repository's own
+   `devrig` to `~/.m2/repository/hr/hrg/jcodebuddy/devrig/`, where an outside
+   consumer could pick it up by accident — the one thing a devrig module must never be. If a
    build does that, remove the artifact. The producer-side fix (skip installing that module) is not in
    place yet.
 5. **No compatibility promise before the major release.** APIs, generated output shape, metadata formats
-   and the `project-automation` conventions may change without a deprecation cycle. The R1 append-only
+   and the `devrig` conventions may change without a deprecation cycle. The R1 append-only
    ledger (DEC-023) and the cooperative-codegen rules (DEC-020/021/022) are the exceptions that exist to
    protect a *consumer's* data, and they are not suspended by this one.
 

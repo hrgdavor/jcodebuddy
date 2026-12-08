@@ -28,7 +28,7 @@ The host presents a site root, not a report root:
 /app/                     default authored webview app
 /reports/<id>/...         report page + metadata
 /source/...               project sources, read-only
-/lib/...                  project-automation bundles/shared assets
+/lib/...                  devrig bundles/shared assets
 /api/v1/metadata/...      catalog/index/SSE
 ```
 
@@ -42,9 +42,9 @@ may load `/lib/...` and read `/source/...`, and may use the host's editor routes
 - OpenRewrite/refactor recipes need a host route and implementation before an app can call them; the app
   should report that capability as unavailable rather than fake it.
 
-### Own server or a project-automation server
+### Own server or a devrig server
 
-The IDE integration API and the project-automation API are different servers even when one URL fronts
+The IDE integration API and the devrig API are different servers even when one URL fronts
 both. The choice is committed configuration in `.jcodebuddy/conf/webview.json`:
 
 ```json
@@ -59,8 +59,8 @@ both. The choice is committed configuration in `.jcodebuddy/conf/webview.json`:
   proxies `/app` **and `/api/v1/metadata`** to the JS backend. `/source`, `/lib` and `/reports` remain
   local static namespaces; `/open`, `/health` and the edit routes stay local.
 
-The JS project-automation backend owns `/app` and the metadata catalog/index/SSE transport. It may also
-serve `/source`, `/lib` and `/reports` for a standalone editor (the `project-automation/metadata` host is
+The JS devrig backend owns `/app` and the metadata catalog/index/SSE transport. It may also
+serve `/source`, `/lib` and `/reports` for a standalone editor (the `devrig/metadata` host is
 the reference), but a webview does not require it to duplicate those static namespaces.
 
 The page is same-origin with both because the host is the URL the webview opens.
@@ -81,7 +81,7 @@ reload the page.
 For the entity browser:
 
 ```sh
-bun project-automation/entity-browser/src_build/build.js
+bun devrig/entity-browser/src_build/build.js
 ```
 
 The default output is `<link-base>/.jcodebuddy/metadata/browser/`. The build also creates shared jsx6
@@ -117,7 +117,7 @@ If the manifest is absent, the page falls back to `model.json`.
 
 `webviewd` is the static webview host and editor bridge. It serves `/source`, `/lib`, `/reports` and
 `/app` from the project, but it does **not** implement the metadata catalog/index/SSE transport: that is
-the JS project-automation backend's job. Run the JS server (or point `.jcodebuddy/conf/webview.json` at
+the JS devrig backend's job. Run the JS server (or point `.jcodebuddy/conf/webview.json` at
 it via `customServer`) when live metadata is needed. Without it, a page still renders from its static
 files/model.
 
@@ -165,10 +165,10 @@ the current metadata. The client sends `cache: 'no-store'`, and the host marks r
 
 ```sh
 # entity-browser tests (includes shard/client/static fallback tests)
-cd project-automation/entity-browser && bun test
+cd devrig/entity-browser && bun test
 
 # publisher + SSE + ETag
-bun test project-automation/metadata/metadata.test.js
+bun test devrig/metadata/metadata.test.js
 
 # webviewd static namespaces (metadata transport is not here)
 mvn -o -pl :webviewd -am test \

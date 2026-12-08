@@ -12,11 +12,11 @@ are not listed.
 
 ## Runtime and build
 
-| Library             | Version / range                        | Where                                       | Why it is here |
-| ------------------- | -------------------------------------- | ------------------------------------------- | -------------- |
-| **Bun**             | repository toolchain (currently 1.4.x) | scripts, UI builds, checks                  | The runtime for JavaScript tooling and the bundler launcher. The repository rule is Bun JavaScript, not shell scripts. |
-| **esbuild**         | `^0.25.0` (dev)                        | `jcodebuddy-agent/web`, `merge-java/review`, `project-automation/compiler-console`, `project-automation/entity-browser` | The single bundler for jsx6 pages. It handles the JSX transform, local `@jsx6/*` aliases and source maps. |
-| **jsdiff** (`diff`) | `^9.0.0`                               | `jcodebuddy-agent/web` (runtime dependency) | Line diff for the agent dashboard and builder review cards. The agent now imports `diffLines` instead of carrying its own LCS implementation. |
+| Library             | Version / range                        | Where                                                                                           | Why it is here |
+| ------------------- | -------------------------------------- | ----------------------------------------------------------------------------------------------- | -------------- |
+| **Bun**             | repository toolchain (currently 1.4.x) | scripts, UI builds, checks                                                                      | The runtime for JavaScript tooling and the bundler launcher. The repository rule is Bun JavaScript, not shell scripts. |
+| **esbuild**         | `^0.25.0` (dev)                        | `jcodebuddy-agent/web`, `merge-java/review`, `devrig/compiler-console`, `devrig/entity-browser` | The single bundler for jsx6 pages. It handles the JSX transform, local `@jsx6/*` aliases and source maps. |
+| **jsdiff** (`diff`) | `^9.0.0`                               | `jcodebuddy-agent/web` (runtime dependency)                                                     | Line diff for the agent dashboard and builder review cards. The agent now imports `diffLines` instead of carrying its own LCS implementation. |
 
 ## UI and graph
 

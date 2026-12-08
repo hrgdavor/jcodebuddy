@@ -49,7 +49,7 @@ import java.util.Map;
  * <p>The environment and the platform are parameters rather than ambient facts so the rules above can be asserted
  * on any host; {@link #discover(Path)} and {@link #discoverAncestor(Path)} use this process's environment.</p>
  *
- * <p>This is the watcher library's own class (promoted from {@code project-automation} once the agent became a
+ * <p>This is the watcher library's own class (promoted from {@code devrig} once the agent became a
  * second consumer); it depends on nothing but Jackson and the JDK, so a module that only needs to <em>find</em> a
  * daemon does not have to take the regeneration loop with it.</p>
  */

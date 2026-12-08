@@ -4,7 +4,7 @@
  * sources and regenerate after each save.
  *
  * Watch mode is the generator's own `--watch` (plan E11): this script forwards the flag, and the fs-meta daemon is
- * the event source. It is not a second watcher and does not route through `project-automation` any more; without a
+ * the event source. It is not a second watcher and does not route through `devrig` any more; without a
  * daemon the generator prints what to start and exits non-zero.
  *
  * This replaces `scripts/gen.cmd` (the batch wrapper, now that scripts are Bun JavaScript — AGENTS.md § 2) and a
@@ -278,7 +278,7 @@ function main() {
   // the pattern documents; its committed `.jcodebuddy/conf/converters.json` is what
   // ExampleConverterManifestTest compares against a fresh pass.
   // `--watch` is forwarded to the generator (E11): the fs-meta daemon is the watcher, the CLI owns the initial
-  // pass and the loop, and this script no longer starts project-automation's watcher. The first pass keeps the
+  // pass and the loop, and this script no longer starts devrig's watcher. The first pass keeps the
   // usual `--incremental` default (or `--full` when asked), and every pass after a batch is incremental.
   const generatorArgs = ['-cp', classpath, 'hr.hrg.hipster.entity.tooling.EntityMetadataGenerator',
     SOURCE_ROOT, METADATA_DIR, '--java-out', SOURCE_ROOT, '--packages', PACKAGES, '--validate=STRICT',

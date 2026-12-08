@@ -37,7 +37,7 @@ fs-meta's `doc/root-discovery.md`; the parts JCodeBuddy needs are summarised her
 | `FsMetaVfsWatcher` (plugin VFS watcher)                                        | one endpoint per daemon root, a subscription per endpoint, per-root filters                       | already multi-root                                                                          | the model the build service should copy                                                  |
 | `ProjectEventStream` (`webviewd` SSE)                                          | exact `discover(project)`; filter `**/*` minus noise                                              | a project directory inside a root, or a project with only module roots, attaches to nothing | decision needed: exact-only, or ancestor + a `project/**` filter                         |
 | `ProjectWatcher` (`jcodebuddy-agent`)                                          | exact `discover(root)`                                                                            | same as above                                                                               | same decision needed                                                                     |
-| `project-automation/tools/daemon.js` (the peer playground)                     | `root add <project>`                                                                              | one root only                                                                               | fine for the playground; a scaffold must allow per-module adds                           |
+| `devrig/tools/daemon.js` (the peer playground)                                 | `root add <project>`                                                                              | one root only                                                                               | fine for the playground; a scaffold must allow per-module adds                           |
 | docs: `incremental-build.md`, the plugin README, `incremental-compiler-intellij.md`, `EntityBuildState` javadoc | "a project needs one root, not one per module", "add this project root", "two modules share one root" | state the opposite of the contract                     | update to the contract (done in this change)                                             |
 
 ### The compiler failure, concretely
@@ -130,7 +130,7 @@ of a larger checkout is the common case the current exact check rejects.
    [`doc-hipster-entity/user/incremental-build.md`](../../doc-hipster-entity/user/incremental-build.md),
    [`doc/incremental-compiler-intellij.md`](../incremental-compiler-intellij.md), the plugin README and the
    `EntityBuildState` javadoc. **P1**, done with this audit where the statement is simply wrong under the contract.
-6. **`project-automation/tools/daemon.js`** — keep `root add <project>` for the playground, but a scaffold should
+6. **`devrig/tools/daemon.js`** — keep `root add <project>` for the playground, but a scaffold should
    accept one path per module (or document that one project root serves every module). **P3.**
 
 ## Open questions

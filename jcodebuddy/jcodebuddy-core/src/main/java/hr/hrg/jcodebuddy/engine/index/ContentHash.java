@@ -21,7 +21,7 @@ import java.nio.file.Path;
  * <p>{@code hr.hrg.wyhash:wyhash:1.0.0} is what {@code java-watch-core}'s {@code ChecksumDatabase} and
  * {@code java-watch-agent}'s {@code MetadataCache} hash text files with, and DEC-028 reserved
  * <em>one</em> content-identity table for the whole repository (plan.metadata-locations.md § 2.3.2).
- * The tooling must not depend on {@code project-automation} (DEC-W003), so the algorithm is vendored
+ * The tooling must not depend on {@code devrig} (DEC-W003), so the algorithm is vendored
  * in {@link Wyhash64} and pinned to library-produced golden vectors by {@code ContentHashTest}.</p>
  *
  * <p><strong>Never a correctness input.</strong> A missing, unreadable or algorithm-mismatched table

@@ -271,11 +271,11 @@ retained backlog replayed), so a consumer does not poll; a consumer that falls b
 does not bind, it logs the live occupant. The setting is a second checkbox in
 **Settings | Tools | JCodeBuddy Incremental Build**.
 
-The default page is `project-automation/compiler-console/`, built by Bun into the project's derived
+The default page is `devrig/compiler-console/`, built by Bun into the project's derived
 `.jcodebuddy/app/` and served at `/app/incremental-build.html?token=<host token>`:
 
 ```sh
-bun project-automation/compiler-console/src_build/build.js --link-base .
+bun devrig/compiler-console/src_build/build.js --link-base .
 ```
 
 `webviewd`, the JetBrains WebView Explorer host and the standalone Bun metadata server all expose the same

@@ -1,7 +1,7 @@
 # Phase 4: Validation & Analysis Tools
 
 > **Rewritten on 2026-09-22.** This file used to open with "Phase 4 has been successfully implemented"
-> and then link to eighteen files under `project-automation/src/main/java/hr/hrg/rewrite/validation/`.
+> and then link to eighteen files under `devrig/src/main/java/hr/hrg/rewrite/validation/`.
 > Those files no longer exist, and the reason matters: they were the *staging* copies, they never
 > compiled, and one of the types they referenced — `hr.hrg.hipster.entity.tooling.TypeTree` — **exists
 > nowhere in the repository**. Phase 6 deleted the package on those grounds (`06-Migration-Checklist.md`
@@ -13,7 +13,7 @@
 
 ## Status
 
-**Delivered — in `hipster-entity-tooling`, not in `project-automation`.** Every validation rule the plan
+**Delivered — in `hipster-entity-tooling`, not in `devrig`.** Every validation rule the plan
 names exists today as a ported class under
 `hipster-entity/hipster-entity-tooling/src/main/java/hr/hrg/hipster/entity/tooling/validation/`, and the module's gate is
 green (361 tests, including the ledger and rule tests). The scaffolding this document used to describe was

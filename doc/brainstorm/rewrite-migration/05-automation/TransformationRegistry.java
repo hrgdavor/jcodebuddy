@@ -10,7 +10,7 @@ import java.util.Map;
  * Registry for transformation operations.
  * 
  * Manages registration and retrieval of {@link Transformation} implementations.
- * Used by {@link ProjectAutomation} to execute transformations.
+ * Used by {@link DevRig} to execute transformations.
  */
 public class TransformationRegistry {
     private final Map<String, Transformation> transformations = new HashMap<>();

@@ -308,7 +308,7 @@ public final class SourceReader {
      * a failed tree, plus the exception message when the parse threw.</p>
      *
      * <p><strong>Public</strong> because reporting "why" is a real caller need rather than a debugging
-     * aid: {@code project-automation}'s validation reports a file it could not read, and a report line
+     * aid: {@code devrig}'s validation reports a file it could not read, and a report line
      * that says only "unreadable" sends a reader to inspect a file the parser may already have described.
      * The list can still be empty for source that {@link #readText(String)} rejects — the recovered-syntax
      * case § 1.1 of {@code MIGRATION-CAVEATS.md} records, where the parser succeeds and javac is the only

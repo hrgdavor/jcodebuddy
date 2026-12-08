@@ -122,7 +122,7 @@ corrected in place (the amendment block at the top of DEC-W008 records all four)
   (OpenRewrite's LST, DEC-030), which lives in `hipster-entity-tooling` and is not on this module's
   classpath. The decision's own boundary section had left the location open, so this is its "module
   dependency resolution" answer, recorded rather than assumed.
-- The **reference implementation** is `project-automation`'s new `SourceMetadataParser`, called from
+- The **reference implementation** is `devrig`'s new `SourceMetadataParser`, called from
   `InMemoryMetadataCacheProvider.parse` — the override DEC-W008 names. Pure (nothing outside its two
   arguments is read or written), file-scoped facts only: the wayhash of the LF-normalised bytes via the
   tooling's `ContentHash` (so the CRLF/LF rule of DEC-029 § 4 is not re-implemented), the primary type
@@ -138,7 +138,7 @@ corrected in place (the amendment block at the top of DEC-W008 records all four)
 
 **Still open from the decision:** the manual-mode CLI (`jcodebuddy metadata parse <file>`) — now step 7.7.
 
-**Gate:** ✅ `MODULE` for `metadata-server,metadata-mcp-server,project-automation` green.
+**Gate:** ✅ `MODULE` for `metadata-server,metadata-mcp-server,devrig` green.
 
 **Done when:** ✅ done — see the commit for this step.
 ### 1.3 — `WatchMetadataProvider`: the metadata server over the watch cache
@@ -158,7 +158,7 @@ as a fact. `parse` is not overridden, so the interface's default answers with th
 **The deviation: the dependency this step asked for is not added, in either direction.** The step followed
 the `.kilo` metadata-server plan ("promote `java-watch-agent` from test scope to compile scope"), which is
 backwards twice over: it would make a **library** (`metadata-server`, which `metadata-mcp-server` and
-`project-automation` both depend on) depend on an **application** that shades a jar and pulls OpenRewrite's
+`devrig` both depend on) depend on an **application** that shades a jar and pulls OpenRewrite's
 LST in through `jwa-builder`; and the reverse direction — `metadata-server` added to `java-watch-agent` —
 would shade Fory into the watch daemon's fat jar for the sake of a three-line helper. So the **reusable
 half is promoted here**, which is AGENTS.md § 1.1's rule doing its job, and the call site converts:
@@ -378,7 +378,7 @@ so each migration step carries its own build/test evidence until 3.0k grows the 
   not a rename, and DEC-038 decision 5 makes one path survive.
 - **Also recorded, because it shapes every step below**: `metadata-server`'s `groupId` is already
   `hr.hrg.jcodebuddy` while its package is `hr.hrg.watch2.server.metadata` (a half-rename waiting to happen),
-  and the consumers of `jwa-builder*` — `java-watch-agent`, `project-automation`, `webview/jwa-sidecar` — are
+  and the consumers of `jwa-builder*` — `java-watch-agent`, `devrig`, `webview/jwa-sidecar` — are
   all **outside the recorded gate**.
 
 **Gate:** ✅ DEC-037 is `Accepted` with every open point answered; DEC-038 carries the module layout; the
@@ -552,12 +552,12 @@ move is cross-module even though it is small:
 | ------------------------ | ------------------------------------------------------------ | ---------------------------------------------------------------------------------------- |
 | `jcodebuddy-core`        | —                                                            | gains the engine packages, and OpenRewrite + Jackson with them                           |
 | `hipster-entity-tooling` | the engine types throughout (`validation/*`, `MetadataLocations`, `EntityMetadataGenerator`, `index/*`) | internal imports; it stays a consumer and keeps depending on core, which it already does |
-| `project-automation`     | `SourceReader`, `TreeQueries`, `index.ContentHash` (`SourceFacts`, `runner/SourceMetadataParser`), `meta.SourceMetadata` (`MetadataTypeResolver`), plus one test | outside the recorded gate → own build evidence |
+| `devrig`                 | `SourceReader`, `TreeQueries`, `index.ContentHash` (`SourceFacts`, `runner/SourceMetadataParser`), `meta.SourceMetadata` (`MetadataTypeResolver`), plus one test | outside the recorded gate → own build evidence |
 | `jcodebuddy-codegen-api` | `meta.SourceMetadata` in `CodeContext` and `CodeContextImpl` | **this is the one-type dependency DEC-037's third fact describes**; after 3.0f-2 it points at core, and 3.0i dissolves the module |
 | `hipster-ioc-tooling`    | `SourceReader`, `TreeQueries` (`ContextReader`)              | outside the gate → own build evidence                                                    |
 
 Only `hipster-entity-tooling` is in the recorded gate, so 3.0f-2's evidence is the gate **plus** a targeted
-build of `project-automation`, `jcodebuddy-codegen-api` and `hipster-ioc-tooling`.
+build of `devrig`, `jcodebuddy-codegen-api` and `hipster-ioc-tooling`.
 
 **Do:** make `jcodebuddy-core` the engine's home and give it the model — one type with its kind, modifiers,
 members, declaration file and checksum; relations expressed rather than implied; a *missing* answer reported,
@@ -687,13 +687,13 @@ the `SourceMetadata` edge (the reason codegen-api depends on `hipster-entity-too
 SPI cannot be implemented next to the index it reads) disappears with the move.
 
 **Do:** move the SPI into the engine, delete the module, and update every consumer's POM and imports —
-`project-automation` (the generator implementations and `MetadataTypeResolver`; `ActionToolAdapter`, the
+`devrig` (the generator implementations and `MetadataTypeResolver`; `ActionToolAdapter`, the
 watcher-side bridge, was already gone: step 3.0s removed it when the watcher kept its own `ActionTool` port),
 `jcodebuddy-agent` (called `java-watch-agent` when this Do was written), and `hipster-ioc-tooling`. Update
 [`module-map.md`](../../doc/architecture/module-map.md) (which states the five-type leaf property) and the places
-that cite codegen-api as the precedent for promoting a shared type out of `project-automation`
-([`ProjectAutomationIsolationTest`](../../hipster-entity/hipster-entity-tooling/src/test/java/hr/hrg/hipster/entity/tooling/ProjectAutomationIsolationTest.java)
-names it in a message). **`project-automation` stays private** — the SPI moving to the engine must not become
+that cite codegen-api as the precedent for promoting a shared type out of `devrig`
+([`DevRigIsolationTest`](../../hipster-entity/hipster-entity-tooling/src/test/java/hr/hrg/hipster/entity/tooling/DevRigIsolationTest.java)
+names it in a message). **`devrig` stays private** — the SPI moving to the engine must not become
 a reason for anyone to depend on a project's assistant.
 
 **Gate:** own evidence: `MODULE` green for every module that moved to the new coordinates, the engine's own
@@ -724,7 +724,7 @@ had no SPI dependency left to drop**: all that remained in its POM was a comment
 longer declared, and rewriting that comment is the whole of the agent's part of this step. A finding is a
 hypothesis with a date on it, and this one was two revisions old by the time the step ran.
 
-**The consumer that was reaching the engine transitively.** `project-automation` imports `SourceReader`,
+**The consumer that was reaching the engine transitively.** `devrig` imports `SourceReader`,
 `TreeQueries`, `index.ContentHash` and `meta.SourceMetadata` while declaring no dependency on `jcodebuddy-core`
 at all — it got them from `hipster-entity-tooling`. Its SPI dependency became an explicit `jcodebuddy-core` one
 here, which is both the honest replacement and the fix for that reach. `hipster-ioc-tooling` already declared
@@ -745,8 +745,8 @@ stopped resolving instead of reporting a bare count. The widened sweep passes un
 result: it was blind, not lenient.
 
 **Evidence:** `bun scripts/mvn-jdk25.js -o -pl
-:jcodebuddy-core,:hipster-ioc-tooling,:project-automation,:jcodebuddy-agent,:jcodebuddy-watch-tools -am clean
-test` → **BUILD SUCCESS** (core 77 tests, `hipster-entity-tooling` 466, `project-automation` 92,
+:jcodebuddy-core,:hipster-ioc-tooling,:devrig,:jcodebuddy-agent,:jcodebuddy-watch-tools -am clean
+test` → **BUILD SUCCESS** (core 77 tests, `hipster-entity-tooling` 466, `devrig` 92,
 `hipster-ioc-tooling` 11, `metadata-server` 15, `metadata-mcp-server` 8); the recorded `GATE` →
 **BUILD SUCCESS** (6:10) with `jcodebuddy-core` in it; `dissolve-codegen-api.js`'s own last check reports no
 `hr.hrg.jcodebuddy.codegen` reference in any Java source; `LINKS` green.
@@ -756,7 +756,7 @@ test` → **BUILD SUCCESS** (core 77 tests, `hipster-entity-tooling` 466, `proje
 the tree and Layer tables brought to the reactor's actual shape, since the tree had not been re-derived since
 the group move and `java-watch-agent` was still in the Layer 3 table), AGENTS.md § 1.1's precedent bullet,
 DEC-037 decision 2 (dated execution note), DEC-W003 (amendment), DEC-036 (where the seam went), DEC-038 (both
-halves done), `hipster-ioc/doc/ROADMAP.md`, `ProjectAutomationIsolationTest`'s failure message, and the two
+halves done), `hipster-ioc/doc/ROADMAP.md`, `DevRigIsolationTest`'s failure message, and the two
 places in this plan that still told a later step to put a type in the deleted module.
 
 **Not this step:** nothing implements `TypeResolver` but `empty()` (3.0d), no consumer has moved onto the
@@ -772,7 +772,7 @@ deleted a module; it changed no behaviour.
 > engine side of DEC-041 is done; the *adoption* is a consumer change and belongs in the step that touches
 > consumers.
 
-`metadata-server` (transport and providers), the dev-time passes (`project-automation`), the watch tools
+`metadata-server` (transport and providers), the dev-time passes (`devrig`), the watch tools
 (`java-watch-agent`), reporting (the Bun renderers that read the engine's JSON) and the future LSP sidecar are
 all readers of the same facts; none of them may keep a path of its own.
 
@@ -809,11 +809,11 @@ five consumer groups this step names, two hold **no private metadata path today*
 
 So the work here is the other three, and it is not equal in size: `metadata-server` owns the model (a third
 metadata shape in `MetadataProvider.CacheEntry`, and a provider whose `listClasses()` returns an empty list
-because a checksum cache has never known a class name), `project-automation`'s `MetadataTypeResolver` is the
+because a checksum cache has never known a class name), `devrig`'s `MetadataTypeResolver` is the
 one `TypeResolver` implementation — which makes it **3.0d's** subject before it is this step's — and the watch
 tools' own parse stack is **3.0n's** (the duplicate splice path). None of the three is a rename.
 
-**3.0j-b landed 2026-10-03 — `project-automation` reads the engine, and the base cache has its first caller.**
+**3.0j-b landed 2026-10-03 — `devrig` reads the engine, and the base cache has its first caller.**
 This is also where 3.0u's cache stops being a cache nobody calls. What moved:
 
 - **`SourceMetadataParser` builds its facts from `ClassIndex.factsOf`** — the same `TypeFacts` a table row comes
@@ -855,7 +855,7 @@ to depend on the engine, which did more than move a method:
   engine's types, an entry's `fullClassName` comes from the model while its checksum and mtime stay the watcher's,
   and `parse` is inherited. With no delegate the answer is an empty list, which is now visibly a missing model
   rather than a missing capability.
-- **The parse moved to where the contract lives.** `project-automation`'s `SourceMetadataParser` is deleted and its
+- **The parse moved to where the contract lives.** `devrig`'s `SourceMetadataParser` is deleted and its
   test moved with it: there is one engine-backed parse now, behind the interface, instead of two assemblies of the
   same facts. `InMemoryMetadataCacheProvider` inherits it, and its test asserts that byte for byte.
 - **Three tests had to change their premise**, which is the point: a provider with no parser can no longer exist, so
@@ -868,14 +868,14 @@ re-reading the slices above.** The five consumer groups, and what "moved" turned
 | Consumer                                   | State                                                          | Evidence |
 | ------------------------------------------ | -------------------------------------------------------------- | -------- |
 | `metadata-server` → `jcodebuddy-meta`      | **moved**                                                      | `IndexMetadataProvider` is the class-and-type surface and its `parseSource` calls the engine's `SourceReader.readText`, so the module parses through the engine rather than beside it. `MetadataProvider.parse`'s default delegates there, which is DEC-W008's oldest requirement **met rather than waived** |
-| `project-automation` (the dev-time passes) | **moved**, and it is the base cache's only caller              | `MetadataAnalysis.scan()` reaches the engine's `MetadataCache.beside(...)`; `MetadataCache.consume`/`entryFor` are the read path, so a second scan over an unchanged tree reads nothing, asserted in `MetadataAnalysisTest` |
+| `devrig` (the dev-time passes)             | **moved**, and it is the base cache's only caller              | `MetadataAnalysis.scan()` reaches the engine's `MetadataCache.beside(...)`; `MetadataCache.consume`/`entryFor` are the read path, so a second scan over an unchanged tree reads nothing, asserted in `MetadataAnalysisTest` |
 | the watch tools (`java-watch-agent`)       | **moved as a consequence of 3.0n**, not by a change of its own | its four generator tools (`AccessorGenerator`, `BuilderGenerator`, `ConstructorGenerator`, `ContextualAnalyzer`) import `hr.hrg.jcodebuddy.builder.*` — the renamed builder, which declares `jcodebuddy-core` for the one splice path. So the agent holds no parse stack of its own |
 | reporting (the Bun renderers)              | **nothing to move**                                            | measured before starting: they read `.jcodebuddy/index/classes.json`, which *is* the engine's index artifact (DEC-029), and project it. That is what DEC-037's "what a consumer owns" permits |
 | the LSP sidecar                            | **nothing to move**                                            | the only `.jcodebuddy` it touches is `.jcodebuddy/webview/host.json`, the port it publishes for itself; it has no metadata path |
 
 **What this step did *not* need was a module-level rewrite**, and saying so is the honest result: the three
 slices landed as (a) the providers and `parse` in `jcodebuddy-meta`, (b) the passes and the base cache in
-`project-automation`, and (c) the watch tools, which turned out to be a *dependency* on the codegen modules
+`devrig`, and (c) the watch tools, which turned out to be a *dependency* on the codegen modules
 3.0n renamed rather than a metadata path of its own. **`Done when` is met**: no consumer keeps a metadata
 path of its own — one model, one index, one freshness contract, many readers.
 ### 3.0k — Grow the recorded gate to cover the engine's contract
@@ -898,7 +898,7 @@ itself, because that comment is where the next person asks "why is this one here
 - **`jcodebuddy-meta`** owns the provider contract every metadata client reads, and since 3.0j its `parse` default
   is engine-backed — a change that breaks either must fail in the gate rather than in a consumer's build.
 - **`jcodebuddy-meta-mcp`** is the MCP tool surface over that provider: what a client actually calls.
-- **`project-automation`** is the dev-time pass and, since 3.0j, the first caller of the per-file cache
+- **`devrig`** is the dev-time pass and, since 3.0j, the first caller of the per-file cache
   (DEC-041) — the module where "a warm rebuild parses nothing" stops being an engine-level claim.
 - **`hipster-ioc-api`** and **`hipster-ioc-tooling`** are the generator's API and its model-driven implementation
   (3.0e part two): it parses nothing now, so the tooling's 12 tests are what notices if the model stops answering
@@ -920,7 +920,7 @@ was true then, and rewriting them is the archaeology this plan exists to replace
 `watch/`, `merge-java` and `metadata-arena` families.
 
 **What it buys, measured:** `jcodebuddy-meta`'s 24 tests, its MCP surface's 8, the ioc generator's 12, the compile
-of the two ioc modules that hold generated source, and `project-automation`'s 89 now run on **every** gate
+of the two ioc modules that hold generated source, and `devrig`'s 89 now run on **every** gate
 invocation instead of only when someone remembered the `-pl` incantation — which is how the MCP module's stale
 "provider with no parser" test survived until 3.0j changed it.
 
@@ -984,7 +984,7 @@ sibling following (`jcodebuddy-meta-mcp`), and with `java-watch*` staying an ind
 on** rather than absorbs.
 
 **Do:** rename in that order (package first, so the compiler finds every reference), update every consumer
-(`metadata-mcp-server`, `webview/jwa-sidecar`, `java-watch-agent`, `project-automation` — the POMs and the
+(`metadata-mcp-server`, `webview/jwa-sidecar`, `java-watch-agent`, `devrig` — the POMs and the
 imports), and keep the serving shapes and transports unchanged (DEC-W006–W009 stay true; what changes is the
 module's name and, later, that its providers read the engine rather than owning the model). Re-pointing the
 providers at the engine is 3.0j's work, not this step's — this step must not change behaviour.
@@ -1003,7 +1003,7 @@ the engine remains 3.0j's work.
 **The plan's Do named two consumers that do not exist.** It lists `webview/jwa-sidecar` and
 `java-watch-agent` among the ones to update "POMs and imports"; neither imports the package nor declares the
 dependency — they consume metadata over the protocol, not over the Java package. The real consumers are
-`project-automation` (6 files) and `jcodebuddy-meta-mcp`. Recorded in DEC-038's 3.0m note as well, because a
+`devrig` (6 files) and `jcodebuddy-meta-mcp`. Recorded in DEC-038's 3.0m note as well, because a
 rename is exactly when a wrong consumer list wastes an afternoon.
 
 **A third thing the rename measured, and it is about this repository's own rules rather than the module.**
@@ -1019,7 +1019,7 @@ under the old package, once under the new — because `target/test-classes` stil
 reliable detector for stale output, and a `test`-only verification is not evidence of a moved module.
 
 **Evidence:** `-pl :jcodebuddy-meta,:jcodebuddy-meta-mcp clean test` → **BUILD SUCCESS**, 23 tests (15 + 8);
-`-pl :project-automation -am test` → **BUILD SUCCESS** (the consumer chain, including the sweep above);
+`-pl :devrig -am test` → **BUILD SUCCESS** (the consumer chain, including the sweep above);
 `no Java source or POM names hr.hrg.watch2.server.metadata any more`, asserted by the migration script;
 `LINKS` green.
 ### 3.0n — Absorb `jwa-builder*` and collapse the duplicate splice path
@@ -1041,7 +1041,7 @@ annotations; *proposed: `jcodebuddy-builder`* for `BuilderTransformationEngine`,
 `RecordBuilderProcessor`, and whichever of `LineLookup`/`SourceSplicer` 3.0f's classification leaves with the
 generator), packages following (`hr.hrg.jcodebuddy.builder[.api]`), and **delete the duplicate splice path**:
 one implementation survives and the other goes, rather than staying as a private helper the next generator
-picks up by accident. Update the consumers (`java-watch-agent`, `project-automation`, `webview/jwa-sidecar`),
+picks up by accident. Update the consumers (`java-watch-agent`, `devrig`, `webview/jwa-sidecar`),
 and give [`code.graph.md`](../../doc_knowledge/code.graph.md) and DEC-030 the surviving home of the splice —
 they name `SourceSplicer` today without saying which module it lives in, which is how there came to be two.
 
@@ -1052,7 +1052,7 @@ one `SourceSplicer` remains in the tree, and a grep proves it; the record and th
 
 **3.0n-a landed 2026-10-03 — the rename, by a tool instead of by hand.** `jcodebuddy/jcodebuddy-builder-api` and
 `jcodebuddy/jcodebuddy-builder`, packages `hr.hrg.jcodebuddy.builder[.api]`, six POMs and the root updated, the four
-consumers re-pointed (`jcodebuddy-agent`, `jcodebuddy-watch-tools`, `webview/jwa-sidecar`, `project-automation`),
+consumers re-pointed (`jcodebuddy-agent`, `jcodebuddy-watch-tools`, `webview/jwa-sidecar`, `devrig`),
 and the module map, DEC-038 and DEC-W003 carrying the new names. This was the **second** module rename in two steps,
 so step 3.0m's one-off script became [`scripts/rename-module.js`](../../scripts/rename-module.js): parameterised, and
 carrying the four guards the 3.0m run earned by failing — `git mv` moving *into* an existing directory,
@@ -1103,8 +1103,8 @@ amendment that closes DEC-038 decision 5), `code.graph.md`'s writing section, an
 That missing home is the root cause the step named, and it is closed rather than restated.
 
 **Evidence:** `class SourceSplicer` → one file (the engine's, now 201 lines carrying the four primitives) ·
-`-pl jcodebuddy-core,jcodebuddy-builder,jcodebuddy-agent,jcodebuddy-watch-tools,webview/jwa-sidecar,project-automation,hipster-entity/hipster-entity-tooling -am test`
-→ BUILD SUCCESS, 16 reactors (builder 40, agent 15, sidecar 24, tooling 466, meta 24, mcp 8, project-automation 89) ·
+`-pl jcodebuddy-core,jcodebuddy-builder,jcodebuddy-agent,jcodebuddy-watch-tools,webview/jwa-sidecar,devrig,hipster-entity/hipster-entity-tooling -am test`
+→ BUILD SUCCESS, 16 reactors (builder 40, agent 15, sidecar 24, tooling 466, meta 24, mcp 8, devrig 89) ·
 the recorded gate → BUILD SUCCESS · LINKS green.
 ### 3.0o — Group the reactor's modules (DEC-039)
 **Who:** agent · **Size:** M
@@ -1113,12 +1113,12 @@ the recorded gate → BUILD SUCCESS · LINKS green.
 records it: `webview/` (already), `watch/` for `java-watch*`, `hipster-entity/` for `hipster-entity*`,
 `jcodebuddy/` for `jcodebuddy*` **plus `metadata-*` and `jwa*`**; a module keeps its full name inside its
 group; `java-watch*` stays its own library. "Others to be decided" is honoured — `hipster-ioc*`, `merge-java`
-and `project-automation` are still at the root.
+and `devrig` are still at the root.
 
 - **Group 1, `hipster-entity/`** (6 modules): gate `BUILD SUCCESS` (5:26 in tooling), links green.
 - **Groups 2 and 3, `watch/` and `jcodebuddy/`** (12 modules): gate `BUILD SUCCESS` (5:59) **and** a targeted
   build of everything the gate does not cover — `BUILD SUCCESS` over 18 modules, including
-  `project-automation` (92 tests), `java-watch-agent`, `metadata-server`, `metadata-mcp-server`,
+  `devrig` (92 tests), `java-watch-agent`, `metadata-server`, `metadata-mcp-server`,
   `metadata-arena`, `jwa-builder*` and `jcodebuddy-codegen-api` — because `GATE_MODULES` covers only
   `jcodebuddy-core` and the six `hipster-entity` modules until 3.0k. Links green.
 - **Group 4, `hipster-ioc/`** (3 modules, added by the amendment to DEC-039 the same day): the group folder
@@ -1342,7 +1342,7 @@ The maintainer's rule, given 2026-10-02 while 3.0i was being attempted:
 
 This is what 3.0i collided with, and the collision was real rather than formal: `java-watch-agent`'s
 `ActionToolAdapter implements CodeGenerator<List<FileChange>>`, so **the SPI module existed to keep the watcher
-compilable without `project-automation`** (AGENTS.md § 1.1 records exactly that promotion). Dissolving the SPI
+compilable without `devrig`** (AGENTS.md § 1.1 records exactly that promotion). Dissolving the SPI
 into the engine would have made the watcher depend on OpenRewrite and Jackson in order to compile — so the
 boundary had to be fixed first, and this step fixes it.
 
@@ -1351,14 +1351,14 @@ list this step works through:
 
 | Module                  | Violation                                                                              | The shape of the fix |
 | ----------------------- | -------------------------------------------------------------------------------------- | -------------------- |
-| `java-watch-agent`      | depends on `jcodebuddy-codegen-api`, and `ActionToolAdapter` (main) + `ToolSeamTest` (test) import `hr.hrg.jcodebuddy.codegen.*` | the watcher keeps **its own** port (`ActionTool` already is one); the adapter that bridges it to a JCodeBuddy SPI moves into a module that legitimately depends on both (`project-automation`, the project's own dev-time assistant) |
+| `java-watch-agent`      | depends on `jcodebuddy-codegen-api`, and `ActionToolAdapter` (main) + `ToolSeamTest` (test) import `hr.hrg.jcodebuddy.codegen.*` | the watcher keeps **its own** port (`ActionTool` already is one); the adapter that bridges it to a JCodeBuddy SPI moves into a module that legitimately depends on both (`devrig`, the project's own dev-time assistant) |
 | `java-watch-agent`      | depends on `jwa-builder-api` and `jwa-builder`                                         | find what uses them — the JWA builder is absorbed into `jcodebuddy/` (DEC-038), so a use in the watcher is either a bridge to move out or a leftover to delete, and the record says which |
 | `java-watch-agent`      | Jackson: the dependency, plus imports in `AuditManager`, `CommandServer`, `WatchAgent` | the watcher writes its own audit JSON; either hand-rolled writing (it is a small, fixed document) or a JSON library the watcher chooses for itself — what it may not do is inherit this workspace's Jackson |
 | `java-watch-run-sample` | depends on Jackson                                                                     | a sample module: either its JSON use is removed or it depends on a library it declares itself, with the same rule |
 
 **Progress 2026-10-03 — the SPI is gone from the watcher, 17 violations down to 13.** `ActionToolAdapter` was
 **deleted, not moved**, and that is the honest reading the check made possible: nothing in `java-watch-agent`'s
-main code used it — its only user was its own test — so relocating dead code into `project-automation` would
+main code used it — its only user was its own test — so relocating dead code into `devrig` would
 have preserved a bridge to nothing. The three adapter cases went with it and the seam tests the watcher
 genuinely owns (`ActionTool`, `SimpleToolContext`) stay: 15 tests green, `java-watch-agent` `BUILD SUCCESS`.
 The `jcodebuddy-codegen-api` dependency went with the class. **This is what unblocks 3.0i**: with the watcher no
@@ -1441,9 +1441,9 @@ family in one go, because moving half of it is what the compiler rejected here.
 
 3. **`jwa-builder*` — the bridge needs a *library* home, and that is a decision.** `WatchAgent` registers
    `new RecordBuilderGenerator()` (an `ActionTool` that drives `BuilderTransformationEngine`), and
-   `TestDiscovery`/`TestStateSync` are `@GenerateBuilder` demos. The obvious home — `project-automation`,
+   `TestDiscovery`/`TestStateSync` are `@GenerateBuilder` demos. The obvious home — `devrig`,
    which already depends on `jwa-builder` — **is forbidden**: no other module may depend on a
-   `project-automation` (AGENTS.md § 1.1), and the watcher's app would have to, to register the tool. So this
+   `devrig` (AGENTS.md § 1.1), and the watcher's app would have to, to register the tool. So this
    is either a new small `jcodebuddy-*` library that the app may depend on, or the `record_builder` tool is
    dropped from the agent. Recorded as a decision to take, not a move to make.
 
@@ -1452,7 +1452,7 @@ family in one go, because moving half of it is what the compiler rejected here.
 - `java-watch-agent` → `jwa-builder-api` and `jwa-builder` (2 dependency violations, plus
   `RecordBuilderGenerator` importing `BuilderTransformationEngine` and `TestDiscovery`/`TestStateSync`
   importing `GenerateBuilder`). These are *code actions* — "read a Java type out of source and complete it" —
-  which is dev-time codegen, i.e. `project-automation`'s subject, and it already depends on `jwa-builder`; the
+  which is dev-time codegen, i.e. `devrig`'s subject, and it already depends on `jwa-builder`; the
   slice is to move those generator classes (and their callers/registration) there and drop both dependencies.
 - Jackson in the agent's own core: the dependency plus imports in `AuditManager` (7 uses), `WatchAgent` (2) and
   `CommandServer` (2). The watcher writes and reads its own small fixed documents, so this is hand-rolled
@@ -1895,7 +1895,7 @@ and no entry in the cache can change because of a file other than the one it is 
   `StableValuePolyfill` as the **opt-in** lazy seam with eager creation as the default; region markers only
   above the design document's thresholds (fields > 5, exposed beans > 3, factory methods > 3) with DEC-020
   preservation and the `enabled:false` freeze from step 1.1; the graph as JSON under
-  `.jcodebuddy/metadata/` and the page rendered by Bun (DEC-027/029); no `project-automation` dependency
+  `.jcodebuddy/metadata/` and the page rendered by Bun (DEC-027/029); no `devrig` dependency
   (§ 1.1) and no second Java parser (DEC-030); and the `<Context>` → `<Context>Impl` naming contract for
   DEC-022.
 - Registered in [`decisions/README.md`](../../doc-hipster-entity/architecture/decisions/README.md) with its
@@ -2272,12 +2272,12 @@ repeatedly.
 **Schedulable when:** 7.8 has landed and the emitted shape is settled.
 
 **Part one done 2026-10-03 — the pass half.** 7.8 landed (the two kinds are a type), so the pass exists and drives the
-generator: `IocRegeneration` in `project-automation` builds the model (the one step that reads sources, via
+generator: `IocRegeneration` in `devrig` builds the model (the one step that reads sources, via
 `IocGeneration.index`), hands it to each `ProjectGenerator` as a `ProjectContext`, and **writes** what they return.
 The line charter § 2.8 draws is now visible in the code — `IocGeneration` was split into `render` (metadata in, code
 out, writes nothing) and `write` (the pass's half) — and `IocProjectGenerator` is the first real implementation of the
 engine's project-scoped kind: it decides applicability from the model (`ContextReader.contextsIn`) rather than from
-the filesystem, and it cannot be handed a file. The dependency runs one way only: `project-automation` depends on
+the filesystem, and it cannot be handed a file. The dependency runs one way only: `devrig` depends on
 `hipster-ioc-tooling`, never the reverse (AGENTS.md § 1.1).
 
 **The hazard the step named is answered by measurement rather than by suppression:** a second pass over an unchanged
@@ -2304,7 +2304,7 @@ does not start another pass.
 The IoC side is proven the same way, in `IocRegenerationWatcherTest`: an edit to a context regenerates and the
 implementation appears; **a batch holding the generated implementations is recognised as that pass's echo and
 ignored** (one pass, not two); a save whose bytes are unchanged is a no-op; and a deletion is acted on.
-`project-automation` is 92 → **95 tests, 0 failures**, and the recorded gate is green with the cache on.
+`devrig` is 92 → **95 tests, 0 failures**, and the recorded gate is green with the cache on.
 
 **Both halves re-verified 2026-10-09, and the row ticked from this record.** The `[TBD]` it carried named two
 conditions, and both are now met and written down above: **7.8 landed** (the generator kinds are a type, so the pass
@@ -5470,7 +5470,7 @@ provably the same implementation.
   `--cached-only`, the write-nothing property, usage errors, and the module-root resolution including the stray nested
   `.jcodebuddy/` case), `StalenessWatchTest` **6 tests** — including the step's own acceptance line, *the watch entry and
   the CLI answer the same for the same tree*, which runs both and compares verdict, tier and exit code rather than each
-  against its own expectation. `project-automation` 15 tests green on the filtered run and the recorded `GATE` green over
+  against its own expectation. `devrig` 15 tests green on the filtered run and the recorded `GATE` green over
   the whole reactor.
 
 **One remainder, split rather than implied.** The step's later note also carries *"resolving class references inside the
@@ -5828,7 +5828,7 @@ in a fresh checkout with no daemon, no cache folder and no prior `scan`. Step 1.
 RPC/MCP routes; the CLI is the piece the decision names and nothing implements — there is no `metadata`
 command anywhere in the tree, which is why DEC-W008's amendment lists it as open.
 
-**Do:** add the command where DEC-W008 says it belongs (`project-automation`, which already hosts
+**Do:** add the command where DEC-W008 says it belongs (`devrig`, which already hosts
 `MetadataAnalysisRunner` and the provider). It prints the entry as JSON on stdout and exits non-zero when
 the file cannot be read. If it needs a launcher, that launcher is Bun JavaScript with JDK 25 pinned
 (AGENTS.md § 2: the script is JavaScript, the build step is Maven) — never a `.cmd`/`.sh`.
@@ -5842,12 +5842,12 @@ round-trips as the same JSON the RPC returns, and `GATE` stays green.
 **Done 2026-10-08 — `jcodebuddy metadata parse <file>` exists, and DEC-W008's "not implemented" item is closed.**
 
 - **What landed, in the module DEC-W008 names**: `hr.hrg.jcodebuddy.automation.cli.MetadataCli` in
-  `project-automation`, which calls `IndexMetadataProvider.parseSource` — the decision's own no-cache reference
+  `devrig`, which calls `IndexMetadataProvider.parseSource` — the decision's own no-cache reference
   path — and prints the `CacheEntry` as **one line of JSON**. The entry point a person types is
   `bun scripts/jcodebuddy.js metadata parse <file>`, a Bun launcher that resolves JDK 25 through
   `scripts/lib/toolchain.js`, compiles the module with its dependencies and runs the class from `target/classes`.
 - **The launcher follows `scripts/gen.js`, including its recorded refusals**: one
-  `-pl project-automation -am compile dependency:build-classpath` invocation, then `java -cp`. `mvn exec:java` is
+  `-pl devrig -am compile dependency:build-classpath` invocation, then `java -cp`. `mvn exec:java` is
   deliberately not used (a direct goal runs on every module in the reactor, and it resolves a `provided`
   dependency from `~/.m2` instead of the reactor), nothing is packaged, and nothing is installed — so the command
   works in a checkout **nobody has built**, which is what "fresh checkout" has to mean here. A first run costs a
@@ -5868,9 +5868,9 @@ round-trips as the same JSON the RPC returns, and `GATE` stays green.
 - **DEC-W008 is updated in three places**: the status note's item 4 is struck through and closed with what
   implements it; § *Manual-mode CLI* now records the invocation and the four choices (script/build split, bare
   one-line output, exit codes, writes nothing); and the follow-up item *"Choose the CLI module and packaging"* is
-  settled as `project-automation` + launcher-over-`target/classes`. The root [`README.md`](../../README.md)'s table of
+  settled as `devrig` + launcher-over-`target/classes`. The root [`README.md`](../../README.md)'s table of
   Bun commands gained the line, with the reason a bare `jcodebuddy` needs the script on `PATH` by choice.
-- **Measured**: `MetadataCliTest` **3 tests, 0 failures** (`bun scripts/mvn-jdk25.js -pl project-automation -am
+- **Measured**: `MetadataCliTest` **3 tests, 0 failures** (`bun scripts/mvn-jdk25.js -pl devrig -am
   verify`); the launcher run by hand against `.tmp/cli-scratch/PersonSummary.java` printed
   `{"hash":"2566d7dcfb48bb12","fullClassName":"demo.hr.PersonSummary","relativePath":".tmp/cli-scratch/PersonSummary.java","metadata":{…"hashAlgo":"wyhash64"…}}` with exit `0`, created nothing beside the source, and a
   missing file exited `2` with `cannot read …` on stderr; the **recorded `GATE`** (`bun scripts/mvn-jdk25.js`,
@@ -6526,7 +6526,7 @@ is now a check rather than an assumption.**
 - **Item 2 — the assumed list was verified, and it did not hold.** A global include is resolved against **each
   module's own basedir**, so a repository-relative path needs `../` repeated once per directory level. The list
   held a bare form and a `../../` form, which covered the root and the 24 depth-2 modules — and left
-  **`project-automation` (depth 1, and in the recorded gate set) and the three depth-3 modules
+  **`devrig` (depth 1, and in the recorded gate set) and the three depth-3 modules
   (`webview/core/webviewd`, `webview/core/webview-core`, `webview/eclipse/webview-eclipse`) resolving NOTHING**. A
   change under `scripts/` was therefore **invisible** to them: a cache entry could answer a build that never saw it,
   which is the F-47 failure this repository has a scar for. The list now carries a form per depth **that exists**
@@ -6554,7 +6554,7 @@ is now a check rather than an assumption.**
   the answer to the step's own `Done when` line: *"if I change file X, which modules rebuild?"*
 - **Measured**: the checker reports **30 modules, 24 includes, 0 dead entries, 0 blind modules** across depths 0–3;
   the **recorded gate passes with the cache on** and did a real rebuild of every module (tooling 14:19,
-  `project-automation` 28.9 s) because the config is itself an input; `LINKS` green.
+  `devrig` 28.9 s) because the config is itself an input; `LINKS` green.
 - **One thing this step did not do, named rather than implied**: it did not remove the four-module cache exclusion,
   and it did not prove that `${maven.multiModuleProjectDirectory}` interpolates. Both are recorded with the
   experiment that would settle each, in the file that owns them.

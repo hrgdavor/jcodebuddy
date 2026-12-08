@@ -55,7 +55,7 @@ class MetadataServerTest {
          * A transport-level stub, and deliberately not a Java parser.
          *
          * <p>The reference implementation of DEC-W008's {@code parse} is
-         * {@code project-automation}'s {@code SourceMetadataParser}, which sits in the module that has the
+         * {@code devrig}'s {@code SourceMetadataParser}, which sits in the module that has the
          * source reader (OpenRewrite's LST, DEC-030). Pulling that reader into this module's tests to
          * assert a JSON-RPC round trip would test the parser twice and the transport once. So the rule
          * here is fixed and trivial — the hash is the byte count, the metadata is the length and the text

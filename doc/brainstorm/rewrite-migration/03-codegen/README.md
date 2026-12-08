@@ -5,7 +5,7 @@ generator described here now exists, in place, in the module that owns it.
 
 > **Status: delivered, but not as this directory originally described it** (verified against the tree
 > 2026-09-22). The plan below this note proposed a *wrapper layer* in
-> `project-automation/src/main/java/hr/hrg/rewrite/tooling/` whose classes kept the JavaParser API
+> `devrig/src/main/java/hr/hrg/rewrite/tooling/` whose classes kept the JavaParser API
 > (`CompilationUnit` return type) while using OpenRewrite underneath, named `OpenRewrite*`. That layer was
 > never built: Phase 6 ported each caller to the OpenRewrite API directly, which is why no `OpenRewrite*`
 > class and no `hr/hrg/rewrite/**` package exists. The staging package that was to hold them was deleted

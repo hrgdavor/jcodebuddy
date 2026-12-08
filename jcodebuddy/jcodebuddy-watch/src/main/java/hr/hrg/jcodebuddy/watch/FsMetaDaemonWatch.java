@@ -26,7 +26,7 @@ import java.util.function.Consumer;
  *
  * <p>Only the daemon batches; this class never starts a watcher, never publishes a trio and never implements a
  * scheduler — {@code FORMAT.daemon.md} makes the Zig daemon the sole owner of all three. It is the watcher library's
- * own class (promoted from {@code project-automation} when the agent became a second consumer), so both the
+ * own class (promoted from {@code devrig} when the agent became a second consumer), so both the
  * regeneration loop and the agent subscribe with the same code.</p>
  */
 public final class FsMetaDaemonWatch implements AutoCloseable {

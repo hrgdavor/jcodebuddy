@@ -200,7 +200,7 @@ function preflight(model, repoPath, absolute, file) {
   out('');
   out('  `clean` is not optional: this repo records (note F-47) that a gate without it');
   out('  can be satisfied by the previous revision’s class files, which is how the');
-  out('  staging code in project-automation stayed "green" while broken.');
+  out('  staging code in devrig stayed "green" while broken.');
   out('');
   out(`  Then set the status in ${'`'}doc/brainstorm/rewrite-migration/06-migration/tracker.md${'`'}:`);
   out(`      - [>] ${repoPath}    # testing, once it compiles`);

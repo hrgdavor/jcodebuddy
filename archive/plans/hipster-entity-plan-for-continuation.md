@@ -16,7 +16,7 @@
 >   (`jcodebuddy/pom.xml`, `jcodebuddy/src/main/java/hr/hrg/hipster/jcodebuddy/…`).
 >   **No module by that name exists.** The dev-time orchestrator module
 >   in this repository is
->   [`project-automation/`](../../project-automation/), and the
+>   [`devrig/`](../../devrig/), and the
 >   entity code generator lives in
 >   [`hipster-entity/hipster-entity-tooling/`](../../hipster-entity/hipster-entity-tooling/).
 > - It contains a literal tooling artifact at the end of the file

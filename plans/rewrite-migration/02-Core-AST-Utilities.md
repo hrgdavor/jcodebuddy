@@ -151,7 +151,7 @@ Phase 6, where they are actually used: `TreeQueries` (traversal, kind, annotatio
 
 **Do not compile these sketches as they stand.** `02-utilities/util/TypeUtils.java` is written against
 `TypeTree`, `JType` and `JTypeParameter` — types that **exist nowhere in the repository**, and the same
-imagined API that made `project-automation`'s staging package fail to compile before it was deleted
+imagined API that made `devrig`'s staging package fail to compile before it was deleted
 (`MIGRATION-CAVEATS.md` § 4.3). They are design notes about *what* a utility layer needs, not a starting
 point; the LST's own types (`J.ParameterizedType`, `J.Identifier`, `J.Primitive`, `J.TypeParameter`) are
 what a real implementation uses, as `TreeQueries` and `TypeLiterals` do.

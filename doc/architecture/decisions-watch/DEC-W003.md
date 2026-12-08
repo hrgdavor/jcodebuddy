@@ -1,4 +1,4 @@
-# DEC-W003: Dev-time-only orchestrator boundary (project-automation)
+# DEC-W003: Dev-time-only orchestrator boundary (devrig)
 
 - Status: Accepted
 - Date: 2026-07-24
@@ -13,7 +13,7 @@
 
 ## Context
 
-The `project-automation` module is the dev-time orchestrator that wires together code generators from
+The `devrig` module is the dev-time orchestrator that wires together code generators from
 `java-watch-agent` and `hipster-entity-tooling`. It must remain completely isolated from production/runtime
 code to ensure that automation tooling is never packaged into the final application artifact.
 
@@ -21,10 +21,10 @@ Two corrections to the original text of this record, both found on 2026-09-26 by
 than the decision:
 
 1. **The original decision described a dependency that violated the rule it was stating.** It said
-   `java-watch-agent` depends on `project-automation`, and that `project-automation` exposes the
+   `java-watch-agent` depends on `devrig`, and that `devrig` exposes the
    `CodeGenerator<T>` and `CodeContext` API. Both were true, and together they meant a JCodeBuddy library
    had a compile dependency on a project's private dev-time assistant — see the new clause below. The
-   generator SPI now lives in `jcodebuddy-codegen-api`, and no module depends on `project-automation`.
+   generator SPI now lives in `jcodebuddy-codegen-api`, and no module depends on `devrig`.
 2. **The original decision covered only the *runtime dependency* half of the rule.** It said nothing about
    installation or deployment, so the module was installed into `~/.m2` by an ordinary `mvn install` —
    the command the repository's own README tells a newcomer to run — and nothing in this record was
@@ -34,7 +34,7 @@ than the decision:
 
 ## Decision
 
-`project-automation` is a **strictly private, dev-time-only module**. It is not a framework library and
+`devrig` is a **strictly private, dev-time-only module**. It is not a framework library and
 not a Layer 1 library: it is one project's own assistant, and nothing else may build against it.
 
 - **No other module may depend on it.** Not in this reactor, not in a sibling project, not from a driver
@@ -79,16 +79,16 @@ are therefore history rather than description, and they stay as written because 
   and the consumer that forced the promotion (`java-watch-agent`) stopped implementing it altogether in
   step 3.0s.
 
-What does **not** change: no module depends on `project-automation`, all four clauses above stand, and
-`ProjectAutomationIsolationTest` still enforces them. The dependency list in the Decision section was
+What does **not** change: no module depends on `devrig`, all four clauses above stand, and
+`DevRigIsolationTest` still enforces them. The dependency list in the Decision section was
 corrected rather than amended, because a list of what a module depends on is a fact about today rather
 than a finding with a date on it.
 
 ## Alternatives considered
 
-- **Making project-automation a Layer 3 app** — rejected because it would force generation tooling into
+- **Making devrig a Layer 3 app** — rejected because it would force generation tooling into
   the runtime classpath and risk packaging it in the final artifact.
-- **Merging project-automation into java-watch-agent** — rejected because it would make the agent
+- **Merging devrig into java-watch-agent** — rejected because it would make the agent
   dependent on generation orchestration logic, violating the single-responsibility boundary.
 - **Using a separate build profile** — rejected because the compile-scope isolation in Maven is cleaner
   and more enforceable than profile-based inclusion/exclusion.
@@ -109,21 +109,21 @@ than a finding with a date on it.
   the alternative is a published private module.
 - Follow-up: none outstanding. The original follow-up asked for "a CI check or `maven-enforcer` rule";
   this repository has no CI, so the check is a JUnit test instead —
-  `ProjectAutomationIsolationTest` in `hipster-entity-tooling` reads the POMs and fails the gate if a skip
+  `DevRigIsolationTest` in `hipster-entity-tooling` reads the POMs and fails the gate if a skip
   is removed, if a module declares a dependency on a private module, or if a publishing destination
   appears.
 
 ## Acceptance criteria
 
-- `project-automation` MUST NOT be a transitive dependency of any Layer 3 module.
-- **No module MUST declare a dependency on `project-automation`, in any scope, in any profile.** Asserted
-  by `ProjectAutomationIsolationTest.noModuleDependsOnAPrivateModule`.
-- **`project-automation` MUST skip both `maven-install-plugin` and `maven-deploy-plugin`.** Asserted by
-  `ProjectAutomationIsolationTest.everyPrivateModuleSkipsInstallAndDeploy`, which finds the module by
+- `devrig` MUST NOT be a transitive dependency of any Layer 3 module.
+- **No module MUST declare a dependency on `devrig`, in any scope, in any profile.** Asserted
+  by `DevRigIsolationTest.noModuleDependsOnAPrivateModule`.
+- **`devrig` MUST skip both `maven-install-plugin` and `maven-deploy-plugin`.** Asserted by
+  `DevRigIsolationTest.everyPrivateModuleSkipsInstallAndDeploy`, which finds the module by
   artifactId so a rename cannot hide it.
 - **No POM MUST declare a publishing destination that would let a private module leave the machine**
   (`distributionManagement`, `altDeploymentRepository`). Asserted by
-  `ProjectAutomationIsolationTest.noPublishingRouteBypassesTheSkip`.
+  `DevRigIsolationTest.noPublishingRouteBypassesTheSkip`.
 - All generators and automation configuration for *this* project MUST reside in this module; a reusable
   type MUST be promoted to a JCodeBuddy library instead.
-- No code that is part of the published application MUST be in `project-automation`.
+- No code that is part of the published application MUST be in `devrig`.

@@ -41,23 +41,23 @@ is real in the tree today.
 
 | Id   | Prerequisite                                                                | Done   |
 | ---- | --------------------------------------------------------------------------- | ------ |
-| P0-1 | Repair project-automation staging code so the module compiles               | yes    |
+| P0-1 | Repair devrig staging code so the module compiles                           | yes    |
 | P0-2 | Re-point the hr.hrg.rewrite package at the real OpenRewrite API             | yes    |
 | P0-6 | Repair java-watch-agent, which has never compiled                           | **no** |
 | P0-7 | metadata-server has a failing test that blocks every downstream module gate | **no** |
-| P0-3 | Add the OpenRewrite dependency set to project-automation                    | yes    |
+| P0-3 | Add the OpenRewrite dependency set to devrig                                | yes    |
 | P0-4 | Establish the clean-build baseline for every module in the queue            | **no** |
 | P0-5 | Reconcile the plan’s file list with the tree                                | **no** |
 
 ### P0-6 — Repair java-watch-agent, which has never compiled
 
-With `project-automation` compiling, `java-watch-agent`’s own breakage became visible and it is not a migration problem at all: **`FileChange` and `ToolContext` do not exist anywhere in the repository**, and `git log --all` shows they never did. `ActionToolAdapter` references both, as do `ActionEngine`, `ActionTool`, `HelloTool`, `RecordBuilderGenerator` and the three generator tools. There is also a Jackson 3 incompatibility in `AuditManager` (`ObjectMapper.enable(SerializationFeature)` no longer exists).
+With `devrig` compiling, `java-watch-agent`’s own breakage became visible and it is not a migration problem at all: **`FileChange` and `ToolContext` do not exist anywhere in the repository**, and `git log --all` shows they never did. `ActionToolAdapter` references both, as do `ActionEngine`, `ActionTool`, `HelloTool`, `RecordBuilderGenerator` and the three generator tools. There is also a Jackson 3 incompatibility in `AuditManager` (`ObjectMapper.enable(SerializationFeature)` no longer exists).
 
 *Evidence:* `git show HEAD:.../ActionToolAdapter.java` contains the same `FileChange` / `ToolContext` references as the working tree, so this predates every change in this migration. Measured: 6 compile errors in 2 files after the staging package was removed.
 
 ### P0-7 — metadata-server has a failing test that blocks every downstream module gate
 
-`MetadataServerTest.httpForyRoundTrip` fails with an HTTP 500, and `java-watch-agent` (and `project-automation`) depend on `metadata-server`, so no downstream `clean test` gate can pass. It fails in isolation — `mvn -pl metadata-server -am test` reproduces it with none of this migration’s changes on the classpath — so it is pre-existing and unrelated to the port, but it must be resolved or excluded before any module whose gate includes it can be called green.
+`MetadataServerTest.httpForyRoundTrip` fails with an HTTP 500, and `java-watch-agent` (and `devrig`) depend on `metadata-server`, so no downstream `clean test` gate can pass. It fails in isolation — `mvn -pl metadata-server -am test` reproduces it with none of this migration’s changes on the classpath — so it is pre-existing and unrelated to the port, but it must be resolved or excluded before any module whose gate includes it can be called green.
 
 *Evidence:* `mvn -o -pl metadata-server -am -Dmaven.compiler.useIncrementalCompilation=false test` → `Tests run: 5, Failures: 0, Errors: 1` — `MetadataServerTest.httpForyRoundTrip:155 » IO Server returned HTTP response code: 500 for URL: http://localhost:18291/api/fory`.
 
@@ -65,13 +65,13 @@ With `project-automation` compiling, `java-watch-agent`’s own breakage became 
 
 A port cannot be verified against a build that was already broken. Record the JavaParser-era result of `scripts\mvn-jdk25.cmd` per module before the first port, so a later failure is attributable.
 
-*Evidence:* Measured 2026-09-21: hipster-entity-tooling compiles clean on JDK 25 (`clean compile`, BUILD SUCCESS); project-automation does not (7 errors). jwa-builder and jwa-sidecar still need a recorded baseline.
+*Evidence:* Measured 2026-09-21: hipster-entity-tooling compiles clean on JDK 25 (`clean compile`, BUILD SUCCESS); devrig does not (7 errors). jwa-builder and jwa-sidecar still need a recorded baseline.
 
 ### P0-5 — Reconcile the plan’s file list with the tree
 
 The plan names paths that do not exist and omits files that do, so following it literally migrates the wrong set.
 
-*Evidence:* Listed: `webview/webview-jetbrains/src/main/java/hr/hrg/jetbrains/webview/HttpBridgeStartupActivity.java` and `webview/webview-jetbrains/src/main/java/hr/hrg/jetbrains/webview/JwaTextDocumentService.java` — neither exists; the real file is jwa-sidecar/src/main/java/hr/hrg/watch2/sidecar/JwaTextDocumentService.java. Also listed `hipster-entity/hipster-entity-tooling/.../validation/JavaParserTool.java` under test with an extra `validation/EnumCompactionCliTest.java`; the real JavaParserTool is main-source and there is exactly one EnumCompactionCliTest. Omitted entirely: the six files whose JavaParser use is fully qualified and therefore invisible to the plan’s own scan — ViewBuilderGenerator.java and meta/InterfaceInfo.java in main, plus AddonAndInheritanceTest, CompactionRoundTripTest, SourceReaderTest and validation/EnumCompactionCliTest in test. `project-automation` is listed as "all files using JavaParser", but its `hr.hrg.rewrite` package uses none.
+*Evidence:* Listed: `webview/webview-jetbrains/src/main/java/hr/hrg/jetbrains/webview/HttpBridgeStartupActivity.java` and `webview/webview-jetbrains/src/main/java/hr/hrg/jetbrains/webview/JwaTextDocumentService.java` — neither exists; the real file is jwa-sidecar/src/main/java/hr/hrg/watch2/sidecar/JwaTextDocumentService.java. Also listed `hipster-entity/hipster-entity-tooling/.../validation/JavaParserTool.java` under test with an extra `validation/EnumCompactionCliTest.java`; the real JavaParserTool is main-source and there is exactly one EnumCompactionCliTest. Omitted entirely: the six files whose JavaParser use is fully qualified and therefore invisible to the plan’s own scan — ViewBuilderGenerator.java and meta/InterfaceInfo.java in main, plus AddonAndInheritanceTest, CompactionRoundTripTest, SourceReaderTest and validation/EnumCompactionCliTest in test. `devrig` is listed as "all files using JavaParser", but its `hr.hrg.rewrite` package uses none.
 
 ## Dependency set
 
@@ -1177,7 +1177,7 @@ the wrong set. The differences:
 | `webview/webview-jetbrains/src/main/java/hr/hrg/jetbrains/webview/JwaTextDocumentService.java`    | the real file is `jwa-sidecar/src/main/java/hr/hrg/watch2/sidecar/JwaTextDocumentService.java` |
 | `hipster-entity/hipster-entity-tooling/src/test/java/.../validation/JavaParserTool.java`          | the real `JavaParserTool` is main-source, at `.../tooling/validation/JavaParserTool.java`      |
 | `validation/EnumCompactionCliTest.java` listed twice                                              | one file: `hipster-entity/hipster-entity-tooling/src/test/java/.../validation/EnumCompactionCliTest.java` |
-| `project-automation` — "all files using JavaParser"                                               | the `hr.hrg.rewrite` package uses no JavaParser and does not compile; it needs Phase-0 repair, not a port |
+| `devrig` — "all files using JavaParser"                                                           | the `hr.hrg.rewrite` package uses no JavaParser and does not compile; it needs Phase-0 repair, not a port |
 | (not listed)                                                                                      | seven files use JavaParser **fully qualified with no import**: `ViewBuilderGenerator.java` (main), `meta/InterfaceInfo.java` (main), |
 |                                                                                                   | `AddonAndInheritanceTest.java`, `CompactionRoundTripTest.java`, `SourceReaderTest.java`, `EnumCompactionCliTest.java`, and the `test` half of `DependencyBoundaryTest.java` |
 

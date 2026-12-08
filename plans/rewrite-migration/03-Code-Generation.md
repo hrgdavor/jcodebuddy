@@ -12,7 +12,7 @@ Phase 3 has been successfully implemented with wrapper classes that maintain Jav
 
 ### Wrapper Classes (JavaParser API Compatibility)
 
-All files created in `project-automation/src/main/java/hr/hrg/rewrite/tooling/`:
+All files created in `devrig/src/main/java/hr/hrg/rewrite/tooling/`:
 
 1. **OpenRewriteViewInterfaceGenerator.java** - Generates view interfaces
    - Maintains `CompilationUnit` API
@@ -47,7 +47,7 @@ All files created in `project-automation/src/main/java/hr/hrg/rewrite/tooling/`:
 
 ### Unit Tests
 
-All tests created in `project-automation/src/test/java/hr/hrg/rewrite/tooling/`:
+All tests created in `devrig/src/test/java/hr/hrg/rewrite/tooling/`:
 
 1. **OpenRewriteViewInterfaceGeneratorTest.java** - Tests for view interface generation
    - Entry point generation
@@ -162,11 +162,11 @@ Result result = OpenRewriteEntityMetadataGenerator.generate(
 Run all tests with:
 
 ```bash
-mvn test -pl project-automation
+mvn test -pl devrig
 ```
 
 Individual test classes are in:
-- `project-automation/src/test/java/hr/hrg/rewrite/tooling/`
+- `devrig/src/test/java/hr/hrg/rewrite/tooling/`
 
 ## Compliance
 
@@ -190,20 +190,20 @@ After completing Phase 3:
 ## Files Created
 
 ### Implementation Files
-- `project-automation/src/main/java/hr/hrg/rewrite/tooling/OpenRewriteViewInterfaceGenerator.java`
-- `project-automation/src/main/java/hr/hrg/rewrite/tooling/OpenRewriteViewBuilderGenerator.java`
-- `project-automation/src/main/java/hr/hrg/rewrite/tooling/OpenRewriteFieldBoilerplateGenerator.java`
-- `project-automation/src/main/java/hr/hrg/rewrite/tooling/OpenRewriteValidationGenerator.java`
-- `project-automation/src/main/java/hr/hrg/rewrite/tooling/OpenRewriteEntityMetadataGenerator.java`
-- `project-automation/src/main/java/hr/hrg/rewrite/tooling/OpenRewriteTypeLiterals.java`
+- `devrig/src/main/java/hr/hrg/rewrite/tooling/OpenRewriteViewInterfaceGenerator.java`
+- `devrig/src/main/java/hr/hrg/rewrite/tooling/OpenRewriteViewBuilderGenerator.java`
+- `devrig/src/main/java/hr/hrg/rewrite/tooling/OpenRewriteFieldBoilerplateGenerator.java`
+- `devrig/src/main/java/hr/hrg/rewrite/tooling/OpenRewriteValidationGenerator.java`
+- `devrig/src/main/java/hr/hrg/rewrite/tooling/OpenRewriteEntityMetadataGenerator.java`
+- `devrig/src/main/java/hr/hrg/rewrite/tooling/OpenRewriteTypeLiterals.java`
 
 ### Test Files
-- `project-automation/src/test/java/hr/hrg/rewrite/tooling/OpenRewriteViewInterfaceGeneratorTest.java`
-- `project-automation/src/test/java/hr/hrg/rewrite/tooling/OpenRewriteViewBuilderGeneratorTest.java`
-- `project-automation/src/test/java/hr/hrg/rewrite/tooling/OpenRewriteFieldBoilerplateGeneratorTest.java`
-- `project-automation/src/test/java/hr/hrg/rewrite/tooling/OpenRewriteValidationGeneratorTest.java`
-- `project-automation/src/test/java/hr/hrg/rewrite/tooling/OpenRewriteEntityMetadataGeneratorTest.java`
-- `project-automation/src/test/java/hr/hrg/rewrite/tooling/OpenRewriteTypeLiteralsTest.java`
+- `devrig/src/test/java/hr/hrg/rewrite/tooling/OpenRewriteViewInterfaceGeneratorTest.java`
+- `devrig/src/test/java/hr/hrg/rewrite/tooling/OpenRewriteViewBuilderGeneratorTest.java`
+- `devrig/src/test/java/hr/hrg/rewrite/tooling/OpenRewriteFieldBoilerplateGeneratorTest.java`
+- `devrig/src/test/java/hr/hrg/rewrite/tooling/OpenRewriteValidationGeneratorTest.java`
+- `devrig/src/test/java/hr/hrg/rewrite/tooling/OpenRewriteEntityMetadataGeneratorTest.java`
+- `devrig/src/test/java/hr/hrg/rewrite/tooling/OpenRewriteTypeLiteralsTest.java`
 
 ### Documentation
 - `doc/brainstorm/rewrite-migration/03-codegen/README.md`

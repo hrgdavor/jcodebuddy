@@ -36,8 +36,8 @@ come from javac; writes are text splices through the repository's `SourceSplicer
 
 | Library                                                | Version                          | Scope / where                                                     | Why it is here |
 | ------------------------------------------------------ | -------------------------------- | ----------------------------------------------------------------- | -------------- |
-| **fs-meta** (`hr.hrg:fs-meta`)                         | 0.3.6 / 0.3.7 (module-dependent) | compile; project-automation, hipster-entity-tooling, watch client | The shared Zig daemon and its Java client: one watcher/stream for the project instead of a private `WatchService` per tool. |
-| **gitignore** (`hr.hrg:gitignore`)                     | 0.3.3 / 0.3.5                    | compile; jcodebuddy-watch, project-automation                     | Git's wildmatch/`.gitignore` semantics, the only wildcard syntax accepted by this repository (DEC-051). No glob dialect is used. |
+| **fs-meta** (`hr.hrg:fs-meta`)                         | 0.3.6 / 0.3.7 (module-dependent) | compile; devrig, hipster-entity-tooling, watch client             | The shared Zig daemon and its Java client: one watcher/stream for the project instead of a private `WatchService` per tool. |
+| **gitignore** (`hr.hrg:gitignore`)                     | 0.3.3 / 0.3.5                    | compile; jcodebuddy-watch, devrig                                 | Git's wildmatch/`.gitignore` semantics, the only wildcard syntax accepted by this repository (DEC-051). No glob dialect is used. |
 | **WyHash** (`hr.hrg:wyhash`)                           | 1.0.0                            | compile; agent and frozen watch core                              | Fast content hashing for change detection and cache identities; it is the hash used by the legacy metadata cache. |
 | **Directory Watcher** (`io.methvin:directory-watcher`) | 0.18.0                           | compile; frozen `watch/java-watch-*`                              | The old watch group's Java watcher. It remains only because that group is frozen; new watching work uses fs-meta. |
 

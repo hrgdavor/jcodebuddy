@@ -21,8 +21,8 @@ an **interactive or advanced page** uses jsx6; a relations/diagram page uses jsx
 | ------------------------------------------------------------- | ----------------------- | ----------------------------------------- | -------------------------- | ------------------------------------------------------------------------------------ |
 | Entity reference page (`scripts/entity-html`)                 | vanilla, self-contained | no bundler                                | **allowed**                | The explicit minimal-report class; `HtmlRenderBoundaryTest` keeps it framework-free. |
 | Merge review (`merge-java/review`)                            | jsx6 + signal           | esbuild, local checkout aliases           | **compliant**              | Per-conflict review, edit/accept/reject, export; the advanced-page class.            |
-| Entity browser (`project-automation/entity-browser`)          | jsx6                    | esbuild, shared jsx6 assets               | **compliant**              | Record navigation, filtering and drill-down; the recorded served-page exception.     |
-| Compiler console (`project-automation/compiler-console`)      | jsx6                    | esbuild, local checkout aliases           | **compliant as a page**    | Live `/api/tools` console; **standalone gap**: it has no `file://` path, unlike a self-contained report. |
+| Entity browser (`devrig/entity-browser`)                      | jsx6                    | esbuild, shared jsx6 assets               | **compliant**              | Record navigation, filtering and drill-down; the recorded served-page exception.     |
+| Compiler console (`devrig/compiler-console`)                  | jsx6                    | esbuild, local checkout aliases           | **compliant as a page**    | Live `/api/tools` console; **standalone gap**: it has no `file://` path, unlike a self-contained report. |
 | Hipster IoC graph (`hipster-ioc/hipster-ioc-graph`)           | jsx6 + nodditor         | copied sources + checkout bundle, inlined | **compliant**              | The diagram/relations class; no network at view time.                                |
 | ChatApp client (`proto/entity-ioc-playground/chatapp-client`) | jsx6                    | esbuild, local checkout aliases           | **compliant**              | Interactive forms and live chat; a server-backed application client, not a report.   |
 | Markdown app (`scripts/app-markdown.js`)                      | vanilla                 | no bundler                                | **allowed, watch item**    | Document shell and file viewer; now also carries hash routing and the SPA hook. It remains simple enough for vanilla, but it is the first page to migrate when the design system lands. |
@@ -88,9 +88,9 @@ and navigation adapter.
 ### Package boundary
 
 Proposed home: **`webview/ui/`**, package name **`@jcodebuddy/ui`** (private until it is deliberately
-published). It is a reusable JCodeBuddy library, not a `project-automation` module and not a
+published). It is a reusable JCodeBuddy library, not a `devrig` module and not a
 driver project's private code. It consumes jsx6 through the local checkout and does not depend on
-any `project-automation`.
+any `devrig`.
 
 The package should own:
 

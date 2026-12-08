@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * Ingest a tool's standalone UI into a project-automation app according to the project's
+ * Ingest a tool's standalone UI into a devrig app according to the project's
  * `.jcodebuddy/conf/agent.json` UI mode.
  *
  * <p>Modes are the plan's contract: `standalone` emits the page, `integrated` emits only the

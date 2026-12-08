@@ -7,7 +7,7 @@ import java.util.Set;
  *
  * <p>{@link FsMetaDaemonWatch} produces it from an fs-meta daemon subscription, where a protocol replay refusal
  * becomes {@code overflow} — the "the set may be incomplete, run a full pass" signal. This is the public batch type of
- * the module: the project-automation regeneration loop and the agent's {@code ProjectWatcher} both consume it. Paths
+ * the module: the devrig regeneration loop and the agent's {@code ProjectWatcher} both consume it. Paths
  * are relative to the watched root, POSIX-separated.</p>
  *
  * <p>There is no second producer. The daemon owns the batch boundary, so a client never starts a {@code WatchService}

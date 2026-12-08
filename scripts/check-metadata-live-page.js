@@ -13,8 +13,8 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { spawn, spawnSync } from 'node:child_process'
 import { createServer } from 'node:net'
-import { startMetadataServer } from '../project-automation/metadata/server.js'
-import { publishReport } from '../project-automation/metadata/publish.js'
+import { startMetadataServer } from '../devrig/metadata/server.js'
+import { publishReport } from '../devrig/metadata/publish.js'
 
 const REPO_ROOT = resolve(import.meta.dir, '..')
 const PAGE = resolve(process.argv[2] ?? join(REPO_ROOT,

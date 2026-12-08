@@ -35,7 +35,7 @@ zig-watch-scp/build_output.txt
 java-watch-scp/bad.conf
 
 # JCodeBuddy tool output. A `.jcodebuddy/` directory appears only in modules that apply
-# `project-automation`, and each one carries its own .gitignore as the authority (see
+# `devrig`, and each one carries its own .gitignore as the authority (see
 # hipster-entity-example/.jcodebuddy/README.md and
 # doc-hipster-entity/architecture/decisions/DEC-026.md). These entries are the
 # belt-and-braces net for the root and for any module that forgets its own; the tracked

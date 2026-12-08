@@ -1,6 +1,6 @@
 # What lives in `.jcodebuddy/`, and what may be committed
 
-A `.jcodebuddy/` directory means **this module applies `project-automation`**. It is per-module — never a
+A `.jcodebuddy/` directory means **this module applies `devrig`**. It is per-module — never a
 repository-wide default — and a module that does not use the tooling has none. The directory holds reports,
 indexes, caches and host state produced by the JCodeBuddy ecosystem; it does not hold generated program
 source.

@@ -34,7 +34,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * {@link FsMetaDaemonDiscovery.Attach#problem()} and stay inactive. The dispatch case runs against a fake daemon on a
  * real Unix socket (the same fixture shape {@code jcodebuddy-watch}'s {@code FsMetaDaemonWatchTest} uses), so no
  * native binary is needed; the opt-in native integration stays where {@code FSMETA_BIN} already gates it
- * ({@code FsMetaClientDaemonTest} and project-automation's {@code WatchedRegenerationDaemonTest}).</p>
+ * ({@code FsMetaClientDaemonTest} and devrig's {@code WatchedRegenerationDaemonTest}).</p>
  */
 class ProjectWatcherTest {
 

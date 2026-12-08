@@ -34,7 +34,7 @@
  *   descriptor a host discovers, and the newline-delimited JSON-RPC framing. A change to that framing or to a
  *   descriptor field is a change every endpoint and every proxy has to follow, so its round-trip tests belong to
  *   the gate rather than to whichever consumer notices first.
- * - `project-automation` is the dev-time pass, and since 3.0j it is the first caller of the per-file cache
+ * - `devrig` is the dev-time pass, and since 3.0j it is the first caller of the per-file cache
  *   (DEC-041) — the module where "a warm rebuild parses nothing" stops being an engine-level claim.
  * - `hipster-ioc-api` and `hipster-ioc-tooling` are the generator's API and its model-driven implementation
  *   (step 3.0e part two): the generator parses nothing now, so the tooling's tests are the ones that notice if
@@ -77,7 +77,7 @@ export const GATE_MODULES = [
   'hipster-ioc-api',
   'hipster-ioc-tooling',
   'hipster-ioc-test',
-  'project-automation',
+  'devrig',
 ].join(',');
 
 /**

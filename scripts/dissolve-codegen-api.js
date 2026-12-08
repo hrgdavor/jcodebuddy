@@ -3,7 +3,7 @@
  * Step 3.0i: dissolve `jcodebuddy-codegen-api` into the engine (DEC-037 decision 2).
  *
  * WHAT THE MODULE WAS, AND WHAT IT BECOMES. It held exactly five types, promoted out of
- * `project-automation` so that `java-watch-agent` (a JCodeBuddy library) could implement a generator
+ * `devrig` so that `java-watch-agent` (a JCodeBuddy library) could implement a generator
  * without depending on a project's private dev-time assistant (AGENTS.md § 1.1, DEC-W003). DEC-037
  * decision 2 dissolves it, and the five types are **not one thing**:
  *
@@ -164,7 +164,7 @@ let rootPom = readFileSync(rootPomPath, 'utf8');
 // now, so it moves onto core rather than being deleted with the module it was written for.
 const moduleBlock = withEol(rootPom, `        <!-- The generator SPI: what a code generator is, the context it is handed, and how it resolves
              a type. A leaf library, and the reason it exists is a rule rather than a feature — a tool
-             that generates code must not have to depend on anybody's \`project-automation\` to do it.
+             that generates code must not have to depend on anybody's \`devrig\` to do it.
              See the module's POM and AGENTS.md § 1. -->
         <module>jcodebuddy/jcodebuddy-core</module>
         <module>jcodebuddy/jcodebuddy-codegen-api</module>
@@ -175,7 +175,7 @@ if (rootPom.includes(moduleBlock)) {
         `        <!-- The engine, and since 2026-10-03 also the home of the generator SPI (step 3.0i,
              DEC-037 decision 2): what a code generator is, the context it is handed, and how it
              resolves a type. The reason it is a library rather than a project's own is a rule, not a
-             feature — a tool that generates code must not depend on anybody's \`project-automation\`. -->
+             feature — a tool that generates code must not depend on anybody's \`devrig\`. -->
         <module>jcodebuddy/jcodebuddy-core</module>
 `), 'the root POM module list');
 } else {
@@ -200,7 +200,7 @@ if (!dryRun) writeFileSync(rootPomPath, rootPom);
 // ── 5. the consumers: what each one depended on the artifact for ───────────────────────────────────────
 // `hipster-ioc-tooling` already declares `jcodebuddy-core` (for `GeneratedCodeMarkers`), so its entry is
 // dropped rather than re-pointed — a second, duplicate dependency on the same artifact is a POM smell and
-// Maven says so. `project-automation` reaches the engine only transitively today (through
+// Maven says so. `devrig` reaches the engine only transitively today (through
 // `hipster-entity-tooling`), which is how it already uses `SourceReader`/`TreeQueries`; naming the engine
 // is both the honest replacement for the SPI it needed and the fix for that transitive reach.
 // Each entry is the text to find and the text to leave, in LF form; the file's own line endings are
@@ -211,7 +211,7 @@ const consumers = [
         file: 'hipster-ioc/hipster-ioc-tooling/pom.xml',
         mode: 'drop-and-merge-comment',
         find: `        <!--
-            The generator SPI, from the shared library rather than from \`project-automation\`.
+            The generator SPI, from the shared library rather than from \`devrig\`.
 
             \`IocContextGenerator\` is a \`CodeGenerator\`, so the dev-time pass can offer it to every file
             without knowing what it is for, and a watch agent can apply its output through an editor. That
@@ -236,7 +236,7 @@ const consumers = [
 `,
     },
     {
-        file: 'project-automation/pom.xml',
+        file: 'devrig/pom.xml',
         mode: 'replace',
         find: `        <!--
             The generator SPI, which is a shared library and not this module's own. It lives in
@@ -269,9 +269,9 @@ const consumers = [
         file: 'jcodebuddy/jcodebuddy-agent/pom.xml',
         mode: 'comment-only',
         find: `        <!--
-            The generator SPI, from the shared library rather than from \`project-automation\`.
+            The generator SPI, from the shared library rather than from \`devrig\`.
 
-            This dependency used to name \`project-automation\`, which was wrong twice over: a JCodeBuddy
+            This dependency used to name \`devrig\`, which was wrong twice over: a JCodeBuddy
             library must never depend on a project's private dev-time assistant, and that module must
             never be installed or deployed. The dependency was only satisfiable because that artifact
             was being installed into the local repository, so the two faults concealed each other.
@@ -282,7 +282,7 @@ const consumers = [
         leave: `        <!--
             This module declares no generator SPI, and the comment that used to sit here described one it
             had already stopped having. The history is worth keeping straight: the class that forced the SPI
-            out of \`project-automation\` was \`ActionToolAdapter\`, a bridge from the watcher's own
+            out of \`devrig\` was \`ActionToolAdapter\`, a bridge from the watcher's own
             \`ActionTool\` port to the JCodeBuddy \`CodeGenerator\` SPI — and step 3.0s deleted it, because
             nothing used it but its own test. Step 3.0i then dissolved the SPI's module into the engine.
             This module is not a consumer: its code-action tools drive \`jwa-builder\`'s processors directly.

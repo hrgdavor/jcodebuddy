@@ -458,8 +458,8 @@ export const QUEUE = {
       'nothing in this repository calls it.',
   },
 
-  // -------------------------------------------------------- project automation
-  // No QUEUE entries for project-automation. The `hr.hrg.rewrite` staging package
+  // -------------------------------------------------------- automation
+  // No QUEUE entries for devrig. The `hr.hrg.rewrite` staging package
   // contains no `com.github.javaparser` reference at all — it was written against
   // a mixture of OpenRewrite and invented types — so it is not migration work.
   // It is Phase-0 repair work; see PREREQUISITES P0-1..P0-3 below. Note the trap
@@ -656,7 +656,7 @@ export const ALLOWLIST = {
       'about what the port replaced. No `com.github.javaparser` reference.',
     deferredTo: 'Never, for the same reason as ClassMemberProcessor.',
   },
-  'project-automation/src/main/java/hr/hrg/rewrite/**': {
+  'devrig/src/main/java/hr/hrg/rewrite/**': {
     status: 'exempt',
     reason:
       'The staged ports. Every file here is already written against OpenRewrite and ' +
@@ -833,7 +833,7 @@ export const DEPENDENCIES = [
 export const PREREQUISITES = [
   {
     id: 'P0-1',
-    title: 'Repair project-automation staging code so the module compiles',
+    title: 'Repair devrig staging code so the module compiles',
     why:
       'A clean compile of the module fails. Stale class files made a plain ' +
       '`compile` report success ("Nothing to compile - all classes are up to ' +
@@ -858,22 +858,22 @@ export const PREREQUISITES = [
       'eight types that exist nowhere — `TypeTree`, `ClassTree`, `MethodTree`, `FieldTree`, ' +
       '`AnnotationTree`, `EnumDeclarationTree`, `CodeResolver`, `ViewMetaImpl`. Repairing it would have ' +
       'meant rewriting 14 files against an API none of them had seen. Two measurements made deletion ' +
-      'the right answer rather than a shortcut: nothing outside `project-automation` referenced the ' +
+      'the right answer rather than a shortcut: nothing outside `devrig` referenced the ' +
       'package (only `doc/` and `plans/` notes did, and they are migration artifacts), and ' +
-      '`project-automation`’s own live classes did not reference it either — its six staging tests ' +
+      '`devrig`’s own live classes did not reference it either — its six staging tests ' +
       'were the only callers. The behaviour it was reaching for already exists, ported and tested, in ' +
       '`hipster-entity-tooling`.',
     evidence:
-      'Removed: 24 main files plus 6 staging tests (`project-automation/src/{main,test}/java/hr/hrg/rewrite`). ' +
-      '`mvn -pl project-automation -am clean test` → BUILD SUCCESS for the module (13 live sources). ' +
-      'This also unblocked `java-watch-agent`, which depends on the `project-automation` artifact.',
+      'Removed: 24 main files plus 6 staging tests (`devrig/src/{main,test}/java/hr/hrg/rewrite`). ' +
+      '`mvn -pl devrig -am clean test` → BUILD SUCCESS for the module (13 live sources). ' +
+      'This also unblocked `java-watch-agent`, which depends on the `devrig` artifact.',
     done: true,
   },
   {
     id: 'P0-6',
     title: 'Repair java-watch-agent, which has never compiled',
     why:
-      'With `project-automation` compiling, `java-watch-agent`’s own breakage became visible and it is ' +
+      'With `devrig` compiling, `java-watch-agent`’s own breakage became visible and it is ' +
       'not a migration problem at all: **`FileChange` and `ToolContext` do not exist anywhere in the ' +
       'repository**, and `git log --all` shows they never did. `ActionToolAdapter` references both, as ' +
       'do `ActionEngine`, `ActionTool`, `HelloTool`, `RecordBuilderGenerator` and the three generator ' +
@@ -890,7 +890,7 @@ export const PREREQUISITES = [
     title: 'metadata-server has a failing test that blocks every downstream module gate',
     why:
       '`MetadataServerTest.httpForyRoundTrip` fails with an HTTP 500, and `java-watch-agent` (and ' +
-      '`project-automation`) depend on `metadata-server`, so no downstream `clean test` gate can pass. ' +
+      '`devrig`) depend on `metadata-server`, so no downstream `clean test` gate can pass. ' +
       'It fails in isolation — `mvn -pl metadata-server -am test` reproduces it with none of this ' +
       'migration’s changes on the classpath — so it is pre-existing and unrelated to the port, but it ' +
       'must be resolved or excluded before any module whose gate includes it can be called green.',
@@ -902,15 +902,15 @@ export const PREREQUISITES = [
   },
   {
     id: 'P0-3',
-    title: 'Add the OpenRewrite dependency set to project-automation',
+    title: 'Add the OpenRewrite dependency set to devrig',
     why:
-      '**No longer required.** The only thing in `project-automation` that needed OpenRewrite was the ' +
+      '**No longer required.** The only thing in `devrig` that needed OpenRewrite was the ' +
       '`hr.hrg.rewrite` staging package, which has been deleted (P0-2). The module’s 13 live sources ' +
       'compile and test without any OpenRewrite artifact, and its `javaparser-core` dependency went ' +
       'with the package — nothing else in the module imported JavaParser.',
     evidence:
-      '`mvn -o -pl project-automation -am -Dmaven.compiler.useIncrementalCompilation=false clean test` ' +
-      '→ BUILD SUCCESS; `project-automation/pom.xml` no longer declares `javaparser-core`.',
+      '`mvn -o -pl devrig -am -Dmaven.compiler.useIncrementalCompilation=false clean test` ' +
+      '→ BUILD SUCCESS; `devrig/pom.xml` no longer declares `javaparser-core`.',
     done: true,
   },
   {
@@ -922,7 +922,7 @@ export const PREREQUISITES = [
       'first port, so a later failure is attributable.',
     evidence:
       'Measured 2026-09-21: hipster-entity-tooling compiles clean on JDK 25 ' +
-      '(`clean compile`, BUILD SUCCESS); project-automation does not (7 errors). ' +
+      '(`clean compile`, BUILD SUCCESS); devrig does not (7 errors). ' +
       'jwa-builder and jwa-sidecar still need a recorded baseline.',
     done: false,
   },
@@ -944,7 +944,7 @@ export const PREREQUISITES = [
       'therefore invisible to the plan’s own scan — ' +
       'ViewBuilderGenerator.java and meta/InterfaceInfo.java in main, plus ' +
       'AddonAndInheritanceTest, CompactionRoundTripTest, SourceReaderTest and ' +
-      'validation/EnumCompactionCliTest in test. `project-automation` is listed as ' +
+      'validation/EnumCompactionCliTest in test. `devrig` is listed as ' +
       '"all files using JavaParser", but its `hr.hrg.rewrite` package uses none.',
     done: false,
   },

@@ -12,7 +12,7 @@ Code generators should to work together, sharing state and context to produce co
 
 ## Project Scope & Current State
 
-JCodeBuddy is designed as a **project automation and boilerplate generation** engine for Java. Its primary purpose is to eliminate repetitive coding tasks by generating and synchronizing code structures based on project configuration.
+JCodeBuddy is designed as a **code automation and boilerplate generation** engine for Java. Its primary purpose is to eliminate repetitive coding tasks by generating and synchronizing code structures based on project configuration.
 
 The project is currently in **early development**. What was originally intended as separate ecosystem projects — namely the **`hipster-entity`** (entity/DTO generation) and **`hipster-ioc`** (dependency injection container) modules — are temporarily integrated into this repository for faster iteration. Both modules are designed to use JCodeBuddy as their development-assistance engine, leveraging the cooperative code generation and live-watch capabilities to drive their own scaffolding and infrastructure code.
 
@@ -29,21 +29,21 @@ So the default answer to "this project cannot be built the way it should be" is 
 the project" — it is to change JCodeBuddy. A workaround hides the gap, and the gap is the deliverable.
 
 **No compatibility promise is made before the major release.** APIs, generated output shape, metadata
-formats and the `project-automation` conventions may all change without a deprecation cycle, and updating
+formats and the `devrig` conventions may all change without a deprecation cycle, and updating
 the affected driver project belongs to the same change rather than to follow-up work. What this is *not* is
 a licence to leave JCodeBuddy broken: the recorded gate still has to pass.
 
 The producer-side detail — what a change here owes a driver project, and which rules bind only JCodeBuddy —
 is in [`doc/AGENTS.md`](../doc/AGENTS.md) and [`proto/AGENTS.md`](../proto/AGENTS.md).
 
-## `project-automation` Architectural Convention
+## `devrig` Architectural Convention
 
 The project recommends a **multi-module Maven structure** to incentivize modularity and maintain a clear separation of concerns:
 *   **`app` module**: Houses the primary business logic and main codebase.
 *   **Additional modules**: Users are encouraged to split their domain and infrastructure into separate modules.
-*   **`project-automation` module**: A dedicated, recognizable module in every project that serves as the **dev-time orchestrator** for the project's custom tooling. **This module is active only during development and does not participate in the project's packaged artifact.** It defines all automation behavior: when and how generators run (on demand, live while watching, or via LSP sidecar), what gets generated, and how toolsets are configured. Every project that uses JCodeBuddy must have exactly one `project-automation` module.
+*   **`devrig` module**: A dedicated, recognizable module in every project that serves as the **dev-time orchestrator** for the project's custom tooling. **This module is active only during development and does not participate in the project's packaged artifact.** It defines all automation behavior: when and how generators run (on demand, live while watching, or via LSP sidecar), what gets generated, and how toolsets are configured. Every project that uses JCodeBuddy must have exactly one `devrig` module.
 
-The `project-automation` module can either be a standalone project folder inside the Maven project using JCodeBuddy or a dedicated module within a multimodule setup. Its sole purpose is to contain all automation code and configuration for the project — no code that needs to ship in the published application should reside here, as its function is purely to assist development. 
+The `devrig` module can either be a standalone project folder inside the Maven project using JCodeBuddy or a dedicated module within a multimodule setup. Its sole purpose is to contain all automation code and configuration for the project — no code that needs to ship in the published application should reside here, as its function is purely to assist development. 
 
 > In 2026 context, think of it more like SKILLS folder for agents.
 
@@ -52,10 +52,10 @@ The `project-automation` module can either be a standalone project folder inside
 To solve the "recursion problem" (the fact that JCodeBuddy uses itself to be built), a clear naming distinction has been established to prevent confusion for both human developers and AI coding agents:
 
 1.  **The Tool (`JCodeBuddy`)**: The framework/library providing the engine, the OpenRewrite-based source readers and splicers, and the watching APIs.
-2.  **The Implementation (`project-automation`)**: The project-specific module where the tool is applied. **This is never packaged into the final deliverable.** It is the project's "brain" for defining automation behavior (used here, and suggested name for projects using JCodeBuddy).
+2.  **The Implementation (`devrig`)**: The project-specific module where the tool is applied. **This is never packaged into the final deliverable.** It is the project's "brain" for defining automation behavior (used here, and suggested name for projects using JCodeBuddy).
 
 ### Dev-Time Only Guarantee
-`project-automation` classes and dependencies do **not** participate when the project is packaged. The runtime application (the `app` module and friends) depends only on the released JCodeBuddy framework libraries. The `project-automation` module is the developer's customization layer that tells JCodeBuddy *what* to build, *when* to build it, and *how* to watch for changes.
+`devrig` classes and dependencies do **not** participate when the project is packaged. The runtime application (the `app` module and friends) depends only on the released JCodeBuddy framework libraries. The `devrig` module is the developer's customization layer that tells JCodeBuddy *what* to build, *when* to build it, and *how* to watch for changes.
 
 ## Building and Testing
 
@@ -116,7 +116,7 @@ and neither is a prerequisite for the generator:
 | ----------------- | ---------- | ------------------------------------- |
 | **The pass**      | `java -cp … EntityMetadataGenerator …`, or the `bun scripts/gen.js` wrapper around it. Run it whenever you want the generated source refreshed. | **Required.** This is the whole tool. |
 | **Watch mode**    | The same pass, run continuously: `bun scripts/gen.js watch` (`EntityRegenerationWatcher`) regenerates after each save, so generated output keeps up with your edits without you asking. | Optional, and worth it — this is the normal development loop. Still just the generator, triggered by a file watcher. |
-| **Sidecar / LSP** | IDE integration *on top of* watch mode: in-editor diagnostics, code actions, hover for the class-file header, divergence warnings. The `project-automation` module is the conventional home for it. | **Purely a user-friendliness expansion.** Not implemented for the entity generator in this repository; the pipeline above works fully without it. |
+| **Sidecar / LSP** | IDE integration *on top of* watch mode: in-editor diagnostics, code actions, hover for the class-file header, divergence warnings. The `devrig` module is the conventional home for it. | **Purely a user-friendliness expansion.** Not implemented for the entity generator in this repository; the pipeline above works fully without it. |
 
 The important part of that table is the boundary between the last two rows: **watch mode is
 JCodeBuddy's own live loop, not a sidecar feature.** A sidecar consumes what watch mode already

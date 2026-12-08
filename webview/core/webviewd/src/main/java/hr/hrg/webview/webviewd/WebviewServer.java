@@ -493,7 +493,7 @@ public final class WebviewServer implements AutoCloseable {
      * <ul>
      *   <li>{@code /reports/<id>/...} — a report page and its metadata;</li>
      *   <li>{@code /source/...} — project sources, read-only;</li>
-     *   <li>{@code /lib/...} — project-automation bundles and shared assets.</li>
+     *   <li>{@code /lib/...} — devrig bundles and shared assets.</li>
      * </ul>
      * All reads go through {@link PageServer}'s project jail and the same origin/token rule as a page.
      */

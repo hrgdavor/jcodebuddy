@@ -23,7 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * missing daemon being a normal, explained answer rather than an exception.</p>
  *
  * <p>Lives in {@code jcodebuddy-watch} with the class it tests: discovery was promoted out of
- * {@code project-automation} when the agent became a second consumer.</p>
+ * {@code devrig} when the agent became a second consumer.</p>
  */
 class FsMetaDaemonDiscoveryTest {
 

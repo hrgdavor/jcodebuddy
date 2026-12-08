@@ -52,7 +52,7 @@ com.github.javaparser.JavaParser     // JavaParser's parser  — the source
 They share a simple name. Consequences:
 
 - A `grep javaparser` (case-insensitive) reports every already-migrated file as
-  unmigrated. The whole `project-automation` staging package is that false
+  unmigrated. The whole `devrig` staging package is that false
   positive.
 - The two must never be wildcard-imported together. Import `JavaParser` from
   exactly one of them, or write the other fully qualified.
@@ -61,7 +61,7 @@ They share a simple name. Consequences:
 
 ### 1.2 There is no `TypeTree`, `MethodTree`, `ClassTree` or `InterfaceTree`
 
-An earlier phase generated `project-automation/src/main/java/hr/hrg/rewrite/**`
+An earlier phase generated `devrig/src/main/java/hr/hrg/rewrite/**`
 against an OpenRewrite API that **does not exist**. The real names are the `J.*`
 node types. If you see one of those invented names, you are looking at code that
 has never compiled — see § 6.
@@ -482,7 +482,7 @@ page, which also documents `JavaTemplate` and the debugger approach.
 ## 6. Prerequisites: fix these before porting — RESOLVED
 
 > **Resolved (2026-09-22), and not by repairing them.** The staging package was **deleted** rather than
-> fixed: nothing outside `project-automation` referenced it, and `project-automation`'s own live classes
+> fixed: nothing outside `devrig` referenced it, and `devrig`'s own live classes
 > did not either — so the "Phase-0 repair work" this section describes turned out to be a deletion.
 > `MIGRATION-CAVEATS.md` § 4.3 records the two measurements that justified it. The second prerequisite
 > below (the plan's file list) was handled as described: `Checklist.md` became the work list. What
@@ -495,7 +495,7 @@ against a build that was already broken.
 
 ### The staging code does not compile
 
-`project-automation/src/main/java/hr/hrg/rewrite/**` fails `clean compile` with 7
+`devrig/src/main/java/hr/hrg/rewrite/**` fails `clean compile` with 7
 errors. Two are syntax errors, which is why the rest are invisible:
 
 - `OpenRewriteValidationGenerator.java:83` —
@@ -509,7 +509,7 @@ Behind them the package references **types that do not exist**
 (`hr.hrg.hipster.entity.tooling.TypeTree`, `InterfaceTree`, `MethodTree`,
 `ClassTree`; the check reports 10 such references), calls a package-private
 `SourceReader.readText()`, and calls `getTypes()` / `addMember()` on JavaParser's
-`CompilationUnit` as though it were an LST. `project-automation/pom.xml` also
+`CompilationUnit` as though it were an LST. `devrig/pom.xml` also
 declares **no OpenRewrite dependency at all**.
 
 This is Phase-0 repair work, not Phase 6 migration work: the package uses no

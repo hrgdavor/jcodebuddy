@@ -62,7 +62,7 @@ nothing else. A pass is started by a person or a script — § 3 is how.
 | **R1 field-enum ledger** — DEC-023                                                          | tooling + `…tooling.validation.EnumConstantOrderChecker`              | every `*_.java`                                                                                    | the constant list is an append-only ordinal layout; the new constant is appended, a removed field is tombstoned, never reordered |
 | **`.jcodebuddy/` marker + layout** — DEC-026                                                | this module                                                           | the directory itself                                                                               | the module's auxiliary metadata root: the entity model JSON that tooling consumers read, the watch/project indexes and checksum caches, human notes, and scratch. **Never generated source** — see § 0 |
 | **Runtime half** — `hipster-entity-api`, `hipster-entity-core`, `hipster-entity-jackson`    | separate modules                                                      | `pom.xml` `<dependencies>` (compile scope)                                                         | what the generated code compiles against. These are **not** dev-time: they ship |
-| **Live watcher** — `EntityRegenerationWatcher`                                              | `project-automation`                                                  | `bun scripts/gen.js watch` (§ 3.5)                                                                 | the dev-time loop that regenerates on save. It takes the same flags; `project-automation` is not a dependency of this module, and the watch classpath is exported separately |
+| **Live watcher** — `EntityRegenerationWatcher`                                              | `devrig`                                                              | `bun scripts/gen.js watch` (§ 3.5)                                                                 | the dev-time loop that regenerates on save. It takes the same flags; `devrig` is not a dependency of this module, and the watch classpath is exported separately |
 
 **Deliberately *not* used here**, so that a reader does not go looking:
 
@@ -70,7 +70,7 @@ nothing else. A pass is started by a person or a script — § 3 is how.
 - `--mapper Src:Tgt` — no view-to-view mapper is requested;
 - the `validate`, `enum-order` and `enum-compact` subcommands — available, run by hand (see [`../hipster-entity/hipster-entity-tooling/README.md`](../../hipster-entity/hipster-entity-tooling/README.md)), not part of this module's build;
 - an IDE **sidecar / LSP** — optional user-friendliness on top of watch mode, not required for any part of this module's generation, and not wired up here;
-- `project-automation`'s `MetadataAnalysisRunner` / metadata server / MCP server — a different subsystem (`jcodebuddy-meta`, `jcodebuddy-meta-mcp`; they were `metadata-server` and `metadata-mcp-server` before step 3.0m), unrelated to entity generation;
+- `devrig`'s `MetadataAnalysisRunner` / metadata server / MCP server — a different subsystem (`jcodebuddy-meta`, `jcodebuddy-meta-mcp`; they were `metadata-server` and `metadata-mcp-server` before step 3.0m), unrelated to entity generation;
 - `hipster-ioc` tooling — a different generator family.
 
 The hand-written consumers worth looking at, which exercise the generated API:
@@ -236,7 +236,7 @@ bun scripts/gen.js watch
 Regenerates now, then keeps watching `src/main/java` and regenerates after each
 save. It is a long-running foreground process; Ctrl+C stops it.
 
-[`EntityRegenerationWatcher`](../../project-automation/src/main/java/hr/hrg/jcodebuddy/automation/entity/EntityRegenerationWatcher.java)
+[`EntityRegenerationWatcher`](../../devrig/src/main/java/hr/hrg/jcodebuddy/automation/entity/EntityRegenerationWatcher.java)
 is the loop behind it: it watches `*.java`, debounces a batch, and regenerates
 when the *content* actually differs from what the last pass produced — a content
 check rather than a timing flag, so a save that changes nothing does nothing and
@@ -244,7 +244,7 @@ the watcher never feeds on its own output. The default metadata directory (its
 `--report-dir` flag) is resolved by walking up to the nearest `.jcodebuddy/`, i.e.
 this module's `.jcodebuddy/metadata/entity`.
 
-`project-automation` is **not** a dependency of this module, and its classpath is
+`devrig` is **not** a dependency of this module, and its classpath is
 exported separately by `bun scripts/gen.js watch`, so a build here never depends on it.
 
 ### 3.6 Compile without regenerating
@@ -789,7 +789,7 @@ compiled, the `java -cp` command alone is the whole pass (§ 3.8).
 - [`.jcodebuddy/README.md`](.jcodebuddy/README.md) — output layout and track policy.
 - [`README.md`](README.md) — this module's own generated-vs-hand-written table and demo notes.
 - [`../hipster-entity/hipster-entity-tooling/README.md`](../../hipster-entity/hipster-entity-tooling/README.md) — generator CLI, `GenLevel` ladder, naming contract, R1 order contract.
-- [`../project-automation/README.md`](../../project-automation/README.md) — the dev-time orchestrator and the regeneration watcher.
+- [`../devrig/README.md`](../../devrig/README.md) — the dev-time orchestrator and the regeneration watcher.
 - [`../doc-hipster-entity/user/getting-started-new-project.md`](../../doc-hipster-entity/user/getting-started-new-project.md) — the same workflow for a brand-new project.
 - [`../doc-hipster-entity/architecture/decisions/DEC-026.md`](../../doc-hipster-entity/architecture/decisions/DEC-026.md) — `.jcodebuddy/`, per-module and per-purpose.
 - [`../doc-hipster-entity/architecture/decisions/DEC-027.md`](../../doc-hipster-entity/architecture/decisions/DEC-027.md) — HTML reports are rendered by Bun from the generator's JSON metadata; the page in § 3.10.

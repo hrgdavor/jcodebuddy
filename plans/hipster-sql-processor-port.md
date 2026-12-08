@@ -112,7 +112,7 @@ The output format is new; the contract is not.
 | Metadata consumer fixture: JSON-only entity/field/artifact view; orphan/corrupt ledger recovery; frozen metadata schema snapshot | **done**     |
 | Annotation namespace resolution (exact FQNs for `@HipsterEntity`, `@HipsterColumn`, `@Id`, `@Column`, `@Transient`, `@JsonIgnore`, `@JsonTypeInfo`) | **done** |
 | Meta class Javadoc examples (EntitySource, Dao, Cache, listener, visitor) restored                 | **done**                                   |
-| Consumer comparison project (`jcodebuddy_proto/hipster-sql-proto`): `app` + private `project-automation`, legacy and new trees, compile both, `javap -public` diff; transient/nested/package options | **done** |
+| Consumer comparison project (`jcodebuddy_proto/hipster-sql-proto`): `app` + private `devrig`, legacy and new trees, compile both, `javap -public` diff; transient/nested/package options | **done** |
 | Remaining: real consumer switch-over, watch phase                                                  | **next**                                   |
 
 
@@ -1418,7 +1418,7 @@ Estimates are for one developer familiar with the code; `Meta` is the bulk.
 
 The full repository gate last ran on 2026-11-17: `bun scripts/mvn-jdk25.js` → **BUILD SUCCESS**, exit 0,
 20 modules, 10:29 (hipster-entity-tooling 617 tests, hipster-sql-tooling 29, jcodebuddy-core 90,
-project-automation 122 with 1 skipped). The 2026-12-03 slice was verified with targeted runs, not the
+devrig 122 with 1 skipped). The 2026-12-03 slice was verified with targeted runs, not the
 full suite: `mvn -o -f hipster-sql/hipster-sql-tooling/pom.xml test` on JDK 25 → **73 tests green**
 (discovery/inheritance/cycle, option precedence and the full option surface, column details
 (`sql`, `customType`, `customTypeKey`, `@JsonIgnore`, `@JsonTypeInfo`), transient construction/setter/

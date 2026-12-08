@@ -167,8 +167,8 @@ for (const module of MODULES) {
         `                <artifactId>${module.dir.split('/').pop()}</artifactId>`,
         `                <artifactId>${module.artifactId}</artifactId>`, 'the root POM dependencyManagement');
 }
-rootPom = rootPom.replace('Referenced versionless by project-automation and metadata-mcp-server.',
-    'Referenced versionless by project-automation and jcodebuddy-meta-mcp (both were `metadata-*` before step 3.0m).');
+rootPom = rootPom.replace('Referenced versionless by devrig and metadata-mcp-server.',
+    'Referenced versionless by devrig and jcodebuddy-meta-mcp (both were `metadata-*` before step 3.0m).');
 if (!dryRun) writeFileSync(rootPomPath, rootPom);
 
 /** Every POM that names one of the old artifactIds, minus the root's (handled above). */
@@ -201,6 +201,6 @@ for (const module of MODULES) {
     if (!existsSync(join(root, `${module.newDir}/src`))) throw new Error(`${module.newDir}/src is missing`);
 }
 say('both modules have their sources under the new name');
-console.log('  by hand next: module-map.md, README.md, project-automation/README.md, metadata-arena/README.md,');
+console.log('  by hand next: module-map.md, README.md, devrig/README.md, metadata-arena/README.md,');
 console.log('                the DEC-W00x records + DEC-037/038/039, decisions/README.md, the plan');
 console.log(dryRun ? 'DRY RUN complete' : 'APPLIED');

@@ -7,7 +7,7 @@
 > **Scope.** JCodeBuddy's generated HTML reports become **served, interactive metadata views**:
 > the report shell is built once, the metadata model is fetched at runtime, and a recompile that
 > changes metadata pushes an SSE event so the open page updates **without regenerating the page**.
-> The first consumer is `project-automation/entity-browser`; `hipster-ioc`'s graph is the second.
+> The first consumer is `devrig/entity-browser`; `hipster-ioc`'s graph is the second.
 >
 > **Not in scope.** A general-purpose metadata query language, editing metadata from the browser,
 > WebSockets, or a second visual design. This is the serving/reload contract and the build split that
@@ -28,7 +28,7 @@
 >    consumer.
 >
 > **Implementation progress (2026-11-17).** The M1–M5 vertical slice is in place:
-> `project-automation/metadata/publish.js` writes catalog/manifest/index/blobs atomically,
+> `devrig/metadata/publish.js` writes catalog/manifest/index/blobs atomically,
 > `server.js` is the **JS metadata backend** for catalog/index/targeted SSE. Java tooling stops at the
 > JSON boundary: `webviewd`/JetBrains serve static `/reports`, `/source`, `/lib` and `/app` plus the
 > editor API, and proxy `/app` + `/api/v1/metadata` to the JS backend when `customServer` is configured.
@@ -57,7 +57,7 @@ The **page never has to be regenerated to show new metadata**. A rebuild writes 
 the server announces that revision; the page fetches it and re-renders while preserving its UI state.
 
 The metadata host is a **read-only reader** of report metadata; the build is the publisher. The
-metadata API is **JS-side**: Java tooling produces JSON and stops; `project-automation/metadata/server.js`
+metadata API is **JS-side**: Java tooling produces JSON and stops; `devrig/metadata/server.js`
 owns catalog/index/SSE for this and other languages.
 
 1. **`webviewd`** (and the JetBrains WebView Explorer bridge) is the static webview host and editor
@@ -73,11 +73,11 @@ still runnable, and a static `model.json` remains the fallback when no live serv
 
 The entity browser is the first vertical slice and has the right shape to build on:
 
-- [`project-automation/entity-browser/src_build/build.js`](../project-automation/entity-browser/src_build/build.js)
+- [`devrig/entity-browser/src_build/build.js`](../devrig/entity-browser/src_build/build.js)
   renders `model.json` from `.jcodebuddy/index/classes.json` and bundles the jsx6 page.
-- [`project-automation/entity-browser/src/index.jsx`](../project-automation/entity-browser/src/index.jsx)
+- [`devrig/entity-browser/src/index.jsx`](../devrig/entity-browser/src/index.jsx)
   already fetches `./model.json` at runtime, not at build time.
-- [`project-automation/entity-browser/src_build/serve.js`](../project-automation/entity-browser/src_build/serve.js)
+- [`devrig/entity-browser/src_build/serve.js`](../devrig/entity-browser/src_build/serve.js)
   is a loopback static server with a path jail.
 - `webviewd` already serves pages under `/page/` and streams fs-meta changes under `/api/v1/events`.
 - The jsx6 build aliases the local `.jsx6` checkout and **bundles all of jsx6 into each page**;
@@ -104,7 +104,7 @@ generator / recompile pass
   app/                    ← default /app/ webview app, derived and rebuildable
   metadata/
     catalog.json
-    lib/                  ← /lib/ shared project-automation bundles
+    lib/                  ← /lib/ shared devrig bundles
     <report>/...
         │
         ▼
@@ -256,7 +256,7 @@ identical; an interrupted temp file is ignored; a changed model produces a new g
 
 ### M2 — Read API in the JS backend (M)
 
-- Add catalog/manifest/model routes to `project-automation/metadata/server.js`, reusing its project
+- Add catalog/manifest/model routes to `devrig/metadata/server.js`, reusing its project
   jail and the host's token/origin rules when proxied.
 - Add `ETag`/`If-None-Match` and `304`.
 - Keep `serve.js` as the standalone JS backend; the webview host serves static report files and proxies
@@ -341,7 +341,7 @@ These are the decisions M0 must settle; the plan does not pretend they are alrea
 
 | id   | question                                               | proposed answer                                                                            |
 | ---- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------ |
-| M-D1 | Which host owns the metadata API?                      | JS `project-automation/metadata/server.js`; webview serves static files/editor API only    |
+| M-D1 | Which host owns the metadata API?                      | JS `devrig/metadata/server.js`; webview serves static files/editor API only                |
 | M-D2 | Is the metadata stream separate from `/api/v1/events`? | Yes, a separate `/api/v1/metadata/events`; file changes stay file changes                  |
 | M-D3 | Is a token required for metadata reads?                | Same rule as page serving; no broader CORS or anonymous reads                              |
 | M-D4 | How is generation defined?                             | Content hash of the model + schema/report identity; never a clock                          |
@@ -371,11 +371,11 @@ These are the decisions M0 must settle; the plan does not pretend they are alrea
 
 | area                   | current file / proposed owner                                                                       |
 | ---------------------- | --------------------------------------------------------------------------------------------------- |
-| first consumer         | [`project-automation/entity-browser`](../project-automation/entity-browser/README.md)               |
-| static fallback server | [`src_build/serve.js`](../project-automation/entity-browser/src_build/serve.js)                     |
-| report build           | [`src_build/build.js`](../project-automation/entity-browser/src_build/build.js)                     |
-| page runtime           | [`src/index.jsx`](../project-automation/entity-browser/src/index.jsx), new shared `metadata-client` |
-| host API/SSE           | `project-automation/metadata/server.js` (JS); webview hosts are static/editor only                  |
+| first consumer         | [`devrig/entity-browser`](../devrig/entity-browser/README.md)                                       |
+| static fallback server | [`src_build/serve.js`](../devrig/entity-browser/src_build/serve.js)                                 |
+| report build           | [`src_build/build.js`](../devrig/entity-browser/src_build/build.js)                                 |
+| page runtime           | [`src/index.jsx`](../devrig/entity-browser/src/index.jsx), new shared `metadata-client`             |
+| host API/SSE           | `devrig/metadata/server.js` (JS); webview hosts are static/editor only                              |
 | page serving           | existing `PageServer` / `/page/` routes                                                             |
 | jsx6 checkout          | `.jsx6/` or `JCODEBUDDY_JSX6_DIR` (AGENTS.md § 2)                                                   |
 

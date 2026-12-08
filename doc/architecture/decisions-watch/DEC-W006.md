@@ -9,7 +9,7 @@
 
 ## Context
 
-Code generators in the watch and project-automation subsystem currently must re-parse and re-analyze source files on every change event, even when the file content has not materially changed. This wastes CPU and I/O, especially in multimaven projects with many modules and deep class hierarchies. There is no shared, stable place for generators to deposit calculated metadata keyed by file identity, nor is there a mechanism to expire stale entries safely when switching branches or after a retention window.
+Code generators in the watch and devrig subsystem currently must re-parse and re-analyze source files on every change event, even when the file content has not materially changed. This wastes CPU and I/O, especially in multimaven projects with many modules and deep class hierarchies. There is no shared, stable place for generators to deposit calculated metadata keyed by file identity, nor is there a mechanism to expire stale entries safely when switching branches or after a retention window.
 
 A metadata cache is needed that:
 - keys entries by hash (wayhash algorithm) so unchanged files are not re-analyzed,
@@ -23,7 +23,7 @@ A metadata cache is needed that:
 
 ## Decision
 
-Introduce a **per-module metadata cache** backed by content-addressed storage. The cache is owned by the project-automation layer and exposed to generators through the `CodeGenerator`/`CodeContext` contract defined in DEC-W005. Each cache entry is a `CacheEntry` record (defined in DEC-W007) keyed by wayhash.
+Introduce a **per-module metadata cache** backed by content-addressed storage. The cache is owned by the devrig layer and exposed to generators through the `CodeGenerator`/`CodeContext` contract defined in DEC-W005. Each cache entry is a `CacheEntry` record (defined in DEC-W007) keyed by wayhash.
 
 ### Cache identity and keying
 

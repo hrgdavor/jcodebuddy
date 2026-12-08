@@ -28,7 +28,7 @@ import { dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { classRows, joinLocations } from './locations.js'
-import { publishReport } from '../../../project-automation/metadata/publish.js'
+import { publishReport } from '../../../devrig/metadata/publish.js'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const PACKAGE = join(HERE, '..')
@@ -59,7 +59,7 @@ const NODDITOR_CSS = join(JSX6, 'apps', 'nodditor', 'static', 'nodditor.css')
  */
 export const SOURCE_FILES = ['src/model.js', 'src/locations.js', 'src/navigate.js', 'src/blocks.js', 'src/host.jsx', 'src/main.js', 'src/static-entry.js']
 const LIVE_SOURCE_FILES = ['src/model.js', 'src/locations.js', 'src/navigate.js', 'src/blocks.js', 'src/host.jsx', 'src/main.js', 'src/live-entry.js']
-const CLIENT_SOURCE = '../../project-automation/entity-browser/src/metadata-client.js'
+const CLIENT_SOURCE = '../../devrig/entity-browser/src/metadata-client.js'
 
 /** The bundle's staging home inside the checkout — ignored by both trees, and never `target/`. */
 export function stagingDir() {

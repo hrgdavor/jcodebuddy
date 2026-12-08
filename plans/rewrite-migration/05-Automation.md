@@ -1,7 +1,7 @@
 # Phase 5: Automation Engine
 
 > **Delivered** (2026-09-22). The classes described below now exist in
-> `project-automation/src/main/java/hr/hrg/jcodebuddy/automation/`, with 67 tests. The signatures in
+> `devrig/src/main/java/hr/hrg/jcodebuddy/automation/`, with 67 tests. The signatures in
 > § *Deliverables* are the **sketch's**, kept as the record of what was planned; § *Status* at the end
 > states what was delivered and every place the two disagree. Read that section before copying any
 > signature out of this file.
@@ -99,16 +99,16 @@ public record AnalysisResult(
 ) {}
 ```
 
-### 6. ProjectAutomation.java
+### 6. DevRig.java
 
-File: `doc/brainstorm/rewrite-migration/05-automation/ProjectAutomation.java`
+File: `doc/brainstorm/rewrite-migration/05-automation/DevRig.java`
 
-**Purpose**: Integration point with project-automation module
+**Purpose**: Integration point with devrig module
 
 **Signature**:
 ```java
-public class ProjectAutomation {
-    ProjectAutomation(AutomationEngine engine);
+public class DevRig {
+    DevRig(AutomationEngine engine);
     
     void registerTransformation(String name, Transformation transformation);
     Transformation getTransformation(String name);
@@ -138,9 +138,9 @@ Implement `BatchProcessor` with:
 - Sequential processing fallback
 - Result reporting
 
-### Step 4: Create ProjectAutomation
+### Step 4: Create DevRig
 
-Implement `ProjectAutomation` as integration point.
+Implement `DevRig` as integration point.
 
 ### Step 5: Create Registration
 
@@ -176,7 +176,7 @@ public class ValidationException extends Exception {
 3. Create `TransformationRegistry`
 4. Create `AutomationEngine`
 5. Create `BatchProcessor`
-6. Create `ProjectAutomation`
+6. Create `DevRig`
 7. Create exception classes
 8. Create integration tests
 9. Run tests and fix issues
@@ -209,7 +209,7 @@ Test scenarios:
 - Analysis tools
 
 ### Used By Phase 6
-- Project-automation integration
+- devrig integration
 - Batch codebase processing
 
 ## Usage Example
@@ -247,7 +247,7 @@ All automation code must comply with:
 
 **Current**: **Delivered** (2026-09-22). The ten sketches under
 `doc/brainstorm/rewrite-migration/05-automation/` were reviewed line by line and rewritten into
-`project-automation/src/main/java/hr/hrg/jcodebuddy/automation/`; nothing was copied unchanged.
+`devrig/src/main/java/hr/hrg/jcodebuddy/automation/`; nothing was copied unchanged.
 
 | Delivered                                                    | Where        | What it does                                                                                        |
 | ------------------------------------------------------------ | ------------ | --------------------------------------------------------------------------------------------------- |
@@ -255,7 +255,7 @@ All automation code must comply with:
 | `TransformationRegistry`                                     | same package | the one registry, owned by the engine, fail-fast on duplicates, no reflection                       |
 | `AutomationEngine`                                           | same package | `apply`, `applyInPlace`, `applyAll`, `applyAllSequential`, `applySequential`, `validate`, `analyze` |
 | `BatchProcessor` + `BatchReport`                             | same package | parallel and sequential batch runs, a tally as data, `processMatching`                              |
-| `ProjectAutomation`                                          | same package | the facade: register, list, run on a file, run on a tree, validate, analyse                         |
+| `DevRig`                                                     | same package | the facade: register, list, run on a file, run on a tree, validate, analyse                         |
 | `TransformationResult`, `ValidationResult`, `AnalysisResult` | same package | the result records                                                                                  |
 | `TransformationException`                                    | same package | the checked refusal a transformation reports                                                        |
 | `SourceFiles`                                                | same package | which files a run covers: sorted, glob-matched, `target`/`.jcodebuddy`/`.git` excluded              |
@@ -285,7 +285,7 @@ Each difference is a defect the sketch shipped, not a preference:
 7. **`TransformationResult` gained `changed`.** "Ran and changed nothing" is the normal result of a
    second idempotent pass; collapsing it into `succeeded` would report a no-op run as a failure or a
    failure as a no-op.
-8. **`ProjectAutomation` has one registry, and no reflective overload.** `registerTransformation` takes
+8. **`DevRig` has one registry, and no reflective overload.** `registerTransformation` takes
    an instance and registers it *into the engine's* registry — the sketch's facade kept a second registry
    the engine never read, so a transformation registered through the only public entry point could never
    run (test: `registeringOnTheFacadeIsVisibleToTheEngine`). `registerTransformation(String, Class)`
@@ -304,12 +304,12 @@ Each difference is a defect the sketch shipped, not a preference:
 
 **No production `Transformation` is registered yet**, and that is deliberate: the first real ones are the
 Phase 3 emitters, and registration belongs to the module that owns them, as a direct call a reader can
-navigate to. The registry is the extension point; `ProjectAutomationTest` uses a test transformation to
+navigate to. The registry is the extension point; `DevRigTest` uses a test transformation to
 exercise it.
 
-**Tests**: 67 in `project-automation/src/test/java/hr/hrg/jcodebuddy/automation/` —
+**Tests**: 67 in `devrig/src/test/java/hr/hrg/jcodebuddy/automation/` —
 `AutomationEngineTest` (22), `TransformationRegistryTest` (9), `SourceFactsTest` (8),
-`ProjectAutomationTest` (8), `BatchProcessorTest` (7), `SourceFilesTest` (7), `AutomationResultsTest` (6).
+`DevRigTest` (8), `BatchProcessorTest` (7), `SourceFilesTest` (7), `AutomationResultsTest` (6).
 They assert the read/write boundary, the ordering guarantee (a parallel report equals a sequential one),
 the glob's real semantics, the line classifier's traps, and the registry's refusals. The module's suite is
 81 tests (14 before this phase), 0 failures; the whole reactor was green with it — `clean test`, 1231
@@ -320,7 +320,7 @@ the classes above before it starts. See `PLAN-SUMMARY.md` § *Phase status*.
 
 ## Quick Reference
 
-Key classes in this phase, all in `project-automation/src/main/java/hr/hrg/jcodebuddy/automation/`:
+Key classes in this phase, all in `devrig/src/main/java/hr/hrg/jcodebuddy/automation/`:
 - `Transformation` — text-to-text extension point
 - `AutomationEngine` — runs transformations, validates and analyses
 - `BatchProcessor` — parallel and sequential batch runs, `BatchReport`
@@ -328,4 +328,4 @@ Key classes in this phase, all in `project-automation/src/main/java/hr/hrg/jcode
 - `TransformationResult` / `ValidationResult` / `AnalysisResult` — result records
 - `SourceFiles` — file discovery
 - `SourceFacts` — package-private facts and the line classifier
-- `ProjectAutomation` — the facade
+- `DevRig` — the facade

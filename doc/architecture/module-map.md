@@ -50,7 +50,7 @@ jcodebuddy-parent (POM)
 │   └── eclipse/webview-eclipse
 │
 ├── merge-java
-├── project-automation         strictly private: never installed, never deployed (§ 1.1)
+├── devrig                     strictly private: never installed, never deployed (§ 1.1)
 └── (fs-meta moved)            not in this checkout since 2026-10-23: its own repository, own version, no parent
                                contract a watcher maintains and every other tool reads (FORMAT.md) — a trio of
                                files.meta / files.txt / files.json per folder, one 64-byte entry per file, with
@@ -75,7 +75,7 @@ The following modules have **no dependency** on any other JCodeBuddy module:
 | `webview-core`           | The host-neutral webview kernel: the security model (`AllowedOrigins`, `RateLimiter`, `PathResolver`), `/health` (`HostHealth`), the port claim (`HostPortClaim`) and descriptor (`HostDescriptor`), page/file serving (`PageServer`) and the write surface (`WriteSurface`, `EditService`, `CheckpointStore`). Depends only on Gson |
 | `jcodebuddy-ipc`         | DEC-053's live tool endpoint: the `<project>/.jcodebuddy/ipc/` convention, the descriptor a host discovers, newline-delimited JSON-RPC 2.0 over a Unix domain socket, and the client a host or proxy uses (`ToolClient`). Declares Jackson and no workspace artifact; `webviewd` proxies it and the incremental-compiler plugin is its first endpoint |
 
-`project-automation` used to be listed here and does not belong: it depends on Layer 2 modules, so it was
+`devrig` used to be listed here and does not belong: it depends on Layer 2 modules, so it was
 never a Layer 1 library, and it is now not a library at all. It is one project's private dev-time
 assistant — never installed, never deployed, and not depended on by anything (see
 [AGENTS.md § 1.1](../../AGENTS.md) and [DEC-W003](decisions-watch/DEC-W003.md)).
@@ -134,7 +134,7 @@ change — which is what did not happen for `java-watch-agent`'s rename, three s
 
 ## Critical Boundaries
 
-### `project-automation` — Dev-Time Only, and Strictly Private
+### `devrig` — Dev-Time Only, and Strictly Private
 - **This module is the ORCHESTRATOR.** It wires together generators from `jcodebuddy-agent` and `hipster-entity-tooling`.
 - It has compile-scope dependencies on `hipster-entity-api`, `jcodebuddy-watch`, `fs-meta` (the loop state since W5a, and since W7b the trio the daemon publishes), `jcodebuddy-builder`, `hipster-entity-tooling`, `jcodebuddy-core`, `jackson-databind`, `metadata-server` and `metadata-mcp-server`. `javaparser-core` was removed on 2026-09-22 (Phase 6 of the rewrite migration); the source-manipulation representation is OpenRewrite's LST — see [DEC-030](../../doc-hipster-entity/architecture/decisions/DEC-030-openrewrite-source-representation.md). *(The engine replaced the SPI module here at step 3.0i; `jcodebuddy-core` is what `MetadataTypeResolver` extends, and it is also where the `SourceReader`/`TreeQueries` this module uses already came from — previously by inheritance through `hipster-entity-tooling`.)*
 - **It must NOT be a transitive dependency of any production/runtime module.**
@@ -148,7 +148,7 @@ change — which is what did not happen for `java-watch-agent`'s rename, three s
   `TypeDefinition`) was promoted out of it so that neither is needed: first to a library of its own
   (`jcodebuddy-codegen-api`), and at step 3.0i into the engine, `jcodebuddy-core` — the module that library
   existed for, `jcodebuddy-agent`, no longer implements the SPI at all.
-- `ProjectAutomationIsolationTest` asserts all of the above, so a removed skip or a new dependency fails
+- `DevRigIsolationTest` asserts all of the above, so a removed skip or a new dependency fails
   the gate rather than silently reopening the hole.
 
 ### `hipster-entity-api` / `hipster-entity-core` — No Watch2 Dependency
@@ -160,8 +160,8 @@ change — which is what did not happen for `java-watch-agent`'s rename, three s
 
 ### `hipster-entity-tooling` — Standalone Library
 - This module depends only on `hipster-entity-api` (and `hipster-entity-core` for tests), plus the OpenRewrite parser artifacts (`rewrite-core`, `rewrite-java`, `rewrite-java-25`).
-- It has **zero dependency** on `project-automation` or any `watch` modules.
-- `project-automation` consumes it as a library, and so does `hipster-ioc-tooling`. Its metadata types (the
+- It has **zero dependency** on `devrig` or any `watch` modules.
+- `devrig` consumes it as a library, and so does `hipster-ioc-tooling`. Its metadata types (the
   representation, the parse path, the class index) are the **engine's** since step 3.0f, and its own
   `meta`/`index` packages are re-exports of them; the emitters and the validators are what remains here.
   Until step 3.0i, `jcodebuddy-codegen-api` also depended on this module — for `SourceMetadata` alone, which
@@ -206,7 +206,7 @@ change — which is what did not happen for `java-watch-agent`'s rename, three s
   `TypeDefinition` (`hr.hrg.jcodebuddy.engine.query`). They were the module `jcodebuddy-codegen-api`, and
   DEC-037 decision 2 is why they are not one package: two are metadata queries, three are the SPI.
 - The SPI exists so that a tool which generates code can implement a generator **without depending on a
-  project's `project-automation`** (AGENTS.md § 1.1). That was the reason the five types were promoted into a
+  project's `devrig`** (AGENTS.md § 1.1). That was the reason the five types were promoted into a
   library at all, and the reason it no longer needs to be one is that the engine — the only place an
   implementation can read the class index from — is their home now.
 - It must stay thin. A type here that needs a generator *implementation* belongs in

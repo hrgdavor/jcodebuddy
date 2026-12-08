@@ -94,7 +94,7 @@ Maven's dependency management handles sub-modules as distinct units. By separati
 > is the point: the starting point is source you own and can read.
 >
 > The full reasoning, the accepted costs, and the follow-up work are in
-> [DEC-031](../../doc-hipster-entity/architecture/decisions/DEC-031-project-automations-are-living-code.md).
+> [DEC-031](../../doc-hipster-entity/architecture/decisions/DEC-031-automations-are-living-code.md).
 
 ---
 

@@ -525,11 +525,11 @@ The end-to-end procedure is in
 and the decision is
 [DEC-025](../../doc-hipster-entity/architecture/decisions/DEC-025.md).
 
-## The module's role in `project-automation`
+## The module's role in `devrig`
 
 `hipster-entity-tooling` is the **library**; it decides nothing about
 *when* or *whether* to generate. That policy belongs to the
-[`project-automation`](../../project-automation/) module, the project's
+[`devrig`](../../devrig/) module, the project's
 dev-time orchestrator, which declares this module as a dependency and is
 the place a project wires the generator into its file watcher or, on top of
 that, into an IDE sidecar.
@@ -538,7 +538,7 @@ The split is deliberate:
 
 - **`hipster-entity-tooling`** — parsers, rules, emitters, and the CLI.
   Standalone; runs on demand; safe to invoke from a build.
-- **`project-automation`** — the project-specific automation layer that
+- **`devrig`** — the project-specific automation layer that
   calls it: on demand, live while watching, or through the sidecar. It is
   never packaged into the application artifact.
 
@@ -548,7 +548,7 @@ pass driven continuously, and is what the normal development loop uses. It is th
 generator's own `--watch` flag ([E11](../../plans/hipster-entity-mvp.md)): the
 fs-meta daemon supplies the batch stream, the CLI runs the pass, and the existing
 `EntityBuildState` marker is reused — no second watcher, dependency graph or state
-directory. `project-automation` remains the project-specific orchestrator, but it
+directory. `devrig` remains the project-specific orchestrator, but it
 does not own the generator's watch loop. A **sidecar / LSP** is a
 user-friendliness expansion that sits on top of watch mode (in-editor diagnostics,
 code actions, divergence warnings); it consumes what the watcher already produces

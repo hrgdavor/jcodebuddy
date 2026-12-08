@@ -31,7 +31,7 @@ class WatcherBoundaryTest {
     private static final List<String> PRODUCTION_SOURCE_ROOTS = List.of(
             "jcodebuddy/jcodebuddy-watch/src/main/java",
             "jcodebuddy/jcodebuddy-agent/src/main/java",
-            "project-automation/src/main/java",
+            "devrig/src/main/java",
             "webview/core/webviewd/src/main/java",
             "hipster-entity/hipster-entity-tooling/src/main/java");
 

@@ -96,7 +96,7 @@ class MetadataApiTest {
         assertEquals(200, get("/source/src/A.java").statusCode());
         assertTrue(get("/source/src/A.java").body().contains("class A"), "source is served read-only");
         assertEquals(404, get("/api/v1/metadata/catalog").statusCode(),
-                "metadata transport belongs to the JS project-automation server, not webviewd");
+                "metadata transport belongs to the JS devrig server, not webviewd");
     }
 
     @Test

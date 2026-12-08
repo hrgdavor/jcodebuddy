@@ -172,10 +172,10 @@ for (MethodMeta method : clazz.methods()) {
 
 ### MetadataTypeResolver bridge
 
-`MetadataTypeResolver` bridges the existing `TypeResolver` API with the new metadata cache. It lives in `project-automation` as a sibling to `TypeResolver`:
+`MetadataTypeResolver` bridges the existing `TypeResolver` API with the new metadata cache. It lives in `devrig` as a sibling to `TypeResolver`:
 
 ```java
-// In project-automation
+// In devrig
 public interface MetadataTypeResolver extends TypeResolver {
     void index(SourceMetadata metadata);
 }
@@ -183,7 +183,7 @@ public interface MetadataTypeResolver extends TypeResolver {
 
 It indexes all `TypeMeta` instances from cached `SourceMetadata` trees and returns `RuntimeTypeView` on `resolve()`. The existing `TypeDefinition`-based `TypeResolver` is deprecated in favor of this.
 
-`project-automation` depends on both `hipster-entity-api` and `hipster-entity-tooling`. `hipster-entity-api` must not depend on `hipster-entity-tooling` to avoid circular dependencies.
+`devrig` depends on both `hipster-entity-api` and `hipster-entity-tooling`. `hipster-entity-api` must not depend on `hipster-entity-tooling` to avoid circular dependencies.
 
 ### Relationship to existing models
 
@@ -335,11 +335,11 @@ For each hash in module index:
 | --------------------------------------------------------------------------------------- | ------------------------ | ------------------------------------------ |
 | `CacheEntry`, `SourceMetadata`, descriptors                                             | `hipster-entity-tooling` | `hipster-entity-api`                       |
 | `TypeDescriptor`, `AnnotationMeta`, `Range`                                             | `hipster-entity-api`     | -                                          |
-| `MetadataTypeResolver`, `MetadataSerializer`, `MetadataCache` interface, `MetadataNode` | `project-automation`     | `hipster-entity-api`                       |
-| `MetadataCache` implementation, `index.fury` handling                                   | `project-automation`     | `hipster-entity-tooling`                   |
-| `EntityMetadataGenerator` migration                                                     | `hipster-entity-tooling` | `hipster-entity-api`, `project-automation` |
+| `MetadataTypeResolver`, `MetadataSerializer`, `MetadataCache` interface, `MetadataNode` | `devrig`                 | `hipster-entity-api`                       |
+| `MetadataCache` implementation, `index.fury` handling                                   | `devrig`                 | `hipster-entity-tooling`                   |
+| `EntityMetadataGenerator` migration                                                     | `hipster-entity-tooling` | `hipster-entity-api`, `devrig`             |
 
-`hipster-entity-api` must not depend on `hipster-entity-tooling`. `project-automation` depends on both modules and is the correct owner for `MetadataTypeResolver`.
+`hipster-entity-api` must not depend on `hipster-entity-tooling`. `devrig` depends on both modules and is the correct owner for `MetadataTypeResolver`.
 
 ### MethodMeta body summary semantics
 

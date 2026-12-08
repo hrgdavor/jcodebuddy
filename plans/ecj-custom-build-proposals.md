@@ -196,7 +196,7 @@ visible) and P3 parallel generation (`gen` is 0.6 s of a 3.8 s compile).
 
 - **Pin the upstream version** (`3.46.100` today) and keep the patch set in `jcodebuddy/ecj-patches/` as `git`
   patches against that tag, one patch file per proposal, so a rebase is explicit.
-- **Build** with the repository's Maven (JDK 25, no publishing under `project-automation`'s rules): the patched
+- **Build** with the repository's Maven (JDK 25, no publishing under `devrig`'s rules): the patched
   ECJ is a library artifact, `hr.hrg.jcodebuddy:ecj:<version>-jcb<n>`, installed locally for development.
 - **Consume** from `jcodebuddy-compile` by version bump only; the plugin bundles whatever `jcodebuddy-compile`
   depends on, so no plugin-side change is needed per patch.
