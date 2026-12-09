@@ -162,7 +162,6 @@ final class CachingNameEnvironment implements INameEnvironment, AutoCloseable {
          */
         private final java.util.Map<Path, java.util.Set<String>> writtenOutputs =
                 new java.util.concurrent.ConcurrentHashMap<>();
-        private volatile boolean outputsEmptyAtStart;
         /** How often each step of the lookup path was reached: source, bin, directories, jar, jdk, loader. */
         private final long[] stepReached = new long[6];
         /** How often a step produced the answer. */
@@ -475,13 +474,13 @@ final class CachingNameEnvironment implements INameEnvironment, AutoCloseable {
     /**
      * Declares the output directories and whether they were empty when the build started.
      *
-     * @param emptyAtStart true for a clean rebuild: every output was deleted first, so an unwritten key is absent
+     * @param emptyAtStart true for a clean rebuild: every output was deleted first, so there is nothing to list
      */
     void setOutputDirectories(java.util.Collection<Path> directories, boolean emptyAtStart) {
-        shared.outputsEmptyAtStart = emptyAtStart;
         shared.writtenOutputs.clear();
         // A warm build starts with the outputs populated: list each once now. A clean build deleted them, so there is
-        // nothing to list and every unwritten key is absent.
+        // nothing to list; a class written later by another compiler of this build is found by the disk probe in
+        // lookupInDirectory, because the written set is per compiler and cannot describe a sibling's output.
         for (Path directory : directories) {
             Path normalized = directory.toAbsolutePath().normalize();
             if (emptyAtStart || shared.directoryTypes.containsKey(normalized)) {
@@ -1034,18 +1033,6 @@ final class CachingNameEnvironment implements INameEnvironment, AutoCloseable {
         return directory.toAbsolutePath().normalize().toString().toLowerCase(java.util.Locale.ROOT);
     }
 
-    private static final java.util.concurrent.atomic.AtomicBoolean DIAGNOSED = new java.util.concurrent.atomic.AtomicBoolean();
-
-    private void diagnoseOnce(Path directory) {
-        if (!DIAGNOSED.compareAndSet(false, true)) {
-            return;
-        }
-        System.out.println("DIAG dir=" + dirKey(directory) + " | bin=" + dirKey(binDir)
-                + " | declared=" + shared.outputDirectories.size() + " -> "
-                + shared.outputDirectories.stream().map(String::valueOf).toList()
-                + " | listed=" + shared.directoryTypes.keySet());
-    }
-
     private boolean isDeclaredOutput(Path directory) {
         if (dirKey(directory).equals(dirKey(binDir))) {
             return true;
@@ -1095,9 +1082,18 @@ final class CachingNameEnvironment implements INameEnvironment, AutoCloseable {
                         ? readClassFile(directory.resolve(typeKey.replace('/', File.separatorChar) + ".class"), typeKey)
                         : null;
             }
-            if (shared.outputsEmptyAtStart) {
-                return null;
+            // The written set above is this compiler's own writes. In a clean build every module output is a declared
+            // output of every compiler, but the bytes in a sibling module's output were written by a *different*
+            // compiler, whose SharedIndex holds the record. Concluding "unwritten therefore absent" here made a clean
+            // build compile the project against empty sibling outputs: measured on nexios-server, `nexios-api` held
+            // its ten classes and the server still failed with "DedicatedAgent cannot be resolved". The disk is the
+            // only authority shared across the compilers of one build, so probe it — a stat for the few output
+            // directories, not a listing of everything.
+            Path classFile = directory.resolve(typeKey.replace('/', File.separatorChar) + ".class");
+            if (Files.isRegularFile(classFile)) {
+                return readClassFile(classFile, typeKey);
             }
+            return null;
         }
         // Not a build output: a classpath directory (the JDK, a library folder). It does not change while this
         // compile runs, so it is listed once and answered from the listing — a probe per lookup here was 226,000

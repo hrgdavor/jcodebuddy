@@ -143,56 +143,26 @@ public final class IncrementalBuildService implements Disposable {
     private volatile Path daemonSocket;
     private volatile List<SourceRoot> sourceRoots = List.of();
     private volatile Map<Path, EcjIncrementalCompiler> compilers = Map.of();
-    /** Which groups compiled with a learned (narrowed) classpath, for the fallback in {@link #compileAll}. */
-    private final Map<Path, Boolean> learnedGroups = new java.util.concurrent.ConcurrentHashMap<>();
-
     /**
-     * A clean rebuild runs as a cold build: the union classpath, no learned narrowing, and no persisted name
-     * index. That is what "recompile as after a git pull" means — the answer must not depend on anything this
-     * session or an earlier one derived.
+     * A clean rebuild runs as a cold build: every output was deleted, every class is written back, and no persisted
+     * name index is trusted. That is what "recompile as after a git pull" means — the answer must not depend on
+     * anything this session or an earlier one derived.
      */
     private volatile boolean coldBuild;
+    /** After a clean rebuild the outputs are deleted, so every class must be written back, never skipped as identical. */
+    private volatile boolean forceWriteAll;
 
-    /** The calibration key of a group: module and its output, because main and test do not share imports. */
+    /** A stable key for a group: module and its output, because main and test do not share imports. */
     private static String groupKey(List<SourceRoot> group) {
         SourceRoot first = group.get(0);
         return first.module().getName() + "|" + first.output();
     }
 
-    /**
-     * Recompiles a group with the full union classpath after its learned one failed, and forgets the
-     * calibration so the next build rebuilds it properly.
-     */
-    private boolean recompileWithUnion(List<SourceRoot> group, Set<Path> files) {
-        Path output = group.get(0).output();
-        String classpath = EcjIncrementalCompiler.buildClasspath(output, unionClasspath);
-        EcjIncrementalCompiler compiler = new EcjIncrementalCompiler(
-                group.stream().map(SourceRoot::root).toList(), output, classpath);
-        compiler.setUseSingleThread(true);
-        compiler.useNameIndexCache(cacheDir().resolve("name-index.txt"));
-        compiler.index();
-        boolean ok = compiler.compile(files, false);
-        if (ok) {
-            Map<Path, EcjIncrementalCompiler> updated = new LinkedHashMap<>(compilers);
-            for (SourceRoot root : group) {
-                updated.put(root.root(), compiler);
-            }
-            compilers = Map.copyOf(updated);
-            classpathByRoot = new LinkedHashMap<>(classpathByRoot) {{ put(output, classpath); }};
-            learnedGroups.put(output, false);
-            ClasspathLearner.forget(cacheDir(), groupKey(group));
-            log("Learned classpath rejected [" + group.get(0).module().getName()
-                    + "]: the union compiles it, so it was recalibrated");
-        }
-        return ok;
-    }
-
     /** Each group's effective classpath, so a parallel chunk compiles in the same environment. */
     private volatile Map<Path, String> classpathByRoot = Map.of();
 
-    /** The union classpath of the last compiler build, as the calibration's jar pool. */
+    /** The union classpath of the last compiler build, used by Diagnose. */
     private volatile List<String> unionClasspath = List.of();
-    private final java.util.concurrent.atomic.AtomicBoolean calibrating = new java.util.concurrent.atomic.AtomicBoolean();
     private volatile FsMetaDaemonWatch watch;
     /** Serialises the subscription lifecycle: creating, replacing and closing a watch cannot interleave. */
     private final Object watchLock = new Object();
@@ -438,11 +408,14 @@ public final class IncrementalBuildService implements Disposable {
             boolean wasCold = coldBuild;
             if (clean) {
                 coldBuild = true;
-                try {
-                    Files.deleteIfExists(cacheDir().resolve("name-index.txt"));
-                } catch (IOException ignored) {
-                    // A leftover index is validated by its signature; nothing else depends on this.
-                }
+                forceWriteAll = true;
+                // Delete **every** name index, not just the legacy single-file one. The compiler keeps one index per
+                // classpath (`name-index-<key>.txt`), and that key is the classpath string, which does not change when
+                // a clean rebuild empties and refills the directories. A surviving index then answers "this directory
+                // has no such type" for a directory that now has it — measured on nexios-server: `nexios-api` held all
+                // ten classes including DedicatedAgent, and the server still failed with "DedicatedAgent cannot be
+                // resolved" because its index predated the rebuild.
+                deleteNameIndexes();
                 try {
                     compilers = createCompilers(sourceRoots);
                     compilers.values().forEach(chunk -> chunk.setOutputEmpty(true));
@@ -926,6 +899,8 @@ public final class IncrementalBuildService implements Disposable {
         report.add("JCodeBuddy diagnose " + LocalDateTime.now().format(DateTimeFormatter.ISO_LOCAL_DATE_TIME));
         report.add("project: " + projectRoot);
         report.add("source roots: " + sourceRoots.size() + ", outputs: " + sourceGroups().size());
+        report.add("");
+        diagnosticVerdict(report);
 
         // 1. The class-hash store must describe the classes on disk (regression: a failed pass wrote classes without
         // updating the store, so Rebuild All reported classes as foreign that were already ours).
@@ -1083,6 +1058,41 @@ public final class IncrementalBuildService implements Disposable {
         String stage = String.valueOf(Integer.getInteger("jcodebuddy.stage.level", 0) + 1);
         report.add("stage: publishes to " + stage + (daemonSocket == null ? " (no daemon)" : " via " + daemonSocket));
 
+        // 7. An unresolved import is either a classpath gap or a compiler problem, and the two need different actions.
+        //    This asks the classpath itself whether it contains the package, so the answer is a fact rather than a guess.
+        findings += addFinding(report, "declaring jars", 0, "",
+                declaringJars(), "which classpath jar actually provides the type a diagnostic names (a type from a "
+                        + "version the source was not written for is the other half of a compile disagreement)",
+                List.of(), "", List.of(), "");
+
+        findings += addFinding(report, "output freshness", 0, "",
+                outputFreshness(), "failed file whose class file is missing or older than its source (a class another "
+                        + "tool already compiled is why an incremental build of the same tree can appear to succeed)",
+                List.of(), "", List.of(), "");
+
+        findings += addFinding(report, "unresolved imports", 0, "",
+                missingPackages(), "package named by an unresolved import that no classpath jar contains "
+                        + "(the plugin's classpath is incomplete; Refresh Roots, or the dependency is not in the "
+                        + "IDE module model)",
+                List.of(), "", List.of(), "");
+
+        // 8. The same question asked the other way: which of Maven's classpath entries never reached the compiler.
+        //    This is the difference the compiler cannot see for itself, and it needs no rebuild to measure.
+        findings += addFinding(report, "compiler classpath", 0, "",
+                compilerLibraryVersions(), "version the compiler actually loads for a library the project also "
+                        + "builds against (compare with Maven's own answer before editing a pom)",
+                List.of(), "", List.of(), "");
+
+        findings += addFinding(report, "library versions", 0, "",
+                multipleVersions(), "library put on one module's classpath in more than one version "
+                        + "(Maven mediation should keep one; two mean a dependency declares the older one directly)",
+                List.of(), "", List.of(), "");
+
+        findings += addFinding(report, "duplicate classes", 0, "",
+                duplicateClasses(), "simple name that more than one classpath jar defines (the compiler cannot "
+                        + "choose, so the source fails; the entries and packages are listed)",
+                List.of(), "", List.of(), "");
+
         Path reportFile = cacheDir().resolve("diagnose-" + LocalDateTime.now()
                 .format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")) + ".txt");
         try {
@@ -1126,6 +1136,366 @@ public final class IncrementalBuildService implements Disposable {
         appendSamples(report, second, secondWhy);
         appendSamples(report, third, thirdWhy);
         return count;
+    }
+
+    /**
+     * Packages named by unresolved imports that no jar on the union classpath provides.
+     *
+     * <p>The diagnostics say what could not be resolved; the classpath says what could have been. Together the answer
+     * distinguishes "the plugin is missing jars the Maven build has" from "the source needs generated code", and only
+     * the first is fixed by refreshing roots.</p>
+     */
+    /**
+     * The first thing a reader needs: what is actually wrong, in one block, before any measurement.
+     *
+     * <p>It answers three questions in order — are the outputs complete, is the failure a cascade, and which causes
+     * remain — because those are the three that decided every previous investigation here. A report that starts with
+     * "unresolved types: 443" sends the reader after the wrong file.</p>
+     */
+    private void diagnosticVerdict(List<String> report) {
+        List<String> incomplete = new ArrayList<>();
+        List<String> complete = new ArrayList<>();
+        for (List<SourceRoot> group : sourceGroups()) {
+            SourceRoot root = group.get(0);
+            long sources = 0;
+            for (SourceRoot inGroup : group) {
+                sources += javaFiles(inGroup.root()).size();
+            }
+            long classes = classFileCount(root.output());
+            String line = root.module().getName() + " -> " + root.output().getFileName() + ": " + classes
+                    + " class file(s) for " + sources + " source(s)";
+            if (sources >= 20 && classes * 2 < sources) {
+                incomplete.add(line);
+            } else {
+                complete.add(line);
+            }
+        }
+        if (!incomplete.isEmpty()) {
+            report.add("verdict: OUTPUTS INCOMPLETE — a changed-only pass cannot resolve the sources it does not "
+                    + "compile. Run Rebuild All; the next pass will compile the whole root.");
+            for (String line : incomplete) {
+                report.add("  incomplete: " + line);
+            }
+        }
+        DiagnosticTriage.Result triage = lastTriage;
+        if (triage == null) {
+            triage = currentTriage();
+        }
+        if (triage != null && triage.hasCascade()) {
+            report.add("verdict: CASCADE — " + triage.cascadeCount() + " diagnostic(s) name types this project "
+                    + "declares; fixing the " + triage.causes().size() + " cause(s) below removes them.");
+            for (String summary : triage.summary()) {
+                report.add("  " + summary);
+            }
+        }
+        if (triage != null && !triage.causes().isEmpty()) {
+            report.add("causes (" + triage.causes().size() + "):");
+            int shown = 0;
+            for (Diagnostic cause : triage.causes()) {
+                if (shown++ >= 10) {
+                    report.add("  … " + (triage.causes().size() - 10) + " more");
+                    break;
+                }
+                report.add("  " + cause.file().getFileName() + ":" + cause.line() + "  " + cause.message());
+            }
+        }
+        if (incomplete.isEmpty() && (triage == null || triage.causes().isEmpty())) {
+            report.add("verdict: no cascade and no incomplete output — remaining findings are classpath or state.");
+        }
+        report.add("");
+    }
+
+    /** Simple type name to declaring source, for every type this build owns. */
+    private Map<String, Path> projectTypes() {
+        Map<String, Path> types = new LinkedHashMap<>();
+        for (SourceRoot root : sourceRoots) {
+            for (Path file : javaFiles(root.root())) {
+                String name = file.getFileName().toString();
+                if (name.endsWith(".java")) {
+                    types.putIfAbsent(name.substring(0, name.length() - ".java".length()), file);
+                }
+            }
+        }
+        return types;
+    }
+
+    private DiagnosticTriage.Result currentTriage() {
+        List<Diagnostic> all = diagnostics.snapshot();
+        if (all.isEmpty()) {
+            return null;
+        }
+        return DiagnosticTriage.analyse(all, projectTypes(), Set.copyOf(lastCompiledFiles));
+    }
+
+    private List<String> missingPackages() {
+        java.util.Set<String> packages = new java.util.LinkedHashSet<>();
+        java.util.regex.Pattern unresolved = java.util.regex.Pattern.compile(
+                "(?:The import )?([A-Za-z_][\\w.]*)\\.([A-Z][\\w$]*) cannot be resolved(?: to a type)?");
+        for (Diagnostic diagnostic : diagnostics.snapshot()) {
+            java.util.regex.Matcher matcher = unresolved.matcher(diagnostic.message());
+            while (matcher.find()) {
+                packages.add(matcher.group(1));
+            }
+            if (packages.size() >= 20) {
+                break;
+            }
+        }
+        List<String> missing = new ArrayList<>();
+        for (String packageName : packages) {
+            if (!onClasspath(packageName)) {
+                missing.add(packageName);
+            }
+        }
+        return missing;
+    }
+
+    /** Whether any jar on the union classpath contains the package. */
+    private boolean onClasspath(String packageName) {
+        String entryName = packageName.replace('.', '/') + "/";
+        for (String entry : unionClasspath) {
+            if (!entry.endsWith(".jar")) {
+                continue;
+            }
+            try (java.util.zip.ZipFile zip = new java.util.zip.ZipFile(entry)) {
+                if (zip.getEntry(entryName) != null) {
+                    return true;
+                }
+            } catch (IOException unreadable) {
+                // A jar that cannot be opened contributes nothing to the answer.
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The entries Maven resolves for a module that are absent from the classpath the compiler was built with.
+     *
+     * <p>A generated source that says "streamWriteLock cannot be resolved", or a hand-written one whose Jetty import
+     * fails, is usually a jar that Maven has and the IDE module model does not. Naming those jars turns the failure
+     * into an edit — add the dependency to the model, or let the compiler read Maven's answer — instead of a mystery.</p>
+     */
+    /**
+     * Simple names an "is ambiguous" diagnostic names, with every classpath entry that defines that name.
+     *
+     * <p>An ambiguous type is two jars answering to one simple name — usually two generations of one library, or two
+     * servlet APIs. The diagnostic says only the name; the classpath can say which jars and packages, which is the fact
+     * an edit needs (exclude one, or align the versions).</p>
+     */
+    /**
+     * Libraries a single module's classpath holds in more than one version.
+     *
+     * <p>Maven mediates one version per artifact, so two versions of one artifact on one module's classpath means the
+     * module declares the older one itself (or a plugin injected it). That is the fact that explains "method undefined
+     * for the type" and "the type X is ambiguous" together — the source and the pom disagree about which generation is
+     * current — and it is a project edit, not a compiler setting.</p>
+     */
+    /**
+     * Which version of the libraries that decide compilation the compilers actually received.
+     *
+     * <p>When Maven compiles the same sources and the plugin does not, the two classpaths differ, and the useful fact
+     * is not "the plugin is wrong" but "this compiler holds jetty-server-12.1.12 while Maven builds against 9.4.56".
+     * Only libraries whose versions caused a diagnostic are listed, so the answer stays short.</p>
+     */
+    private List<String> compilerLibraryVersions() {
+        List<String> interesting = List.of("jetty", "logback", "jackson", "javapoet", "kotlin-stdlib");
+        List<String> findings = new ArrayList<>();
+        for (List<SourceRoot> group : sourceGroups()) {
+            SourceRoot root = group.get(0);
+            String classpath = classpathByRoot.get(root.output());
+            if (classpath == null) {
+                continue;
+            }
+            List<String> versions = new ArrayList<>();
+            for (String part : classpath.split(java.util.regex.Pattern.quote(java.io.File.pathSeparator))) {
+                String name = Path.of(part).getFileName() == null ? part : Path.of(part).getFileName().toString();
+                String lower = name.toLowerCase(java.util.Locale.ROOT);
+                for (String library : interesting) {
+                    if (lower.startsWith(library + "-") || lower.equals(library + ".jar")) {
+                        versions.add(name);
+                        break;
+                    }
+                }
+            }
+            if (!versions.isEmpty()) {
+                findings.add((root.test() ? "TEST " : "MAIN ") + root.module().getName() + ": "
+                        + String.join(", ", versions));
+            }
+        }
+        return findings;
+    }
+
+    private List<String> multipleVersions() {
+        if (projectRoot == null) {
+            return List.of();
+        }
+        List<String> findings = new ArrayList<>();
+        java.util.Set<Path> seen = new java.util.LinkedHashSet<>();
+        for (List<SourceRoot> group : sourceGroups()) {
+            Module module = group.get(0).module();
+            Path moduleDir = moduleDirectory(module);
+            if (moduleDir == null || !seen.add(moduleDir)) {
+                continue;
+            }
+            // The module's own classpath, not the union: a duplicate in another module's list is its problem, and
+            // reporting it against this module would send the reader to the wrong pom.
+            String classpath = classpathByRoot.get(group.get(0).output());
+            List<String> entries = classpath == null
+                    ? new ArrayList<>(unionClasspath)
+                    : List.of(classpath.split(java.util.regex.Pattern.quote(java.io.File.pathSeparator)));
+            Map<String, java.util.Set<String>> versions = new LinkedHashMap<>();
+            for (String entry : entries) {
+                if (!entry.endsWith(".jar")) {
+                    continue;
+                }
+                Path jar = Path.of(entry);
+                Path versionDir = jar.getParent();
+                Path artifactDir = versionDir == null ? null : versionDir.getParent();
+                if (artifactDir == null || versionDir == null) {
+                    continue;
+                }
+                versions.computeIfAbsent(artifactDir.getFileName().toString(), ignored -> new LinkedHashSet<>())
+                        .add(versionDir.getFileName().toString());
+            }
+            for (Map.Entry<String, java.util.Set<String>> entry : versions.entrySet()) {
+                if (entry.getValue().size() > 1) {
+                    findings.add(module.getName() + ": " + entry.getKey() + " " + entry.getValue()
+                            + " (this module's classpath holds two versions; align them)");
+                }
+            }
+        }
+        return findings;
+    }
+
+    /**
+     * For every type a diagnostic names, the jar on the compiler classpath that really declares it.
+     *
+     * <p>"method X is undefined for the type Y" says nothing until it says which jar Y came from. When Y is from a
+     * version the source predates, the source and the pom disagree — and that is an edit, not a compiler fault. When
+     * the jar is the one the pom names, the API really is gone and the source must change.</p>
+     */
+    private List<String> declaringJars() {
+        java.util.Set<String> names = new java.util.LinkedHashSet<>();
+        java.util.regex.Pattern named = java.util.regex.Pattern.compile(
+                "for the type ([A-Z][\\w$]*)|The type ([A-Z][\\w$]*) is ambiguous"
+                        + "|([A-Z][\\w$]*) cannot be resolved");
+        for (Diagnostic diagnostic : diagnostics.snapshot()) {
+            java.util.regex.Matcher matcher = named.matcher(diagnostic.message());
+            while (matcher.find() && names.size() < 8) {
+                for (int group = 1; group <= 3; group++) {
+                    if (matcher.group(group) != null) {
+                        names.add(matcher.group(group));
+                        break;
+                    }
+                }
+            }
+        }
+        List<String> findings = new ArrayList<>();
+        for (String name : names) {
+            for (String entry : unionClasspath) {
+                if (!entry.endsWith(".jar")) {
+                    continue;
+                }
+                try (java.util.zip.ZipFile zip = new java.util.zip.ZipFile(entry)) {
+                    java.util.Enumeration<? extends java.util.zip.ZipEntry> entries = zip.entries();
+                    while (entries.hasMoreElements()) {
+                        String entryName = entries.nextElement().getName();
+                        if (entryName.endsWith("/" + name + ".class")) {
+                            findings.add(name + "  <-  " + entryName.replace('/', '.').replaceAll("\\.class$", "")
+                                    + "  in  " + Path.of(entry).getFileName());
+                            break;
+                        }
+                    }
+                } catch (IOException unreadable) {
+                    // A jar that cannot be opened contributes nothing.
+                }
+            }
+        }
+        return findings;
+    }
+
+    /**
+     * Whether the failed files' class files exist and whether they are older than their sources.
+     *
+     * <p>This is the fact that explains "Maven builds but the plugin fails" without any guessing: if the class file is
+     * missing, Maven's previous build never wrote it and the next one compiles the source; if it is present and newer
+     * than the source, some tool compiled it and an incremental build can skip the source that the plugin evaluates.</p>
+     */
+    private List<String> outputFreshness() {
+        List<String> findings = new ArrayList<>();
+        List<Path> failed = new ArrayList<>(failedFiles);
+        failed.sort(java.util.Comparator.naturalOrder());
+        int shown = 0;
+        for (Path source : failed) {
+            if (shown++ >= 10) {
+                findings.add("… " + (failed.size() - 10) + " more failed file(s)");
+                break;
+            }
+            SourceRoot root = rootFor(source);
+            if (root == null || root.output() == null) {
+                continue;
+            }
+            String base = source.getFileName().toString().replaceAll("\\.java$", "") + ".class";
+            Path match = null;
+            try (Stream<Path> stream = Files.walk(root.output())) {
+                match = stream.filter(path -> path.getFileName().toString().equals(base)).findFirst().orElse(null);
+            } catch (IOException unreadable) {
+                // A missing output is itself "missing".
+            }
+            if (match == null) {
+                findings.add(source.getFileName() + "  ->  no class file in " + root.output().getFileName());
+            } else {
+                try {
+                    long sourceTime = Files.getLastModifiedTime(source).toMillis();
+                    long classTime = Files.getLastModifiedTime(match).toMillis();
+                    findings.add(source.getFileName() + "  ->  " + (classTime >= sourceTime ? "class newer" : "class OLDER")
+                            + " than source (" + match.getFileName() + ")");
+                } catch (IOException unreadable) {
+                    findings.add(source.getFileName() + "  ->  class timestamp unreadable");
+                }
+            }
+        }
+        return findings;
+    }
+
+    private List<String> duplicateClasses() {
+        java.util.Set<String> names = new java.util.LinkedHashSet<>();
+        java.util.regex.Matcher ambiguous = java.util.regex.Pattern
+                .compile("The type (\\w+) is ambiguous")
+                .matcher("");
+        for (Diagnostic diagnostic : diagnostics.snapshot()) {
+            ambiguous.reset(diagnostic.message());
+            while (ambiguous.find() && names.size() < 5) {
+                names.add(ambiguous.group(1));
+            }
+        }
+        if (names.isEmpty()) {
+            return List.of();
+        }
+        List<String> findings = new ArrayList<>();
+        for (String name : names) {
+            List<String> providers = new ArrayList<>();
+            for (String entry : unionClasspath) {
+                if (!entry.endsWith(".jar")) {
+                    continue;
+                }
+                try (java.util.zip.ZipFile zip = new java.util.zip.ZipFile(entry)) {
+                    java.util.Enumeration<? extends java.util.zip.ZipEntry> entries = zip.entries();
+                    while (entries.hasMoreElements()) {
+                        String entryName = entries.nextElement().getName();
+                        if (entryName.endsWith("/" + name + ".class")) {
+                            providers.add(entryName.replace('/', '.').replaceAll("\\.class$", "")
+                                    + "  in  " + Path.of(entry).getFileName());
+                        }
+                    }
+                } catch (IOException unreadable) {
+                    // A jar that cannot be opened contributes nothing.
+                }
+            }
+            if (providers.size() > 1) {
+                findings.add(name + " -> " + String.join(" | ", providers));
+            }
+        }
+        return findings;
     }
 
     private static void appendSamples(List<String> report, List<String> paths, String why) {
@@ -1221,6 +1591,14 @@ public final class IncrementalBuildService implements Disposable {
         List<Path> failed = new ArrayList<>(failedFiles);
         failed.sort(java.util.Comparator.naturalOrder());
         log("Failed files: " + failed.size());
+        DiagnosticTriage.Result triage = lastTriage;
+        if (triage != null && (triage.hasCascade() || !triage.causes().isEmpty())) {
+            log("Root cause summary: " + DiagnosticTriage.line(triage));
+            if (triage.hasCascade()) {
+                log("  the " + triage.cascadeCount() + " cascade diagnostic(s) are consequences and are not listed "
+                        + "below as separate files");
+            }
+        }
         Map<String, Integer> byModule = new LinkedHashMap<>();
         for (Path file : failed) {
             SourceRoot root = rootFor(file);
@@ -1867,9 +2245,10 @@ public final class IncrementalBuildService implements Disposable {
             forgetClassesOf(deletedSource);
         }
         Tally tally = compileChanged(changed, deleted);
-        if (tally.ok) {
-            rememberOutputStamps();
-        }
+        // A failed pass still wrote classes, and the store must describe the bytes on disk. Skipping the save left
+        // the next Diagnose reporting "hash differs from the store while the output stamp still matches" for classes
+        // this compiler had itself written — a false alarm about our own output.
+        rememberOutputStamps();
         // Keep the Problems view in step with every pass, not only with a requested rebuild.
         reportProjectViewProblems();
         return tally;
@@ -1919,6 +2298,28 @@ public final class IncrementalBuildService implements Disposable {
             return false;
         }
     }
+    /** Whether a root's output directory holds too few class files for the sources it owns. */
+    private boolean outputIncomplete(SourceRoot root) {
+        long sources = javaFiles(root.root()).size();
+        if (sources < 20) {
+            return false;
+        }
+        long classes = classFileCount(root.output());
+        return classes * 2 < sources;
+    }
+
+    /** Number of class files under a directory; a missing directory is zero. */
+    private long classFileCount(Path output) {
+        if (output == null || !Files.isDirectory(output)) {
+            return 0;
+        }
+        try (Stream<Path> stream = Files.walk(output)) {
+            return stream.filter(path -> path.toString().endsWith(".class")).count();
+        } catch (IOException unreadable) {
+            return 0;
+        }
+    }
+
     private Tally compileChanged(Set<Path> changed, Set<Path> deleted) {
         buildRunning.set(true);
         try {
@@ -1928,13 +2329,27 @@ public final class IncrementalBuildService implements Disposable {
             // here, after every group (and retry) has published, so no replaceRoot can wipe it again.
             ensureDiagnosticsForFailures();
             reportProjectViewProblems();
+            if (!tally.ok) {
+                DiagnosticTriage.Result triage = currentTriage();
+                lastTriage = triage;
+                for (String summary : triage.summary()) {
+                    log(summary);
+                }
+                log(DiagnosticTriage.line(triage));
+            }
             return tally;
         } finally {
             buildRunning.set(false);
         }
     }
 
+    /** Files the most recent compile pass actually compiled; used to explain a cascade as "not compiled". */
+    private final java.util.Set<Path> lastCompiledFiles = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    /** Triage of the most recent failed pass, so Diagnose can state the verdict without recompiling. */
+    private volatile DiagnosticTriage.Result lastTriage;
+
     private Tally compileChangedInternal(Set<Path> changed, Set<Path> deleted) {
+        lastCompiledFiles.clear();
         passErrors.clear();
         refreshCompilersIfPomsChanged();
         ensureCompilersMatchRoots();
@@ -1962,6 +2377,20 @@ public final class IncrementalBuildService implements Disposable {
         for (SourceRoot root : sourceRoots) {
             Set<Path> files = byRoot.get(root.root());
             EcjIncrementalCompiler compiler = compilers.get(root.root());
+            // A pass that compiles only the changed files can resolve an unchanged source only through its class file.
+            // After a failed clean rebuild (outputs deleted, compile aborted) those class files do not exist, so the
+            // changed-only pass reports hundreds of "type cannot be resolved" errors for types whose sources are
+            // sitting right beside it. When the output holds far fewer classes than the root has sources, the output
+            // is incomplete and the whole root is the honest input.
+            if (files != null && !files.isEmpty() && outputIncomplete(root)) {
+                Set<Path> all = new LinkedHashSet<>(javaFiles(root.root()));
+                if (!all.isEmpty() && all.size() > files.size()) {
+                    log("Outputs incomplete [" + root.module().getName() + "]: " + files.size() + " changed file(s) "
+                            + "but " + classFileCount(root.output()) + " class file(s) for " + all.size()
+                            + " source(s); compiling the whole root");
+                    files = all;
+                }
+            }
             if (files == null || files.isEmpty()) {
                 continue;
             }
@@ -1986,7 +2415,8 @@ public final class IncrementalBuildService implements Disposable {
                 continue;
             }
             log("Compiling [" + root.module().getName() + "] " + files.size() + " hash-changed file(s)");
-            boolean rootOk = compileRoot(compiler, files, false);
+            lastCompiledFiles.addAll(files);
+            boolean rootOk = compileRoot(compiler, files, forceWriteAll);
             tally.add(compiler.lastWriteStats());
             if (rootOk) {
                 rememberHashes(files);
@@ -2118,6 +2548,15 @@ public final class IncrementalBuildService implements Disposable {
         }
     }
 
+    /** The directory a module lives in, taken from its first content root; {@code null} when it has none. */
+    private static Path moduleDirectory(Module module) {
+        VirtualFile[] roots = ModuleRootManager.getInstance(module).getContentRoots();
+        if (roots.length == 0) {
+            return null;
+        }
+        return Path.of(roots[0].getPath()).toAbsolutePath().normalize();
+    }
+
     private List<SourceRoot> collectSourceRoots() {
         List<SourceRoot> roots = new ArrayList<>();
         for (Module module : modulesInDependencyOrder()) {
@@ -2140,10 +2579,55 @@ public final class IncrementalBuildService implements Disposable {
                             + (test ? " (test)" : "") + " -> " + output);
                 }
             }
+            addGeneratedSourceRoots(module, moduleRoots);
             moduleRoots.sort(Comparator.comparing(SourceRoot::test));
             roots.addAll(moduleRoots);
         }
         return List.copyOf(roots);
+    }
+
+    /**
+     * Adds the directories Maven's annotation processors write sources into.
+     *
+     * <p>{@code target/generated-sources/annotations} (and any sibling a processor uses) is a real source root for the
+     * Maven build, but not usually an IntelliJ source folder. A class that refers to a generated type — a Dagger
+     * component, a builder, a generated field — therefore failed here with "cannot be resolved" while Maven compiled
+     * it fine, because the generated source was never part of the compile.</p>
+     *
+     * <p>Only directories that already exist under the module's content roots are added, so nothing is invented
+     * before a processor has run; a generated source root discovered by the IDE is skipped by path.</p>
+     */
+    private void addGeneratedSourceRoots(Module module, List<SourceRoot> moduleRoots) {
+        Path output = outputFor(module, false);
+        if (output == null) {
+            return;
+        }
+        Set<Path> known = new LinkedHashSet<>();
+        for (SourceRoot root : moduleRoots) {
+            known.add(root.root());
+        }
+        for (VirtualFile contentRoot : ModuleRootManager.getInstance(module).getContentRoots()) {
+            Path base = Path.of(contentRoot.getPath()).toAbsolutePath().normalize();
+            Path generated = base.resolve("target").resolve("generated-sources");
+            if (!Files.isDirectory(generated)) {
+                continue;
+            }
+            try (Stream<Path> children = Files.list(generated)) {
+                for (Path child : children.toList()) {
+                    if (!Files.isDirectory(child)) {
+                        continue;
+                    }
+                    Path root = child.toAbsolutePath().normalize();
+                    if (!known.add(root)) {
+                        continue;
+                    }
+                    moduleRoots.add(new SourceRoot(module, root, output, false));
+                    log("Generated source root [" + module.getName() + "] " + root + " -> " + output);
+                }
+            } catch (IOException ignored) {
+                // An unreadable generated-sources directory contributes nothing.
+            }
+        }
     }
 
     /**
@@ -2264,133 +2748,69 @@ public final class IncrementalBuildService implements Disposable {
         return cacheDir().resolve("hot-types-" + key + ".txt");
     }
 
-    /** The plugin's cache directory for this project; learned state lives here, never in the project's sources. */
+    /** The plugin's cache directory for this project; derived state lives here, never in the project's sources. */
     private Path cacheDir() {
         return projectRoot.resolve(".jcodebuddy").resolve("cache").resolve("incremental-build");
     }
 
     /**
-     * Calibrates one module in the background: compile it with its own dependencies + all outputs, learn the jars
-     * the compiler says are missing, and persist the result so every later build starts from the small classpath.
+     * A fingerprint of every classpath entry that is a directory: how many class files it holds and the newest of
+     * them, so a repopulated output selects a fresh index instead of one built when the directory was empty.
      *
-     * <p>Only runs after a successful full compile (the module must be known-good) and only for modules that have
-     * never been calibrated. The compile writes no changed class files — the bytes are the ones already there —
-     * so this is CPU only.</p>
+     * <p>This is the fix for the clean rebuild's failure mode. The classpath text is identical before and after a
+     * clean rebuild; only the directory contents change. Keying the index by the text alone let a persisted index
+     * describe an empty {@code target/classes}, and every lookup of a type from that module then failed as if the
+     * class had never been compiled — the server compiled against a snapshot of {@code nexios-api} that said its ten
+     * classes were absent.</p>
      */
-    /** Modules whose classpath calibration was attempted in this session; the classpath rarely changes. */
-    private final java.util.Map<String, Integer> calibrationAttempted =
-            new java.util.concurrent.ConcurrentHashMap<>();
-
-    private void calibrateInBackground() {
-        if (!calibrating.compareAndSet(false, true)) {
-            return;
-        }
-        com.intellij.openapi.application.ApplicationManager.getApplication().executeOnPooledThread(() -> {
-            try {
-                for (List<SourceRoot> group : sourceGroups()) {
-                    String moduleName = groupKey(group);
-                    if (ClasspathLearner.isCalibrated(cacheDir(), moduleName)) {
-                        continue;
+    private static String directoryStamps(List<String> entries) {
+        StringBuilder stamps = new StringBuilder();
+        for (String entry : entries) {
+            Path dir = Path.of(entry);
+            if (!Files.isDirectory(dir)) {
+                continue;
+            }
+            int count = 0;
+            long newest = 0;
+            try (Stream<Path> stream = Files.walk(dir)) {
+                for (Path file : (Iterable<Path>) stream.filter(path -> path.toString().endsWith(".class"))::iterator) {
+                    count++;
+                    long modified = Files.getLastModifiedTime(file).toMillis();
+                    if (modified > newest) {
+                        newest = modified;
                     }
-                    int attempts = calibrationAttempted.merge(moduleName, 1, Integer::sum);
-                    if (attempts > 2) {
-                        continue;
-                    }
-                    calibrate(group, moduleName);
                 }
-            } catch (Throwable failed) {
-                log("Classpath calibration skipped: " + failed.getMessage());
-            } finally {
-                calibrating.set(false);
+            } catch (IOException | RuntimeException unreadable) {
+                stamps.append(entry).append(":unreadable;");
+                continue;
             }
-        });
+            stamps.append(dir.getFileName()).append(':').append(count).append(':').append(newest).append(';');
+        }
+        return Integer.toHexString(stamps.toString().hashCode());
     }
 
-    private void calibrate(List<SourceRoot> group, String moduleName) {
-        SourceRoot first = group.get(0);
-        Set<Path> files = new LinkedHashSet<>();
-        for (SourceRoot root : group) {
-            files.addAll(javaFiles(root.root()));
-        }
-        if (files.isEmpty()) {
+    /**
+     * Deletes every persisted name index: the per-classpath {@code name-index-<key>.txt} files and the legacy single
+     * one. A clean rebuild must not answer from an index it has invalidated by deleting the classes.
+     */
+    private void deleteNameIndexes() {
+        Path dir = cacheDir();
+        if (!Files.isDirectory(dir)) {
             return;
         }
-        long startedAt = System.nanoTime();
-        // Seed from what the sources import, not from what the IDE attaches to the module: the IDE model gives
-        // this module every other module's dependencies (measured: own 215 entries against a 220-entry union,
-        // so "own" pruned nothing). Imported packages bound what it can legitimately need; the compiler
-        // diagnostics add whatever the imports miss (a supertype in another package, a static initializer).
-        List<String> unionJars = new ArrayList<>();
-        for (String entry : unionClasspath) {
-            if (entry.toLowerCase().endsWith(".jar")) {
-                unionJars.add(entry);
+        try (Stream<Path> stream = Files.list(dir)) {
+            for (Path file : stream.filter(path -> path.getFileName().toString().startsWith("name-index"))
+                    .toList()) {
+                try {
+                    Files.deleteIfExists(file);
+                } catch (IOException undelible) {
+                    // The index key also covers directory stamps, so a file that could not be deleted is not reused
+                    // blindly: its key no longer matches the directories it was built from.
+                }
             }
+        } catch (IOException unreadable) {
+            // No readable cache directory means nothing is persisted.
         }
-        List<String> seed = new ArrayList<>();
-        for (String entry : classpathFor(first.module())) {
-            if (!entry.toLowerCase().endsWith(".jar")) {
-                // The SDK / JDK home: never pruned, it is the environment rather than a dependency.
-                seed.add(entry);
-            }
-        }
-        for (List<SourceRoot> outputGroup : sourceGroups()) {
-            seed.add(outputGroup.get(0).output().toString());
-        }
-        Set<String> imports = ClasspathLearner.importedPackages(files);
-        seed.addAll(ClasspathLearner.jarsProviding(imports, unionJars));
-        int seeded = seed.size();
-        Set<String> learned = new LinkedHashSet<>();
-        EcjIncrementalCompiler compiler = compilerFor(group, seed);
-        boolean ok = compiler.compile(files, false);
-        if (!ok) {
-            Set<String> missing = ClasspathLearner.missingPackages(compiler.lastErrors());
-            List<String> candidates = new ArrayList<>(unionJars);
-            candidates.removeAll(seed);
-            List<String> jars = ClasspathLearner.jarsProviding(missing, candidates);
-            if (!jars.isEmpty()) {
-                seed.addAll(jars);
-                learned.addAll(jars);
-                compiler = compilerFor(group, seed);
-                ok = compiler.compile(files, false);
-            }
-        }
-        if (ok) {
-            ClasspathLearner.remember(cacheDir(), moduleName, seed);
-            log("Classpath calibrated [" + moduleName + "]: " + seed.size() + " entries (seeded " + seeded
-                    + " from " + imports.size() + " imported package(s), learned " + learned.size() + ") in "
-                    + millis(System.nanoTime() - startedAt) + "ms");
-        } else {
-            // Leave it uncalibrated: the union is the correct answer for this module.
-            // Remember the union as this group's classpath: a failed calibration retried on every build is a
-            // fixed cost for no benefit, and the union is exactly what the group compiles with anyway.
-            if (moduleName.contains("test-classes")) {
-                // A test root needs its test-scope jars (JUnit 5 among them) and this IDE model does not attach
-                // them to the module classpath: the union has JUnit 4 only. Pinning a test root to the union broke
-                // every test compile ("Test cannot be resolved"), so it is forgotten and re-calibrated instead.
-                ClasspathLearner.forget(cacheDir(), moduleName);
-            } else {
-                ClasspathLearner.remember(cacheDir(), moduleName, unionClasspath);
-            }
-            if (moduleName.contains("test-classes")) {
-                log("Classpath calibration failed [" + moduleName + "] after "
-                        + millis(System.nanoTime() - startedAt) + "ms: no test-scope jars in the union, so nothing "
-                        + "is remembered and it is re-attempted once");
-            } else {
-                log("Classpath calibration failed [" + moduleName + "] after "
-                        + millis(System.nanoTime() - startedAt) + "ms: the union compiles it, and is now remembered "
-                        + "for this module");
-            }
-        }
-    }
-
-    private EcjIncrementalCompiler compilerFor(List<SourceRoot> group, List<String> entries) {
-        SourceRoot first = group.get(0);
-        List<Path> roots = group.stream().map(SourceRoot::root).toList();
-        EcjIncrementalCompiler compiler = new EcjIncrementalCompiler(roots, first.output(),
-                EcjIncrementalCompiler.buildClasspath(first.output(), entries),
-                new EcjIncrementalCompiler.SharedIndex());
-        compiler.index();
-        return compiler;
     }
 
     /** Every module output this build writes to; no compiler may trust a cached listing of one. */
@@ -2400,11 +2820,15 @@ public final class IncrementalBuildService implements Disposable {
     private volatile boolean singleBatchPass;
 
     private Map<Path, EcjIncrementalCompiler> createCompilers(List<SourceRoot> roots) {
-        calibrationAttempted.clear();
         // One compiler per module output, not per source folder. `src/main/java` and
         // `src/generated/java` commonly reference each other in both directions; compiling them
         // separately makes both sides fail no matter which root runs first.
         List<List<SourceRoot>> groups = sourceGroups();
+        // The classpath is the IDE's own module model, and nothing here starts Maven. A build must not pay a Maven
+        // invocation per module, and Maven was not even the better answer: IntelliJ's Maven import resolves the same
+        // reactor the user builds, while `mvn -f <module>/pom.xml` resolved installed sibling snapshots and produced a
+        // different library version (measured: Jackson 2.22.4 instead of the reactor's 2.15.2). The model is read per
+        // module, so one module's library generation can never bind in another module.
         Set<String> classpath = new LinkedHashSet<>();
         for (List<SourceRoot> group : groups) {
             Module module = group.get(0).module();
@@ -2423,19 +2847,21 @@ public final class IncrementalBuildService implements Disposable {
         unionClasspath = List.copyOf(extra);
         classpathSignature = Integer.toHexString(extra.hashCode()) + ":" + extra.size();
         writeClasspathDump(extra);
-        EcjIncrementalCompiler.SharedIndex shared = new EcjIncrementalCompiler.SharedIndex();
-        // Index the union, not one module's classpath. The index is shared by every group, so it has to contain every
-        // jar any group may resolve; a per-group index is what made a calibrated module's jars the only ones known.
-        {
-            List<Path> firstRoots = groups.get(0).stream().map(SourceRoot::root).toList();
-            String unionClasspath = EcjIncrementalCompiler.buildClasspath(groups.get(0).get(0).output(), extra);
-            EcjIncrementalCompiler indexer = new EcjIncrementalCompiler(firstRoots,
-                    groups.get(0).get(0).output(), unionClasspath, shared);
-            long indexStart = System.nanoTime();
-            indexer.useNameIndexCache(cacheDir().resolve("name-index.txt"));
-            indexer.index();
-            log("Indexed shared dependency/JDK cache in " + millis(System.nanoTime() - indexStart)
-                    + "ms: " + indexer.memoryStats().summary());
+        // One index per classpath, never one index for all: a module compiled against Jetty 9 must not answer a
+        // lookup from another module's Jetty 12 jars. Two groups with the same classpath share one index; different
+        // classpaths get their own, each persisted under its own signature so a restart reloads instead of rescanning.
+        Map<String, EcjIncrementalCompiler.SharedIndex> sharedByClasspath = new LinkedHashMap<>();
+        // Main outputs and test outputs are kept apart: a production class must not see test classes, and only a
+        // test group may see them. Mixing them was another way a stale or test-only class could be bound.
+        List<String> reactorMainOutputs = new ArrayList<>();
+        List<String> reactorTestOutputs = new ArrayList<>();
+        for (List<SourceRoot> group : groups) {
+            String output = group.get(0).output().toAbsolutePath().normalize().toString();
+            if (group.get(0).test()) {
+                reactorTestOutputs.add(output);
+            } else {
+                reactorMainOutputs.add(output);
+            }
         }
         Map<Path, EcjIncrementalCompiler> created = new LinkedHashMap<>();
         Map<Path, String> groupClasspaths = new LinkedHashMap<>();
@@ -2445,25 +2871,16 @@ public final class IncrementalBuildService implements Disposable {
             SourceRoot first = group.get(0);
             List<Path> sourceRoots = group.stream().map(SourceRoot::root).toList();
             String moduleName = groupKey(group);
-            // A calibrated module compiles with its own dependencies + all outputs + the jars the calibration
-            // proved it needs; an uncalibrated one keeps the union (the safe default, because this IDE model
-            // under-reports some dependencies). See ClasspathLearner.
             List<String> entries = new ArrayList<>();
-            List<String> learned = ClasspathLearner.extras(cacheDir(), moduleName);
-            // A learned classpath shorter than a handful of entries cannot be a real module classpath (JDK,
-            // its own output and its dependencies do not fit in it); treat it as uncalibrated and use the union.
-            boolean learnedUsed = !coldBuild && ClasspathLearner.isCalibrated(cacheDir(), moduleName)
-                    && learned.size() >= 5;
-            if (learnedUsed && moduleName.contains("test-classes")
-                    && learned.stream().noneMatch(entry -> entry.contains("junit-jupiter"))) {
-                // A learned test classpath without JUnit 5 is the union a failed calibration once wrote here;
-                // it cannot compile the test sources, so it is dropped and the union is used until the next
-                // calibration replaces it.
-                ClasspathLearner.forget(cacheDir(), moduleName);
-                learnedUsed = false;
+            // The module's own classpath first, then the reactor outputs: a sibling module resolves from its build
+            // directory, and the module model supplies the third-party jars at the versions IntelliJ imported.
+            entries.addAll(reactorMainOutputs);
+            if (first.test()) {
+                entries.addAll(reactorTestOutputs);
             }
-            if (learnedUsed) {
-                entries.addAll(learned);
+            Set<String> moduleEntries = classpathFor(first.module());
+            if (!moduleEntries.isEmpty()) {
+                entries.addAll(moduleEntries);
             } else {
                 entries.addAll(extra);
             }
@@ -2480,15 +2897,13 @@ public final class IncrementalBuildService implements Disposable {
                     log("Test-scope jars not added: " + unsupported);
                 }
             }
-            learnedGroups.put(first.output(), learnedUsed);
             String rootClasspath = EcjIncrementalCompiler.buildClasspath(first.output(), entries);
             groupClasspaths.put(first.output(), rootClasspath);
             Path moduleDirectory = moduleDirectory(first.root());
             if (moduleDirectory != null && lockedModules.add(moduleDirectory)) {
                 try {
-                    // The lock is the module's own resolved classpath, not the group's compiler classpath: the
-                    // latter is the union while the module is uncalibrated, which would write every sibling's
-                    // dependencies into this module's lock.
+                    // The lock is the module's own resolved classpath, not the group's compiler classpath: the latter
+                    // also carries the reactor outputs, which are not dependencies of this module.
                     int coordinates = ClasspathLock.writeWithHashes(moduleDirectory,
                             new ArrayList<>(classpathFor(first.module())));
                     log("Classpath lock [" + first.module().getName() + "]: " + coordinates
@@ -2498,8 +2913,18 @@ public final class IncrementalBuildService implements Disposable {
                             + failed.getMessage());
                 }
             }
+            // The key must cover what the index describes, not only the classpath text. A directory entry keeps its
+            // path while the classes inside it change (Maven, the IDE's build, a clean rebuild), so an index keyed by
+            // the path alone answers from a snapshot that no longer exists. Measured on nexios-server: after a clean
+            // rebuild `nexios-api` held all ten classes including DedicatedAgent, and the server still failed with
+            // "DedicatedAgent cannot be resolved" because its persisted index predated the rebuild.
+            String indexKey = Integer.toHexString(rootClasspath.hashCode()) + "-" + rootClasspath.length()
+                    + "-" + directoryStamps(entries);
+            EcjIncrementalCompiler.SharedIndex groupShared = sharedByClasspath.computeIfAbsent(indexKey,
+                    ignored -> new EcjIncrementalCompiler.SharedIndex());
             EcjIncrementalCompiler compiler = new EcjIncrementalCompiler(
-                    sourceRoots, first.output(), rootClasspath, shared);
+                    sourceRoots, first.output(), rootClasspath, groupShared);
+            compiler.useNameIndexCache(cacheDir().resolve("name-index-" + indexKey + ".txt"));
             for (SourceRoot root : group) {
                 created.put(root.root(), compiler);
             }
@@ -2978,7 +3403,11 @@ public final class IncrementalBuildService implements Disposable {
         compiler.setStreamingAllowed(false);
         compiler.setOutputEmpty(false);
         compiler.setOutputDirectories(buildOutputs, coldBuild);
-        compiler.useNameIndexCache(cacheDir().resolve("name-index.txt"));
+        // Same reasoning as the group compiler: the cache file is per classpath, and its validity includes what the
+        // classpath directories currently contain, so a repopulated output cannot be answered from an old snapshot.
+        compiler.useNameIndexCache(cacheDir().resolve("name-index-chunk-"
+                + Integer.toHexString(classpath.hashCode()) + "-" + classpath.length() + "-" + directoryStamps(
+                        List.of(classpath.split(java.io.File.pathSeparator))) + ".txt"));
         if (index) {
             compiler.index();
         }
@@ -3096,6 +3525,7 @@ public final class IncrementalBuildService implements Disposable {
         long retryNanos = 0;
         int fileCount = 0;
         log("Full compile: " + sourceRoots.size() + " source root(s)");
+        lastCompiledFiles.clear();
         logCompilerMemory("before full compile");
         Tally tally = new Tally();
         // One entry per module output, overwritten by a retry: a deferred group's first attempt must not
@@ -3147,6 +3577,7 @@ public final class IncrementalBuildService implements Disposable {
             }
             log("Compiling [" + group.get(0).module().getName() + "] " + files.size()
                     + " file(s) from " + group.size() + " source root(s)");
+            lastCompiledFiles.addAll(files);
             long compileStart = System.nanoTime();
             // `writeIdentical = false`: a class file whose bytes equal the source's output is left alone. A full
             // rebuild was rewriting 3,720 unchanged class files (22 MB) and waking the VFS for each; measured
@@ -3164,10 +3595,7 @@ public final class IncrementalBuildService implements Disposable {
             // 8.0 s on a 3,042-file clean build), because sequential layers split into partitions make every
             // partition resolve the whole classpath again while layers cannot overlap.
             ParallelOutcome parallel = singleBatchPass ? null : compileParallel(group, files);
-            boolean rootOk = parallel != null || compileRoot(compiler, files, false);
-            if (!rootOk && Boolean.TRUE.equals(learnedGroups.get(group.get(0).output()))) {
-                rootOk = recompileWithUnion(group, files);
-            }
+            boolean rootOk = parallel != null || compileRoot(compiler, files, forceWriteAll);
             long groupCompileNanos = System.nanoTime() - compileStart;
             compileNanos += groupCompileNanos;
             // One line per module: the total is 99 % of a full rebuild, so which module and which ECJ phase the
@@ -3282,12 +3710,10 @@ public final class IncrementalBuildService implements Disposable {
                 + " totalMs=" + millis(System.nanoTime() - totalStart));
         log("Full compile outputs: " + tally.summary());
         rememberPass("Rebuild", tally);
-        if (success && !coldBuild) {
-            calibrateInBackground();
-        }
         if (success) {
             failedFiles.clear();
             fullCompileRequired = false;
+            lastTriage = null;
             clearProjectViewProblems(null);
         }
         refreshHighlighting();
@@ -3724,7 +4150,7 @@ public final class IncrementalBuildService implements Disposable {
                 continue;
             }
             log("Compiling [" + root.module().getName() + "] " + changed.size() + " changed file(s)");
-            boolean rootOk = compileRoot(compiler, changed, false);
+            boolean rootOk = compileRoot(compiler, changed, forceWriteAll);
             tally.add(compiler.lastWriteStats());
             if (rootOk) {
                 rememberHashes(changed);

@@ -393,6 +393,26 @@ satisfiable because the artifact was being installed. Either one alone would hav
 
 ## 2. Other rules you are expected to follow
 
+- **The IntelliJ incremental compiler never invokes Maven, and never asks a build tool for a classpath.** Its
+  classpath is the IDE's imported Maven module model (`CompilerModuleExtension` order entries, read per module),
+  plus the reactor's own output directories. This is a hard rule for `webview/webview-intellij-incremental`: no
+  `ProcessBuilder` starting `mvn`, no `dependency:build-classpath`, no "refresh the classpath by running Maven" — not
+  at startup, not on refresh, not in `Diagnose`. Three measurements are why, recorded here so the idea is not
+  revisited:
+  - **It is slow exactly where it hurts.** One Maven invocation per module is seconds each, on every project open, to
+    answer a question the IDE already answered in memory. The compiler's own goal is a clean rebuild in single-digit
+    seconds and an incremental pass in tens of milliseconds; a classpath lookup that costs more than the compile
+    defeats it.
+  - **It can be *wrong* where the IDE is right.** On `nexios-server` (2026-12-08), IntelliJ's imported module model
+    resolved `jackson-databind:2.15.2`, the version the reactor build from `modules_parent` compiles against, while
+    `mvn -f <module>/pom.xml dependency:build-classpath` resolved **2.22.4** — an installed sibling snapshot's pom
+    won — and the compiler then reported `The method mappingException(String) is undefined for the type
+    DeserializationContext`, which Maven never shows. The failure was in the lookup, not in the project.
+  - **A cache does not fix either half.** The stale-answer variant is the same bug with a delay: a cached classpath
+    outlives the pom it came from and silently compiles against a library generation the build no longer uses.
+  When a classpath seems wrong, the fix is to correct the IDE import or the project's poms — never to shell out to
+  Maven from the plugin. `Diagnose` may read pom files, but spawning Maven is forbidden there too.
+
 - **The folder-watching facility is the separate `core` checkout at `D:/wrk/core`, and `java-watch*` is frozen;
   JCodeBuddy's own modules no longer depend on it (2026-10-31).** This checkout does not own that machinery: it
   depends on `D:/wrk/core`, whose
