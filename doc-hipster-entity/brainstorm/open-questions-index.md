@@ -45,6 +45,15 @@ These do not block the first pass but should be resolved before scaling implemen
 - Are scalar-vs-collection same-name mismatches always hard-fail?
 - What is the default policy for primitive-vs-boxed divergence diagnostics?
 
+## Exploratory (no decision yet)
+
+1. Navigation markers (from [navigation markers](navigation-markers.md))
+- Who writes the label: the developer, or a codebuddy matching pass?
+- Does the marker carry the wire label only, or the label and the entry class?
+- Does the pass only maintain a marker it finds, or also insert one where a delegation is detected?
+- What happens when the pass cannot decide which entry a workhorse serves: report, or trust a human-written label?
+- Which relations beyond entry → work are worth adopting first: config keys, emitted names, tested-by, helper → entry?
+
 ## Suggested decision cadence
 
 1. Resolve all Immediate questions before promoting DEC-010 to DEC-013 from brainstorm to architecture, while keeping DEC-013 explicitly optional rather than a prerequisite for the metadata baseline.

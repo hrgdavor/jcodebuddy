@@ -2,10 +2,16 @@ package hr.hrg.jetbrains.jcodebuddy.incremental;
 
 import com.intellij.openapi.application.ApplicationManager;
 import com.intellij.openapi.Disposable;
+import com.intellij.openapi.actionSystem.ActionUpdateThread;
+import com.intellij.openapi.actionSystem.AnAction;
+import com.intellij.openapi.actionSystem.AnActionEvent;
+import com.intellij.openapi.fileEditor.OpenFileDescriptor;
 import com.intellij.openapi.project.DumbAware;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.ui.Messages;
 import com.intellij.openapi.util.Disposer;
+import com.intellij.openapi.vfs.LocalFileSystem;
+import com.intellij.openapi.vfs.VirtualFile;
 import com.intellij.openapi.wm.ToolWindow;
 import com.intellij.openapi.wm.ToolWindowFactory;
 import com.intellij.ui.content.Content;
@@ -24,6 +30,13 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.function.Consumer;
 import javax.swing.JPanel;
+import javax.swing.text.BadLocationException;
+import java.awt.Cursor;
+import java.awt.Point;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * The <b>JCodeBuddy Build</b> tool window: a readable, copyable log of source-root discovery, module
@@ -44,6 +57,21 @@ public final class JcodeBuddyLogToolWindowFactory implements ToolWindowFactory, 
     /** One line's cap, so a dumped classpath cannot make a single row enormous. */
     private static final int MAX_LINE_CHARS = 4_000;
 
+    /**
+     * A source or build path in a log line, with an optional {@code :line} suffix.
+     *
+     * <p>Only absolute paths (a drive or a leading slash) are treated as links: a bare file name has no unambiguous
+     * target from the tool window, and the failure lines this view produces name absolute paths. Windows paths carry
+     * the drive colon, which is why a colon is not allowed inside the path body — that also stops the match at the
+     * line number.</p>
+     */
+    private static final Pattern LOG_PATH = Pattern.compile(
+            "((?:[A-Za-z]:)?[\\\\/][^\\s:\"'<>|]*?\\.(?:java|class|txt|log|xml|md|json|properties|kts?|gradle|iml))"
+                    + "(?::(\\d+))?");
+
+    record PathHit(String path, int line) {
+    }
+
     private static java.util.List<String> tail(java.util.List<String> lines, int keep) {
         if (lines.size() <= keep) {
             return lines;
@@ -62,6 +90,21 @@ public final class JcodeBuddyLogToolWindowFactory implements ToolWindowFactory, 
     public void createToolWindowContent(@NotNull Project project, @NotNull ToolWindow toolWindow) {
         IncrementalLogService logs = IncrementalLogService.getInstance(project);
         IncrementalBuildService service = project.getService(IncrementalBuildService.class);
+        if (service == null) {
+            // A service constructor that throws leaves IntelliJ with a null service and this factory with nothing to
+            // drive; the tool window used to come up blank, which reads as "the plugin does nothing". Say what
+            // happened and show the lines already in the log instead.
+            JTextArea failure = new JTextArea("JCodeBuddy build service did not initialize.\n"
+                    + "Open Help > Show Log in Explorer and search for IncrementalBuildService or a "
+                    + "NoClassDefFoundError; the log lines captured so far follow.\n\n"
+                    + String.join("\n", tail(logs.snapshot(), 200)));
+            failure.setEditable(false);
+            failure.setLineWrap(false);
+            Content content = ContentFactory.getInstance()
+                    .createContent(new JScrollPane(failure), "Build log", false);
+            toolWindow.getContentManager().addContent(content);
+            return;
+        }
         // No line wrap, ever: a wrapping JTextArea re-lays the whole document out on every resize, so a long build
         // log made the tool window feel stuck for a second (measured 25.9 ms per resize at 1,000 lines, 0 ms without).
         // The webview does not stall because a browser reflows only what it shows. Long lines scroll horizontally; the
@@ -71,7 +114,8 @@ public final class JcodeBuddyLogToolWindowFactory implements ToolWindowFactory, 
         area.setEditable(false);
         area.setLineWrap(false);
         area.setWrapStyleWord(false);
-        area.setText(String.join("`n", tail(logs.snapshot(), MAX_LOG_LINES)));
+        area.setText(String.join("\n", tail(logs.snapshot(), MAX_LOG_LINES)));
+        installPathLinks(project, area);
 
         JButton rebuild = new JButton("Rebuild");
         rebuild.setToolTipText("Compile every source root again");
@@ -89,7 +133,7 @@ public final class JcodeBuddyLogToolWindowFactory implements ToolWindowFactory, 
         retryFailed.setToolTipText("Retry only the files currently marked as failed, across all roots");
         retryFailed.addActionListener(event -> service.retryFailed());
         JButton listFailed = new JButton("List Failed");
-        listFailed.setToolTipText("Log every failed file and its compiler diagnostic; copy from this log");
+        listFailed.setToolTipText("Log one line per failed file; click a path in the log to open it");
         listFailed.addActionListener(event -> service.listFailed());
         JButton dumpChanged = new JButton("Dump Changed");
         dumpChanged.setToolTipText("List the files behind the last pass's counts — changed/deleted sources and "
@@ -177,21 +221,6 @@ public final class JcodeBuddyLogToolWindowFactory implements ToolWindowFactory, 
         });
         flush.start();
         updateWatchButtons.run();
-
-        JPanel actionRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 2));
-        actionRow.add(rebuild);
-        actionRow.add(rebuildAllEcj);
-        actionRow.add(cleanRebuild);
-        actionRow.add(retryFailed);
-        actionRow.add(listFailed);
-        actionRow.add(dumpChanged);
-        actionRow.add(stopWatch);
-        actionRow.add(startWatch);
-
-        JPanel watchRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 2));
-        watchRow.add(reconnect);
-        watchRow.add(refreshRoots);
-        watchRow.add(refreshErrors);
 
         JcodeBuddySettings settings = JcodeBuddySettings.getInstance(project);
         JButton enable = new JButton("Enable for this project");
@@ -294,52 +323,25 @@ public final class JcodeBuddyLogToolWindowFactory implements ToolWindowFactory, 
                         com.intellij.notification.NotificationType.INFORMATION));
             });
         });
-        JPanel utilityRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 2));
-        utilityRow.add(enable);
-        utilityRow.add(gitignore);
-        utilityRow.add(watchRoot);
-        utilityRow.add(diagnose);
-        utilityRow.add(detailedClasspath);
-        utilityRow.add(listRoots);
-        utilityRow.add(openLog);
-        utilityRow.add(clearLog);
-
-        JLabel buildState = new JLabel("\u25CF");
-        buildState.setForeground(new java.awt.Color(0x2E7D32));
-        buildState.setToolTipText("Idle, last build OK");
-        javax.swing.Timer stateTimer = new javax.swing.Timer(500, event -> {
-            boolean running = service.isBuildRunning();
-            java.awt.Color color;
-            String tip;
-            if (running) {
-                color = new java.awt.Color(0xFFC400); // yellow while building
-                tip = "Building…";
-            } else if (!service.lastBuildOk()) {
-                color = new java.awt.Color(0xC62828);
-                tip = "Last build failed";
-            } else {
-                color = new java.awt.Color(0x2E7D32);
-                tip = "Idle, last build OK";
-            }
-            if (!color.equals(buildState.getForeground()) || !tip.equals(buildState.getToolTipText())) {
-                buildState.setForeground(color);
-                buildState.setToolTipText(tip);
-            }
-        });
-        stateTimer.start();
-
-        JPanel toolbar = new JPanel();
-        toolbar.setLayout(new javax.swing.BoxLayout(toolbar, javax.swing.BoxLayout.Y_AXIS));
-        JPanel stateRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 2));
-        stateRow.add(buildState);
-        toolbar.add(stateRow);
-        toolbar.add(actionRow);
-        toolbar.add(watchRow);
-        toolbar.add(utilityRow);
-
         updateSetupButtons.run();
+
+        // Every action lives on its own tab, in a fixed grid: three columns, as many rows as needed. A flow layout
+        // clipped buttons off the right edge on a narrow tool window; the grid cannot overflow horizontally, and the
+        // vertical scroll pane handles a short window.
+        JPanel actions = new JPanel(new java.awt.GridLayout(0, 3, 6, 6));
+        actions.setBorder(com.intellij.util.ui.JBUI.Borders.empty(8));
+        java.util.List<JButton> commandButtons = java.util.List.of(enable, rebuild, rebuildAllEcj, cleanRebuild,
+                retryFailed, listFailed, dumpChanged, stopWatch, startWatch, reconnect, refreshRoots, refreshErrors,
+                gitignore, watchRoot, diagnose, detailedClasspath, listRoots, openLog, clearLog);
+        for (JButton button : commandButtons) {
+            actions.add(button);
+        }
+        JScrollPane actionsScroll = new JScrollPane(actions);
+        actionsScroll.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+        actionsScroll.setBorder(null);
+        Content actionsContent = ContentFactory.getInstance().createContent(actionsScroll, "Actions", false);
+
         JPanel panel = new JPanel(new BorderLayout());
-        panel.add(toolbar, BorderLayout.NORTH);
         panel.add(new JScrollPane(area), BorderLayout.CENTER);
         Content content = ContentFactory.getInstance().createContent(panel, "Build log", false);
         Disposable disposable = Disposer.newDisposable("JCodeBuddy Build log");
@@ -348,10 +350,223 @@ public final class JcodeBuddyLogToolWindowFactory implements ToolWindowFactory, 
             @Override
             public void dispose() {
                 logs.removeListener(listener);
-                stateTimer.stop();
             }
         });
+        // The same list component as the JCB tab in the Problems tool window: one implementation, so the two places a
+        // developer looks for compiler errors behave and look the same, and both stay current without a refresh.
+        JcodeBuddyErrorsPanel errorsPanel = new JcodeBuddyErrorsPanel(project);
+        Content errorContent = ContentFactory.getInstance().createContent(errorsPanel, "Errors", false);
+        errorContent.setDisposer(errorsPanel);
+        errorsPanel.setTitleUpdater(
+                count -> errorContent.setDisplayName(count == 0 ? "Errors" : "Errors (" + count + ")"));
+
+        // Build state belongs to the tool window's title/stripe and to every tab label, where the platform draws
+        // icons — not to a dot inside the content that scrolls away with the actions. Keep the window's own icon and
+        // put the state dot in its corner; replacing the icon outright made the stripe button unrecognisable.
+        javax.swing.Icon baseIcon = toolWindow.getIcon();
+        if (baseIcon == null) {
+            baseIcon = com.intellij.icons.AllIcons.Toolwindows.ToolWindowBuild;
+        }
+        content.putUserData(com.intellij.openapi.wm.ToolWindow.SHOW_CONTENT_ICON, Boolean.TRUE);
+        errorContent.putUserData(com.intellij.openapi.wm.ToolWindow.SHOW_CONTENT_ICON, Boolean.TRUE);
+        actionsContent.putUserData(com.intellij.openapi.wm.ToolWindow.SHOW_CONTENT_ICON, Boolean.TRUE);
+        javax.swing.Icon initialBase = baseIcon;
+        // Status and a command menu in the title row, next to the tab labels. The status button there is its own
+        // black-ringed state circle (not the tool window icon), because that row is where a small colored indicator
+        // is readable; the stripe button keeps the tool window icon with the dot in its corner.
+        javax.swing.JPopupMenu commands = new javax.swing.JPopupMenu();
+        for (JButton button : commandButtons) {
+            javax.swing.JMenuItem item = new javax.swing.JMenuItem(button.getText());
+            item.setToolTipText(button.getToolTipText());
+            item.addActionListener(event -> button.doClick());
+            commands.add(item);
+        }
+        AnAction menuAction = new AnAction("Commands", "All JCodeBuddy commands", com.intellij.icons.AllIcons.Actions.More) {
+            @Override
+            public void actionPerformed(@NotNull AnActionEvent event) {
+                java.awt.Component source = event.getInputEvent() == null
+                        ? null : event.getInputEvent().getComponent();
+                if (source == null) {
+                    source = toolWindow.getComponent();
+                }
+                if (source == null) {
+                    return;
+                }
+                if (event.getInputEvent() instanceof java.awt.event.MouseEvent mouse) {
+                    commands.show(source, mouse.getX(), mouse.getY());
+                } else {
+                    commands.show(source, 0, source.getHeight());
+                }
+            }
+
+            @Override
+            public @NotNull ActionUpdateThread getActionUpdateThread() {
+                return ActionUpdateThread.EDT;
+            }
+        };
+        // Two places, because the platform hides title actions while the window is not hovered: the title row shows
+        // the state circle where the tool window's own icon sits, and the stripe button (always visible) carries the
+        // same circle as a badge over the tool-window icon.
+        toolWindow.setTitleActions(java.util.List.of(menuAction));
+        java.util.concurrent.atomic.AtomicReference<java.awt.Color> shownState = new java.util.concurrent.atomic.AtomicReference<>();
+        Runnable applyStatus = () -> {
+            try {
+                java.awt.Color color = currentStatusColor(service);
+                String tip = currentStatusText(service);
+                // The only status indicator in the panel is the Build log tab's icon: a black circle with the state
+                // colour inside. Errors and Actions keep no icon, and the standalone title-row circle is gone.
+                toolWindow.setIcon(statusOverlay(initialBase, color));
+                content.setIcon(statusCircle(color));
+                if (!color.equals(shownState.get())) {
+                    shownState.set(color);
+                    logs.add("Build status: " + tip);
+                }
+                java.awt.Component stripe = toolWindow.getComponent();
+                if (stripe != null) {
+                    stripe.repaint();
+                }
+            } catch (Throwable failed) {
+                // Never let a paint helper kill the timer silently; one line in the log names the cause.
+                logs.add("Build status update failed: " + failed);
+            }
+        };
+        applyStatus.run();
+        // Build start/finish lines update the indicator immediately; the 500 ms timer is only the fallback for states
+        // that do not log (for example a pass that ends without an "Incremental compile" summary).
+        Consumer<String> statusListener = line -> {
+            if (line.startsWith("Clean rebuild requested") || line.startsWith("Full compile")
+                    || line.startsWith("Compile FAILED") || line.startsWith("Compile OK")
+                    || line.startsWith("Incremental compile") || line.startsWith("Full build")
+                    || line.startsWith("Hash-driven compile")) {
+                ApplicationManager.getApplication().invokeLater(applyStatus);
+            }
+        };
+        logs.addListener(statusListener);
+        Disposer.register(disposable, (Disposable) () -> logs.removeListener(statusListener));
+        javax.swing.Timer stateTimer = new javax.swing.Timer(500, event -> applyStatus.run());
+        stateTimer.setInitialDelay(0);
+        stateTimer.start();
+        Disposer.register(disposable, (Disposable) stateTimer::stop);
+
         toolWindow.getContentManager().addContent(content);
+        toolWindow.getContentManager().addContent(errorContent);
+        toolWindow.getContentManager().addContent(actionsContent);
+    }
+
+    /**
+     * The tool window's own icon with a state dot in the bottom-right corner, ringed in black so the dot stays visible
+     * when the platform paints the button highlighted (the blue selected-stripe background).
+     */
+    private static javax.swing.Icon statusOverlay(javax.swing.Icon base, java.awt.Color color) {
+        int width = Math.max(16, Math.max(base.getIconWidth(), base.getIconHeight()));
+        int height = width;
+        java.awt.image.BufferedImage image = new java.awt.image.BufferedImage(width, height,
+                java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        java.awt.Graphics2D g = image.createGraphics();
+        try {
+            g.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING,
+                    java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
+            g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION,
+                    java.awt.RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+            base.paintIcon(new javax.swing.JLabel(), g, 0, 0);
+            // A badge, not a dot: half the icon's width, so it reads on a 16 px stripe button and at 2x scale alike.
+            int dot = Math.max(com.intellij.ui.scale.JBUIScale.scale(9), width / 2);
+            int ring = Math.max(com.intellij.ui.scale.JBUIScale.scale(2), width / 12);
+            int x = width - dot;
+            int y = height - dot;
+            g.setColor(java.awt.Color.BLACK);
+            g.fillOval(x - ring, y - ring, dot + ring * 2, dot + ring * 2);
+            g.setColor(color);
+            g.fillOval(x, y, dot, dot);
+        } finally {
+            g.dispose();
+        }
+        return new com.intellij.openapi.util.ScalableIcon() {
+            @Override
+            public void paintIcon(java.awt.Component component, java.awt.Graphics graphics, int x, int y) {
+                graphics.drawImage(image, x, y, null);
+            }
+
+            @Override
+            public int getIconWidth() {
+                return width;
+            }
+
+            @Override
+            public int getIconHeight() {
+                return height;
+            }
+
+            @Override
+            public javax.swing.Icon scale(float scale) {
+                return this;
+            }
+
+            @Override
+            public float getScale() {
+                return 1.0f;
+            }
+        };
+    }
+
+    private static java.awt.Color currentStatusColor(IncrementalBuildService service) {
+        if (service.isBuildRunning()) {
+            return new java.awt.Color(0xFFC400);
+        }
+        return service.lastBuildOk() ? new java.awt.Color(0x2E7D32) : new java.awt.Color(0xC62828);
+    }
+
+    private static String currentStatusText(IncrementalBuildService service) {
+        if (service.isBuildRunning()) {
+            return "Building…";
+        }
+        return service.lastBuildOk() ? "Idle, last build OK" : "Last build failed";
+    }
+
+    /** The title-row status indicator: a black circle with the state colour filled inside it. */
+    private static javax.swing.Icon statusCircle(java.awt.Color color) {
+        int size = com.intellij.ui.scale.JBUIScale.scale(14);
+        int inner = com.intellij.ui.scale.JBUIScale.scale(8);
+        int offset = (size - inner) / 2;
+        java.awt.image.BufferedImage image = new java.awt.image.BufferedImage(size, size,
+                java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        java.awt.Graphics2D g = image.createGraphics();
+        try {
+            g.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING,
+                    java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
+            g.setColor(java.awt.Color.BLACK);
+            g.fillOval(0, 0, size, size);
+            g.setColor(color);
+            g.fillOval(offset, offset, inner, inner);
+        } finally {
+            g.dispose();
+        }
+        return new com.intellij.openapi.util.ScalableIcon() {
+            @Override
+            public void paintIcon(java.awt.Component component, java.awt.Graphics graphics, int x, int y) {
+                graphics.drawImage(image, x, y, null);
+            }
+
+            @Override
+            public int getIconWidth() {
+                return size;
+            }
+
+            @Override
+            public int getIconHeight() {
+                return size;
+            }
+
+            @Override
+            public javax.swing.Icon scale(float scale) {
+                return this;
+            }
+
+            @Override
+            public float getScale() {
+                return 1.0f;
+            }
+        };
     }
 
     /** Runs {@code work} on the dispatch thread and returns its value, waiting for it. */
@@ -360,6 +575,76 @@ public final class JcodeBuddyLogToolWindowFactory implements ToolWindowFactory, 
                 new java.util.concurrent.atomic.AtomicReference<>();
         ApplicationManager.getApplication().invokeAndWait(() -> result.set(work.get()));
         return result.get();
+    }
+
+    /**
+     * Makes absolute paths in the log clickable: hand cursor and a tooltip while over one, and a click opens the file
+     * at the named line. A plain text area cannot carry real hyperlinks, and an HTML editor pane would re-lay out the
+     * document on every append — the exact interaction this view was measured to avoid. Hit-testing the line under the
+     * pointer keeps the append-only text area and still gives the one behaviour that matters.
+     */
+    private static void installPathLinks(Project project, JTextArea area) {
+        MouseAdapter links = new MouseAdapter() {
+            @Override
+            public void mouseClicked(MouseEvent event) {
+                if (event.getButton() == MouseEvent.BUTTON1) {
+                    openPathAt(project, area, event.getPoint());
+                }
+            }
+
+            @Override
+            public void mouseMoved(MouseEvent event) {
+                PathHit hit = pathAt(area, event.getPoint());
+                area.setCursor(Cursor.getPredefinedCursor(
+                        hit == null ? Cursor.TEXT_CURSOR : Cursor.HAND_CURSOR));
+                area.setToolTipText(hit == null ? null
+                        : hit.path() + (hit.line() > 1 ? ":" + hit.line() : ""));
+            }
+        };
+        area.addMouseListener(links);
+        area.addMouseMotionListener(links);
+    }
+
+    private static void openPathAt(Project project, JTextArea area, Point point) {
+        PathHit hit = pathAt(area, point);
+        if (hit == null) {
+            return;
+        }
+        VirtualFile file = LocalFileSystem.getInstance().findFileByPath(hit.path().replace('\\', '/'));
+        if (file == null) {
+            return;
+        }
+        new OpenFileDescriptor(project, file, Math.max(0, hit.line() - 1), 0).navigate(true);
+    }
+
+    /** The path and line under a point, or null when the pointer is not over one. */
+    private static PathHit pathAt(JTextArea area, Point point) {
+        int offset = area.viewToModel2D(point);
+        if (offset < 0) {
+            return null;
+        }
+        try {
+            int lineIndex = area.getLineOfOffset(offset);
+            int start = area.getLineStartOffset(lineIndex);
+            String text = area.getText(start, area.getLineEndOffset(lineIndex) - start);
+            return pathInLine(text, offset - start);
+        } catch (BadLocationException ignored) {
+            // A trimmed document can shift a line between the point and the read; nothing to open.
+        }
+        return null;
+    }
+
+    /** The path under {@code column} in one log line, or null; separated from the widget so it can be tested. */
+    static PathHit pathInLine(String text, int column) {
+        Matcher matcher = LOG_PATH.matcher(text);
+        while (matcher.find()) {
+            // The whole match is clickable, including a :line suffix: clicking the line number should still open it.
+            if (column >= matcher.start() && column < matcher.end()) {
+                String line = matcher.group(2);
+                return new PathHit(matcher.group(1), line == null ? 1 : Integer.parseInt(line));
+            }
+        }
+        return null;
     }
 
     /** Runs {@code work} on the dispatch thread. */

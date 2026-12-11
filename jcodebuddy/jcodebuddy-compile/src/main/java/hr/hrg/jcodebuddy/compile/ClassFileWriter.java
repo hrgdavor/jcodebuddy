@@ -41,6 +41,16 @@ final class ClassFileWriter implements ICompilerRequestor {
     /** Every problem of the last round, in ECJ's own terms: file, position, severity. */
     private final List<CompileProblem> problems = new ArrayList<>();
     private boolean hasErrors;
+
+    /**
+     * Whether a unit with errors still writes what ECJ generated for it (ECJ's {@code proceedOnError}).
+     *
+     * <p>Off by default, because a class file written from a failed unit is a promise about a type whose source does
+     * not compile: the next compile resolves that broken structure instead of the previous good one. It is on where
+     * the caller would rather have the partial structure — the IDE's incremental build, so that a single missing type
+     * does not cascade "refers to the missing type" through every user of the class that declares it.</p>
+     */
+    private boolean writeOnError;
     private boolean writeIdentical = true;
     private int classes;
     private int changed;
@@ -134,6 +144,11 @@ final class ClassFileWriter implements ICompilerRequestor {
         return hasErrors;
     }
 
+    /** Enables ECJ's {@code proceedOnError} for the write side; see {@link #writeOnError}. */
+    void setWriteOnError(boolean writeOnError) {
+        this.writeOnError = writeOnError;
+    }
+
     /**
      * The diagnostics of the last round, in the order ECJ reported them. Each is
      * {@code "&lt;file&gt;:&lt;line&gt;  &lt;message&gt;"}, or a write-failure message.
@@ -172,9 +187,10 @@ final class ClassFileWriter implements ICompilerRequestor {
         }
 
         List<CompiledUnitListener.CompiledClass> compiled = new ArrayList<>();
-        // A unit with errors must not leave class files behind: the next compile would
-        // otherwise resolve a type whose source no longer compiles.
-        if (!result.hasErrors()) {
+        // By default a unit with errors must not leave class files behind: the next compile would otherwise resolve a
+        // type whose source no longer compiles. A caller that opted into proceedOnError wants exactly that partial
+        // structure kept, because its dependents can then compile against the members that did parse.
+        if (!result.hasErrors() || writeOnError) {
             ClassFile[] classFiles = result.getClassFiles();
             // ECJ 3.46 can report null here for a unit that produced no code (for
             // example a package-info or an empty source); older releases returned an

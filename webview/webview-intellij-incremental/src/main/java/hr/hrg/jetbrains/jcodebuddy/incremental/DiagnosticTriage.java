@@ -29,6 +29,12 @@ final class DiagnosticTriage {
     private static final Pattern UNRESOLVED =
             Pattern.compile("(?:The import )?([A-Za-z_][\\w.]*) cannot be resolved(?: to a type)?");
     private static final Pattern SIMPLE_TYPE = Pattern.compile("([A-Z][\\w$]*) cannot be resolved");
+    /**
+     * The other face of an unresolved type: ECJ names the type from a member signature instead of the import. A class
+     * whose method returns a missing type produces this in every file that touches the class, which is the same
+     * cascade as "cannot be resolved" and has to be recognised as one.
+     */
+    private static final Pattern MISSING_TYPE = Pattern.compile("refers to the missing type ([A-Z][\\w$]*)");
 
     /** One diagnostic, split into causes and consequence. */
     record Result(List<Diagnostic> causes, int cascadeCount, Map<Path, String> firstCauseByFile,
@@ -111,6 +117,10 @@ final class DiagnosticTriage {
         if (message == null) {
             return null;
         }
+        Matcher missing = MISSING_TYPE.matcher(message);
+        if (missing.find()) {
+            return missing.group(1);
+        }
         Matcher qualified = UNRESOLVED.matcher(message);
         if (qualified.find()) {
             return qualified.group(1);
@@ -124,5 +134,14 @@ final class DiagnosticTriage {
         String tail = dot < 0 ? type : type.substring(dot + 1);
         int dollar = tail.lastIndexOf('$');
         return dollar < 0 ? tail : tail.substring(dollar + 1);
+    }
+
+    /**
+     * The project source file that declares the type a message cannot see, or {@code null} when the message is not
+     * about a type or the type is not one of this project's sources.
+     */
+    static Path declaringFile(String message, Map<String, Path> projectTypes) {
+        String type = unresolvedType(message);
+        return type == null ? null : projectTypes.get(simpleName(type));
     }
 }

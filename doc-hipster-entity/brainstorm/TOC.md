@@ -22,3 +22,4 @@
 - [Entity metadata generator notes](entity-metadata-generator.md)
 - [Generator freezing brainstorm](gen-freezing.md)
 - [Typed annotation exposure notes](typed-annotation-exposure.md)
+- [Navigation markers and the workhorse annotation](navigation-markers.md)

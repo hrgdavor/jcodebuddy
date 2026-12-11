@@ -339,6 +339,19 @@ public final class EcjIncrementalCompiler {
         classFileWriter.setSkipComparison(skip);
     }
 
+    /**
+     * ECJ's {@code proceedOnError}: keep the class files generated for a compilation unit that reported errors.
+     *
+     * <p>ECJ already generates code for a unit with errors (problem methods throw {@code Error}); the default here
+     * discarded those files so a broken source could not poison the next compile. An incremental IDE build prefers the
+     * partial structure: when a type is missing, the files that merely use the declaring class can then compile
+     * against the members that did resolve instead of each reporting "refers to the missing type". The compile still
+     * returns {@code false} and still reports every problem; only the output is retained.</p>
+     */
+    public void setProceedOnError(boolean proceedOnError) {
+        classFileWriter.setWriteOnError(proceedOnError);
+    }
+
     public void setOutputDirectories(java.util.Collection<Path> directories) {
         nameEnvironment.setOutputDirectories(directories);
     }

@@ -134,6 +134,43 @@ class EcjIncrementalCompilerTest {
                 () -> "expected a clean compile, got:\n" + String.join("\n", compiler.lastErrors()));
     }
 
+    /**
+     * ECJ generates code for a unit that has errors; the writer's default discards it, and {@code proceedOnError}
+     * keeps it. The class file of the failed unit is the structure its users compile against, which is what stops one
+     * missing type from making every user of the class unbuildable.
+     */
+    @Test
+    void proceedOnErrorKeepsTheStructureOfAFailedUnitForItsUsers() throws IOException {
+        Path broken = write("demo/Broken.java", """
+                package demo;
+                public class Broken {
+                    public void ok() { }
+                    public Missing value() { return null; }
+                }
+                """);
+        Path user = write("demo/Use.java", """
+                package demo;
+                public class Use {
+                    void call(Broken broken) { broken.ok(); }
+                }
+                """);
+        Path brokenClass = binDir.resolve("demo").resolve("Broken.class");
+
+        EcjIncrementalCompiler strict = newCompiler();
+        assertFalse(strict.compile(Set.of(broken)), "the unit has an unresolved type");
+        assertFalse(Files.exists(brokenClass), "by default a failed unit leaves no class file");
+
+        EcjIncrementalCompiler lenient = newCompiler();
+        lenient.setProceedOnError(true);
+        assertFalse(lenient.compile(Set.of(broken)), "the compile is still reported as failed");
+        assertTrue(Files.isRegularFile(brokenClass), "proceedOnError writes the structure ECJ parsed");
+
+        EcjIncrementalCompiler consumer = newCompiler();
+        assertTrue(consumer.compile(Set.of(user)),
+                () -> "a user of the failed class must compile against the kept structure, got:\n"
+                        + String.join("\n", consumer.lastErrors()));
+    }
+
     private static int classFileMagic(Path classFile) throws IOException {
         byte[] bytes = Files.readAllBytes(classFile);
         return ((bytes[0] & 0xff) << 24) | ((bytes[1] & 0xff) << 16)

@@ -33,6 +33,10 @@ import hr.hrg.jcodebuddy.watch.FsMetaDaemonDiscovery;
 import hr.hrg.jcodebuddy.watch.FsMetaDaemonWatch;
 import hr.hrg.jcodebuddy.watch.PathFilter;
 import hr.hrg.jcodebuddy.watch.WatchBatch;
+import org.eclipse.jdt.internal.compiler.classfmt.ClassFileReader;
+import org.eclipse.jdt.internal.compiler.classfmt.ClassFormatException;
+import org.eclipse.jdt.internal.compiler.env.IBinaryField;
+import org.eclipse.jdt.internal.compiler.env.IBinaryMethod;
 import org.jetbrains.annotations.NotNull;
 
 import java.io.File;
@@ -88,6 +92,8 @@ public final class IncrementalBuildService implements Disposable {
     private static final Pattern DIAGNOSTIC = Pattern.compile("^(.+):(\\d+)\\s{2}(.*)$");
 
     private final Project project;
+    /** Source of the Problems tool window's Project Errors entries; independent of the Wolf solver below. */
+    private final ProblemsViewBridge problemsView;
     private final IncrementalDiagnosticsService diagnostics;
     private final IncrementalLogService logService;
     private final JcodeBuddySettings settings;
@@ -213,6 +219,7 @@ public final class IncrementalBuildService implements Disposable {
 
     public IncrementalBuildService(@NotNull Project project) {
         this.project = project;
+        this.problemsView = new ProblemsViewBridge(project, this::log);
         this.diagnostics = project.getService(IncrementalDiagnosticsService.class);
         this.logService = project.getService(IncrementalLogService.class);
         this.settings = project.getService(JcodeBuddySettings.class);
@@ -1206,9 +1213,18 @@ public final class IncrementalBuildService implements Disposable {
     }
 
     /** Simple type name to declaring source, for every type this build owns. */
+    /** Simple name to declaring source, rebuilt at most once per roots generation: a failing pass asks for it once. */
+    private volatile Map<String, Path> projectTypeCache;
+    private volatile List<SourceRoot> projectTypeRoots;
+
     private Map<String, Path> projectTypes() {
+        List<SourceRoot> roots = sourceRoots;
+        Map<String, Path> cached = projectTypeCache;
+        if (cached != null && projectTypeRoots == roots) {
+            return cached;
+        }
         Map<String, Path> types = new LinkedHashMap<>();
-        for (SourceRoot root : sourceRoots) {
+        for (SourceRoot root : roots) {
             for (Path file : javaFiles(root.root())) {
                 String name = file.getFileName().toString();
                 if (name.endsWith(".java")) {
@@ -1216,7 +1232,9 @@ public final class IncrementalBuildService implements Disposable {
                 }
             }
         }
-        return types;
+        projectTypeCache = Map.copyOf(types);
+        projectTypeRoots = roots;
+        return projectTypeCache;
     }
 
     private DiagnosticTriage.Result currentTriage() {
@@ -1594,35 +1612,16 @@ public final class IncrementalBuildService implements Disposable {
         DiagnosticTriage.Result triage = lastTriage;
         if (triage != null && (triage.hasCascade() || !triage.causes().isEmpty())) {
             log("Root cause summary: " + DiagnosticTriage.line(triage));
-            if (triage.hasCascade()) {
-                log("  the " + triage.cascadeCount() + " cascade diagnostic(s) are consequences and are not listed "
-                        + "below as separate files");
-            }
         }
         Map<String, Integer> byModule = new LinkedHashMap<>();
         for (Path file : failed) {
             SourceRoot root = rootFor(file);
             String module = root == null ? "<unknown module>" : root.module().getName();
             byModule.merge(module, 1, Integer::sum);
-            log("FAILED [" + module + "] " + file);
-            List<Diagnostic> diagnosticsForFile = diagnostics.forFile(file.toString());
-            if (diagnosticsForFile.isEmpty()) {
-                log("  (no diagnostic names this file; the compiler's errors for this pass follow)");
-                int shown = 0;
-                for (String error : lastCompileErrors) {
-                    if (shown >= 5) {
-                        log("  ... " + (lastCompileErrors.size() - shown) + " more compiler error(s)");
-                        break;
-                    }
-                    log("  " + error);
-                    shown++;
-                }
-            } else {
-                for (Diagnostic diagnostic : diagnosticsForFile) {
-                    log("  " + file + ":" + diagnostic.line() + ":" + diagnostic.column()
-                            + "  " + diagnostic.message());
-                }
-            }
+            // One line per failed file, not one per error: the Problems view already carries the per-error detail, and
+            // a list of hundreds of diagnostics in a text area is something to scroll past rather than read. The path
+            // is absolute so the log's path handling can open it.
+            log(file.toString());
         }
         for (Map.Entry<String, Integer> entry : byModule.entrySet()) {
             log("Failed summary [" + entry.getKey() + "]: " + entry.getValue());
@@ -1763,7 +1762,17 @@ public final class IncrementalBuildService implements Disposable {
             notify("Enable JCodeBuddy Incremental Build for this project first.", NotificationType.WARNING);
             return;
         }
-        log("Refreshing error markers (no compile)");
+        List<Diagnostic> current = currentDiagnostics();
+        log("Refreshing error markers (no compile): " + current.size() + " diagnostic(s)");
+        // "Refresh Errors" is also the button a person presses to see *what* is wrong; logging only that a refresh
+        // happened made it answer "nothing" while the list held sixteen errors.
+        for (int shown = 0; shown < Math.min(current.size(), 25); shown++) {
+            Diagnostic diagnostic = current.get(shown);
+            log("  " + diagnostic.file() + ":" + diagnostic.line() + "  " + diagnostic.message());
+        }
+        if (current.size() > 25) {
+            log("  ... " + (current.size() - 25) + " more; see the Errors tab");
+        }
         // Publishing first, clearing second: the Problems view reads WolfTheProblemSolver, so a refresh that only
         // cleared could never bring back a diagnostic that was already known - which is what "refresh shows nothing"
         // looked like.
@@ -2351,6 +2360,7 @@ public final class IncrementalBuildService implements Disposable {
     private Tally compileChangedInternal(Set<Path> changed, Set<Path> deleted) {
         lastCompiledFiles.clear();
         passErrors.clear();
+        projectTypeCache = null;
         refreshCompilersIfPomsChanged();
         ensureCompilersMatchRoots();
         Tally tally = new Tally();
@@ -2358,6 +2368,9 @@ public final class IncrementalBuildService implements Disposable {
         tally.deletedFiles = deleted.size();
         changed.forEach(tally::addChangedFile);
         deleted.forEach(tally::addDeletedFile);
+        // The declaration shape of every changed file before it compiles. After the pass, a difference means other
+        // sources may now be stale even though their own bytes did not change.
+        Map<Path, String> apiBefore = new LinkedHashMap<>();
         Map<Path, Set<Path>> byRoot = new LinkedHashMap<>();
         for (Path file : changed) {
             SourceRoot root = rootFor(file);
@@ -2415,6 +2428,12 @@ public final class IncrementalBuildService implements Disposable {
                 continue;
             }
             log("Compiling [" + root.module().getName() + "] " + files.size() + " hash-changed file(s)");
+            for (Path file : files) {
+                String before = apiSignature(primaryClassPath(root, file));
+                if (before != null) {
+                    apiBefore.put(file, before);
+                }
+            }
             lastCompiledFiles.addAll(files);
             boolean rootOk = compileRoot(compiler, files, forceWriteAll);
             tally.add(compiler.lastWriteStats());
@@ -2430,6 +2449,51 @@ public final class IncrementalBuildService implements Disposable {
             publish(root, compiler);
             log("Outputs [" + root.module().getName() + "] " + compiler.lastWriteStats().summary()
                     + " (" + compiler.lastWriteStats().classes() + " class file(s))");
+        }
+        // A changed declaration invalidates the sources that use it, and they are not in `changed` because their own
+        // bytes did not move. Removing an interface from a larger interface is the measured case: the edited file
+        // compiled fine and every unchanged user kept a class that still saw the removed methods, so no error
+        // appeared. Recompile the users of the changed types now and let their errors surface.
+        Set<String> apiChanged = new LinkedHashSet<>();
+        for (Map.Entry<Path, String> entry : apiBefore.entrySet()) {
+            SourceRoot root = rootFor(entry.getKey());
+            if (root == null) {
+                continue;
+            }
+            String after = apiSignature(primaryClassPath(root, entry.getKey()));
+            if (after != null && !after.equals(entry.getValue())) {
+                apiChanged.addAll(declaredTypeNames(entry.getKey()));
+            }
+        }
+        // A deleted source removes a type entirely: every mention of it is stale, and the compile reports it.
+        for (Path file : deleted) {
+            apiChanged.addAll(declaredTypeNames(file));
+        }
+        if (!apiChanged.isEmpty()) {
+            Map<SourceRoot, Set<Path>> dependents = dependentsOf(apiChanged, lastCompiledFiles);
+            for (Map.Entry<SourceRoot, Set<Path>> entry : dependents.entrySet()) {
+                SourceRoot root = entry.getKey();
+                Set<Path> files = entry.getValue();
+                EcjIncrementalCompiler compiler = compilers.get(root.root());
+                if (compiler == null) {
+                    continue;
+                }
+                log("API change [" + root.module().getName() + "] recompiling " + files.size()
+                        + " dependent file(s) referencing " + apiChanged);
+                lastCompiledFiles.addAll(files);
+                boolean dependentsOk = compileRoot(compiler, files, forceWriteAll);
+                tally.add(compiler.lastWriteStats());
+                if (dependentsOk) {
+                    rememberHashes(files);
+                    failedFiles.removeAll(files);
+                    clearProjectViewProblems(files);
+                } else {
+                    failedFiles.addAll(errorFiles(compiler, files, root.root()));
+                    passErrors.addAll(compiler.lastErrors());
+                }
+                success &= dependentsOk;
+                publish(root, compiler);
+            }
         }
         saveHashes();
         refreshHighlighting();
@@ -2503,6 +2567,114 @@ public final class IncrementalBuildService implements Disposable {
             LOG.warn("Cannot save compiled-hash state " + hashStore.file(), failed);
             log("Cannot save compiled-hash state: " + failed);
         }
+    }
+
+    /** Top-level type declarations, at column 0: nested types are reachable through their outer name. */
+    private static final Pattern TOP_LEVEL_TYPE = Pattern.compile(
+            "(?m)^(?:public\\s+|final\\s+|abstract\\s+|sealed\\s+|non-sealed\\s+|static\\s+)*"
+                    + "(?:@interface|class|interface|enum|record)\\s+([A-Za-z_$][\\w$]*)");
+
+    /**
+     * The shape of a compiled type that other sources can depend on: kind, supertypes, and non-synthetic members.
+     *
+     * <p>This exists to answer one question after a changed file compiles: did its <b>declaration</b> change? A body
+     * edit does not, and must not drag the project through a second compile. Removing an interface from a larger
+     * interface does — and then every unchanged source that names the larger interface is stale even though its own
+     * bytes did not change, because the class it resolves against lost a supertype. An incremental pass that only
+     * recompiles the edited file cannot see those users, so it reports no error where javac on the module reports many.</p>
+     */
+    static String apiSignature(Path classFile) {
+        if (classFile == null || !Files.isRegularFile(classFile)) {
+            return null;
+        }
+        try {
+            ClassFileReader reader = ClassFileReader.read(classFile.toFile());
+            StringBuilder text = new StringBuilder();
+            text.append(reader.getModifiers()).append('\n');
+            text.append(reader.getSuperclassName() == null ? "" : new String(reader.getSuperclassName())).append('\n');
+            java.util.TreeSet<String> interfaces = new java.util.TreeSet<>();
+            char[][] interfaceNames = reader.getInterfaceNames();
+            if (interfaceNames != null) {
+                for (char[] name : interfaceNames) {
+                    interfaces.add(new String(name));
+                }
+            }
+            text.append(interfaces).append('\n');
+            java.util.TreeSet<String> members = new java.util.TreeSet<>();
+            IBinaryMethod[] methods = reader.getMethods();
+            for (IBinaryMethod method : methods == null ? new IBinaryMethod[0] : methods) {
+                // Synthetic and bridge members are compiler output (lambdas, generics), not an API anyone names; a
+                // body edit that adds a lambda must not look like a declaration change.
+                if ((method.getModifiers() & 0x1040) != 0) {
+                    continue;
+                }
+                members.add("M " + method.getModifiers() + " " + new String(method.getSelector())
+                        + new String(method.getMethodDescriptor()));
+            }
+            IBinaryField[] fields = reader.getFields();
+            for (IBinaryField field : fields == null ? new IBinaryField[0] : fields) {
+                if ((field.getModifiers() & 0x1000) != 0) {
+                    continue;
+                }
+                members.add("F " + field.getModifiers() + " " + new String(field.getName()) + ":"
+                        + new String(field.getTypeName()));
+            }
+            text.append(members);
+            return text.toString();
+        } catch (IOException | ClassFormatException unreadable) {
+            return null;
+        }
+    }
+
+    /** The simple names a source file declares; the file name covers the type the rest of the project imports. */
+    static Set<String> declaredTypeNames(Path source) {
+        Set<String> names = new LinkedHashSet<>();
+        String base = source.getFileName().toString();
+        if (base.endsWith(".java")) {
+            names.add(base.substring(0, base.length() - ".java".length()));
+        }
+        try {
+            Matcher matcher = TOP_LEVEL_TYPE.matcher(Files.readString(source));
+            while (matcher.find()) {
+                names.add(matcher.group(1));
+            }
+        } catch (IOException unreadable) {
+            // The file name is still a usable name; a full read failure is reported by the compile itself.
+        }
+        return names;
+    }
+
+    /**
+     * Unchanged sources that name one of {@code typeNames}, grouped by source root and excluding files this pass
+     * already compiled. A word-boundary match on the simple name is deliberately generous: a false positive costs one
+     * file recompile, while a miss leaves an error invisible.
+     */
+    private Map<SourceRoot, Set<Path>> dependentsOf(Set<String> typeNames, Set<Path> alreadyCompiled) {
+        List<Pattern> mentions = new ArrayList<>();
+        for (String name : typeNames) {
+            mentions.add(Pattern.compile("\\b" + Pattern.quote(name) + "\\b"));
+        }
+        Map<SourceRoot, Set<Path>> dependents = new LinkedHashMap<>();
+        for (SourceRoot root : sourceRoots) {
+            for (Path file : javaFiles(root.root())) {
+                if (alreadyCompiled.contains(file)) {
+                    continue;
+                }
+                String text;
+                try {
+                    text = Files.readString(file);
+                } catch (IOException unreadable) {
+                    continue;
+                }
+                for (Pattern mention : mentions) {
+                    if (mention.matcher(text).find()) {
+                        dependents.computeIfAbsent(root, ignored -> new LinkedHashSet<>()).add(file);
+                        break;
+                    }
+                }
+            }
+        }
+        return dependents;
     }
 
     private static Path primaryClassPath(SourceRoot root, Path source) {
@@ -2925,6 +3097,10 @@ public final class IncrementalBuildService implements Disposable {
             EcjIncrementalCompiler compiler = new EcjIncrementalCompiler(
                     sourceRoots, first.output(), rootClasspath, groupShared);
             compiler.useNameIndexCache(cacheDir().resolve("name-index-" + indexKey + ".txt"));
+            // A file that fails still leaves the structure ECJ parsed, so its users compile against the members that
+            // did resolve instead of all reporting "refers to the missing type". The pass remains failed and reports
+            // the real errors; only the class output is kept.
+            compiler.setProceedOnError(true);
             for (SourceRoot root : group) {
                 created.put(root.root(), compiler);
             }
@@ -3399,6 +3575,7 @@ public final class IncrementalBuildService implements Disposable {
         List<Path> roots = group.stream().map(SourceRoot::root).toList();
         EcjIncrementalCompiler compiler = new EcjIncrementalCompiler(roots, output, classpath);
         compiler.setUseSingleThread(true);
+        compiler.setProceedOnError(true);
         // The pair writes its own bytes: no writer thread, no queue, no cross-core handoff.
         compiler.setStreamingAllowed(false);
         compiler.setOutputEmpty(false);
@@ -3526,6 +3703,7 @@ public final class IncrementalBuildService implements Disposable {
         int fileCount = 0;
         log("Full compile: " + sourceRoots.size() + " source root(s)");
         lastCompiledFiles.clear();
+        projectTypeCache = null;
         logCompilerMemory("before full compile");
         Tally tally = new Tally();
         // One entry per module output, overwritten by a retry: a deferred group's first attempt must not
@@ -4286,6 +4464,36 @@ public final class IncrementalBuildService implements Disposable {
         return byFile;
     }
 
+    /**
+     * The diagnostics currently held, for the tool window's Errors tab. The platform's Project Errors panel is not
+     * writable by third-party plugins on 2026.3 (its collector is an internal module), so the plugin shows the same
+     * entries where it can: here, in the editor and in the Project view.
+     */
+    public List<Diagnostic> currentDiagnostics() {
+        List<Diagnostic> all = new ArrayList<>(diagnostics.snapshot());
+        all.sort(java.util.Comparator.comparing((Diagnostic diagnostic) -> diagnostic.file().toString())
+                .thenComparingInt(Diagnostic::line)
+                .thenComparingInt(Diagnostic::column));
+        return all;
+    }
+
+    /**
+     * A cheap fingerprint of the diagnostics currently held, so a viewer can notice a change without polling the
+     * sorted list. The Errors tab compares this every half second; it reloads only when a pass actually changed
+     * something, and needs no log line as its trigger (startup restore, suppression and annotation updates all
+     * change the store without a compile line being the last thing logged).
+     */
+    public long diagnosticsRevision() {
+        long revision = 17;
+        for (Diagnostic diagnostic : diagnostics.snapshot()) {
+            revision = revision * 31 + diagnostic.file().hashCode();
+            revision = revision * 31 + diagnostic.line();
+            revision = revision * 31 + diagnostic.column();
+            revision = revision * 31 + diagnostic.message().hashCode();
+        }
+        return revision;
+    }
+
     private void removeHashAndClasses(SourceRoot root, Path file) {
         compiledHashes.remove(file);
         diagnostics.removeFile(file);
@@ -4317,15 +4525,57 @@ public final class IncrementalBuildService implements Disposable {
     private void publish(SourceRoot root, EcjIncrementalCompiler compiler) {
         List<Diagnostic> structuredDiagnostics = toDiagnostics(compiler.lastProblems(), root.root());
         if (!structuredDiagnostics.isEmpty() || compiler.lastProblems().isEmpty()) {
+            // A file that failed keeps its own errors; every other file that merely *uses* a type from it gets a
+            // follow-on diagnostic ("refers to the missing type", "cannot be resolved"). Those are consequences, not
+            // independent mistakes: the declaring file is the one to edit. Publishing them puts the same root cause
+            // under hundreds of squiggles, which is what makes a broken generated class look like a project-wide
+            // failure. Suppress only when the declaring file is itself failing — a genuinely deleted type has no
+            // declaring file in the project, so that case still reports in every user.
+            int suppressed = 0;
+            if (!structuredDiagnostics.isEmpty()) {
+                Map<String, Path> types = projectTypes();
+                List<Diagnostic> independent = new ArrayList<>();
+                Set<Path> consequences = new LinkedHashSet<>();
+                for (Diagnostic diagnostic : structuredDiagnostics) {
+                    Path declaredIn = DiagnosticTriage.declaringFile(diagnostic.message(), types);
+                    Path reporting = diagnostic.file().toAbsolutePath().normalize();
+                    boolean consequence = declaredIn != null && !declaredIn.equals(reporting)
+                            && (failedFiles.contains(declaredIn)
+                                    || !diagnostics.forFile(declaredIn.toString()).isEmpty());
+                    if (consequence) {
+                        suppressed++;
+                        consequences.add(reporting);
+                        continue;
+                    }
+                    independent.add(diagnostic);
+                }
+                if (suppressed > 0) {
+                    // A file whose only diagnostics were consequences did compile against a broken class; leaving it in
+                    // the failed set would produce a generic fallback diagnostic for it in ensureDiagnosticsForFailures.
+                    for (Path file : consequences) {
+                        if (independent.stream().noneMatch(
+                                diagnostic -> diagnostic.file().toAbsolutePath().normalize().equals(file))) {
+                            failedFiles.remove(file);
+                        }
+                    }
+                    structuredDiagnostics = independent;
+                }
+            }
             diagnostics.replaceRoot(root.root(), structuredDiagnostics);
             saveDiagnostics();
             int warnings = (int) compiler.lastProblems().stream().filter(problem -> !problem.error()).count();
             if (structuredDiagnostics.isEmpty()) {
-                log("Compile OK [" + root.module().getName() + "] " + root.root()
-                        + (warnings == 0 ? "" : " (" + warnings + " warning(s))"));
+                if (suppressed == 0) {
+                    log("Compile OK [" + root.module().getName() + "] " + root.root()
+                            + (warnings == 0 ? "" : " (" + warnings + " warning(s))"));
+                } else {
+                    log("Compile [" + root.module().getName() + "] " + suppressed + " cascade diagnostic(s) suppressed: "
+                            + "the types they name are declared by files that failed in this pass");
+                }
             } else {
                 log("Compile FAILED [" + root.module().getName() + "] "
                         + structuredDiagnostics.size() + " diagnostic(s)"
+                        + (suppressed == 0 ? "" : ", " + suppressed + " cascade suppressed")
                         + (warnings == 0 ? "" : ", " + warnings + " warning(s)")
                         + "; first: " + structuredDiagnostics.getFirst().message());
                 for (Diagnostic diagnostic : structuredDiagnostics) {
@@ -4408,6 +4658,7 @@ public final class IncrementalBuildService implements Disposable {
             }
         }
         if (byFile.isEmpty() && stale.isEmpty()) {
+            problemsView.publish(Map.of());
             return;
         }
         // A pooled thread, not the EDT: reportProblems and clearProblems both require a background thread, and the
@@ -4426,7 +4677,10 @@ public final class IncrementalBuildService implements Disposable {
                 });
             }
             for (Map.Entry<Path, List<Diagnostic>> entry : byFile.entrySet()) {
-                VirtualFile file = files.findFileByPath(entry.getKey().toString());
+                // findFileByPath takes a system-independent path; Path.toString() on Windows is not one, and a null
+                // result here silently skipped every file, which is why the Project view stayed clean after a failed
+                // compile. The NIO lookup takes the Path exactly as the compiler stored it.
+                VirtualFile file = files.findFileByNioFile(entry.getKey());
                 if (file == null) {
                     continue;
                 }
@@ -4448,6 +4702,7 @@ public final class IncrementalBuildService implements Disposable {
                     }
                 });
             }
+            problemsView.publish(byFile);
         });
     }
 

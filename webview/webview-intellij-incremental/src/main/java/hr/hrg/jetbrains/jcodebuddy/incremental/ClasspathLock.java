@@ -25,10 +25,14 @@ import java.util.regex.Pattern;
  * module reads the file beside it and needs no central map.</p>
  *
  * <p>The lock's format is exactly what a resolver needs: {@code groupId:artifactId:version}, one entry per line,
- * sorted, no comments, no header. Entries that are not Maven artifacts (the JDK, module output directories, a
- * project's own classes) are not coordinates and are left out; the runner adds the module's own build output
- * itself. A coordinate is derived from the jar's path inside a Maven repository, which is where the resolved
- * classpath points anyway; a path without that shape is skipped rather than turned into a wrong coordinate.</p>
+ * sorted, no comments, no header. <strong>The sort is a commit-stability requirement, not cosmetics:</strong> the
+ * classpath is resolved into a set whose order is an implementation detail of the IDE, so a writer that emitted it
+ * as-is would produce a different file on every session and every reordered resolution. Sorting means a commit of
+ * this file changes only when the resolved coordinates change and never when their order does. Entries that are not
+ * Maven artifacts (the JDK, module output directories, a project's own classes) are not coordinates and are left
+ * out; the runner adds the module's own build output itself. A coordinate is derived from the jar's path inside a
+ * Maven repository, which is where the resolved classpath points anyway; a path without that shape is skipped
+ * rather than turned into a wrong coordinate.</p>
  *
  * <p>The companion is how the lock knows it is stale: it lists the module's POM and every POM above it in the
  * {@code <parent>} chain — dependency management lives in those, and a sibling module's POM is not an input to
@@ -148,6 +152,12 @@ final class ClasspathLock {
      */
     static int write(Path moduleDirectory, Collection<String> classpath) throws IOException {
         List<String> coordinates = coordinates(classpath);
+        // Sort here as well, at the one place that saves the file. `coordinates()` already returns a sorted list, but
+        // the property that matters — "the committed file is sorted" — must be guaranteed by the save path itself and
+        // not by an upstream helper whose contract could change. Natural String order is locale-independent, so the
+        // bytes do not depend on the machine that produced them.
+        coordinates = new ArrayList<>(coordinates);
+        coordinates.sort(String::compareTo);
         Path file = file(moduleDirectory);
         Files.createDirectories(file.getParent());
         StringBuilder text = new StringBuilder();
