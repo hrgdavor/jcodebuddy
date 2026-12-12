@@ -4,16 +4,15 @@ import hr.hrg.jcodebuddy.engine.JcodebuddyDirectory;
 import hr.hrg.jcodebuddy.engine.index.ClassIndex;
 import hr.hrg.jcodebuddy.engine.index.ClassRecord;
 import hr.hrg.jcodebuddy.engine.index.MetadataCache;
+import hr.hrg.jcodebuddy.generator.SourceLister;
 import hr.hrg.jcodebuddy.meta.MetadataProvider;
 
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Stream;
 
 /**
  * The scan a dev-time run does before it serves anything: read the project's Java files into the engine's model,
@@ -47,7 +46,9 @@ public class MetadataAnalysis {
         List<String> problems = new ArrayList<>();
 
         int filesRead = 0;
-        for (Path path : javaFiles(projectRoot)) {
+        // The enumeration is the lister's: one place holds the exclusions and the order (P0 of the
+        // central-source-access plan), so this scan carries no hand-kept skip list of its own.
+        for (Path path : SourceLister.javaFiles(projectRoot)) {
             String relativePath = projectRoot.relativize(path).toString().replace('\\', '/');
             // false when the entry was reused: the cache's own answer to "did this scan read the file".
             if (!cache.consume(index, relativePath, path, false, problems)) {
@@ -80,16 +81,5 @@ public class MetadataAnalysis {
     private static String simpleNameOf(String fqn) {
         int dot = fqn.lastIndexOf('.');
         return dot < 0 ? fqn : fqn.substring(dot + 1);
-    }
-
-    /** Every {@code .java} file under the project root, sorted so two scans see the same order. */
-    private static List<Path> javaFiles(Path root) throws IOException {
-        try (Stream<Path> stream = Files.walk(root)) {
-            return stream.filter(Files::isRegularFile)
-                    .filter(path -> path.toString().endsWith(".java"))
-                    .filter(path -> !path.toString().contains(JcodebuddyDirectory.DIR))
-                    .sorted()
-                    .toList();
-        }
     }
 }

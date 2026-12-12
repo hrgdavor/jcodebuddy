@@ -4645,6 +4645,9 @@ public final class IncrementalBuildService implements Disposable {
             Path path = diagnostic.file().toAbsolutePath().normalize();
             byFile.computeIfAbsent(path, ignored -> new ArrayList<>()).add(diagnostic);
         }
+        // The platform's Project Errors tab can still hold javac errors from an earlier IDE build, even when this
+        // compiler has just built the same files cleanly. Withdraw those entries for the files of the last pass.
+        IdeProblemsCleaner.clearObsolete(project, List.copyOf(lastCompiledFiles), byFile.keySet(), this::log);
         // Clear what the IDE still marks but this compiler no longer reports. Diagnostics only name problem files,
         // so a clean file can only be found by asking the solver which files it holds markers for: deriving it from
         // the diagnostics left every repaired file marked forever.

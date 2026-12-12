@@ -23,12 +23,35 @@ public final class JcodeBuddyStartupActivity implements StartupActivity {
     @Override
     public void runActivity(@NotNull Project project) {
         project.getService(IncrementalBuildService.class).start();
+        disableIdeAutoBuild(project);
         installProblemsTab(project);
         JcodeBuddySettings settings = JcodeBuddySettings.getInstance(project);
         if (settings.isEnabled() && settings.isWarmupEnabled()) {
             // The JIT cannot be told to compile code that has not run, so run the compiler's own path on a tiny
             // fixture once, off the EDT, before the first build needs it.
             CompilerWarmup.start(project, project.getService(IncrementalLogService.class));
+        }
+    }
+
+    /**
+     * The IDE's own JPS build must not run beside this compiler: it writes its own class files and leaves javac errors
+     * in the Problems view's Project Errors tab that this compiler then contradicts. Turning its auto-build off is
+     * the only supported way to stop it.
+     */
+    private static void disableIdeAutoBuild(Project project) {
+        try {
+            // The compiler module is not on the plugin's compile class path, but it is a runtime module parent.
+            Class<?> configurationClass = Class.forName("com.intellij.compiler.CompilerWorkspaceConfiguration");
+            Object configuration = configurationClass.getMethod("getInstance", Project.class).invoke(null, project);
+            java.lang.reflect.Field autoBuild = configurationClass.getField("MAKE_PROJECT_ON_SAVE");
+            if (autoBuild.getBoolean(configuration)) {
+                autoBuild.setBoolean(configuration, false);
+                project.getService(IncrementalLogService.class).add(
+                        "Disabled IDE auto-build: JCodeBuddy compiles this project");
+            }
+        } catch (Throwable unavailable) {
+            project.getService(IncrementalLogService.class)
+                    .add("IDE auto-build setting not reachable: " + unavailable);
         }
     }
 

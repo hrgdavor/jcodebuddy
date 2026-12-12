@@ -417,6 +417,26 @@ around in JCodeBuddy. This step is a decision point, not a commitment: P2 may we
 
 ## Open decisions
 
+> **Settled by the maintainer, 2026-12-12**, before P1 implementation began. The proposals below are
+> kept as the reasoning behind each call. Decisions #4 (hipster-sql and `ClassIndex`), #5 (promotion of
+> the shared writer helpers — F6's question) and #6 (the stray root copy) stay open.
+>
+> - **Mode / reading-path default:** DISK with CACHED opt-in — inert by default, bit-identical to today
+>   until a generator opts in (the target shape's `Mode: DISK (default) | CACHED (opt-in)`).
+> - **#2 Facility lifetime:** session-scoped for the devrig runtime, per-pass for standalone CLI runs; the
+>   hash-keyed cache keeps a session-scoped instance correct under the watcher's regeneration.
+> - **#3 `EntityRulesValidator` sharing:** context-scoped — the generation pass shares its snapshot (no
+>   re-parse), the `--validate` modes stay independent and validate the tree as found. This settles the
+>   ordering question: the two contexts never share a snapshot lifecycle.
+> - **#7 The option's name:** `--cache-io` (one CLI flag + matching request field).
+> - **#8 Publication posture:** opt-in — publication rides the mode flag (only in `CACHED`), and per the
+>   proposal happens only when a daemon serves the root; no daemon ⇒ in-process handoff only.
+> - **#10 Write-face composition:** through the existing single write paths — `SourceSplicer`/`EntryPoint`
+>   for splices, whole-file writes for emitters — so every coordinated output is recorded once with its WyHash.
+> - **#11 DEC record:** a new DEC realizing DEC-W008's P1/P2, cross-referencing W008/W006/W009.
+> - **#1 Package placement:** follows DEC-054 — `jcodebuddy-generator-core`, package
+>   `hr.hrg.jcodebuddy.generator` — superseding the `engine.source` proposal.
+
 1. **Package placement** — `engine.source` (reading) vs a new `engine.store`. Proposal:
    `engine.source` for the store and lister (they are read-path concerns); facts stay in
    `engine.index`.
