@@ -2,6 +2,7 @@ package hr.hrg.hipster.ioc.tooling;
 
 import hr.hrg.jcodebuddy.engine.index.ClassIndex;
 import hr.hrg.jcodebuddy.engine.index.ClassRecord;
+import hr.hrg.jcodebuddy.generator.SourceLister;
 import tools.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
@@ -12,7 +13,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Stream;
 
 /**
  * Runs the context generator over a source tree: read every context, write every implementation, and write
@@ -169,7 +169,7 @@ public final class IocGeneration {
             throws IOException {
         ClassIndex index = ClassIndex.forPass(moduleRoot.resolve(hr.hrg.jcodebuddy.engine.JcodebuddyDirectory.DIR),
                 moduleRoot, sourceRoot);
-        for (Path file : javaFiles(sourceRoot)) {
+        for (Path file : SourceLister.javaFiles(sourceRoot)) {
             String relative = moduleRoot.relativize(file).toString().replace('\\', '/');
             String source = Files.readString(file, StandardCharsets.UTF_8);
             hr.hrg.jcodebuddy.engine.source.SourceReader.Read read =
@@ -273,17 +273,6 @@ public final class IocGeneration {
             return null;
         }
         return name.endsWith(";") ? name.substring(0, name.length() - 1).trim() : name;
-    }
-
-    /** Sorted, so two runs over the same tree produce the same graph byte for byte. */
-    private static List<Path> javaFiles(Path root) throws IOException {
-        try (Stream<Path> stream = Files.walk(root)) {
-            return stream.filter(Files::isRegularFile)
-                    .filter(path -> path.toString().endsWith(".java"))
-                    .filter(path -> !path.toString().contains(".jcodebuddy"))
-                    .sorted()
-                    .toList();
-        }
     }
 
     /** @return whether the file was written, i.e. whether the text differed from what was there */

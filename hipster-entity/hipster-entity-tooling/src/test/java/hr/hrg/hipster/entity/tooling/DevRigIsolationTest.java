@@ -5,13 +5,16 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
+import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.SimpleFileVisitor;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.stream.Stream;
 
 /**
  * The privacy rule, as an executable assertion: a {@code devrig} module is never published
@@ -235,24 +238,44 @@ class DevRigIsolationTest {
      *
      * <p>{@code target/} holds copies of POMs a build has staged, and {@code .kilo/} holds git worktrees
      * of this same repository — walking either would report the same POM twice, or report a worktree's
-     * older revision as this tree's state.
+     * older revision as this tree's state. {@code node_modules/} and {@code .tmp/} hold neither this
+     * repository's POMs nor anything a rule here governs, and no POM lives under {@code .git/}.</p>
+     *
+     * <p><strong>The exclusions prune the walk; they do not filter it.</strong> This used to
+     * {@code Files.walk} the whole tree and drop the excluded paths afterwards — the same answer at a
+     * cost the machine pays in full: every file under {@code node_modules/}, {@code .git/},
+     * {@code target/} and the driver projects' checkouts is still stat'd on the way to being dropped.
+     * Measured 2026-12-12: that walk had not finished after 3.7 hours, and it runs inside the gate.
+     * An excluded directory is skipped before it is entered, so the cost is the source tree's, not the
+     * disk's. The set of POMs returned is unchanged — the old filter could only ever drop a path under
+     * one of these directories.</p>
      */
     private static List<Path> allPoms(Path repoRoot) throws IOException {
-        try (Stream<Path> walk = Files.walk(repoRoot)) {
-            return walk.filter(Files::isRegularFile)
-                    .filter(path -> "pom.xml".equals(path.getFileName().toString()))
-                    .filter(path -> {
-                        String relative = repoRoot.relativize(path).toString().replace('\\', '/');
-                        return !relative.contains("/target/")
-                                && !relative.startsWith("target/")
-                                && !relative.startsWith(".kilo/")
-                                && !relative.contains("/.kilo/")
-                                && !relative.startsWith("node_modules/")                                 && !relative.contains("/node_modules/")                                 && !relative.startsWith(".tmp/")                                 && !relative.contains("/.tmp/");
-                    })
-                    .sorted()
-                    .toList();
-        }
+        List<Path> poms = new ArrayList<>();
+        Files.walkFileTree(repoRoot, new SimpleFileVisitor<>() {
+            @Override
+            public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) {
+                if (dir.getFileName() != null && PRUNED_DIRECTORIES.contains(dir.getFileName().toString())) {
+                    return FileVisitResult.SKIP_SUBTREE;
+                }
+                return FileVisitResult.CONTINUE;
+            }
+
+            @Override
+            public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) {
+                if ("pom.xml".equals(file.getFileName().toString())) {
+                    poms.add(file);
+                }
+                return FileVisitResult.CONTINUE;
+            }
+        });
+        poms.sort(Path::compareTo);
+        return poms;
     }
+
+    /** Directories the walk never enters: build output, nested checkouts, dependencies, scratch, git internals. */
+    private static final Set<String> PRUNED_DIRECTORIES =
+            Set.of("target", ".kilo", "node_modules", ".tmp", ".git");
 
     /** Assert that one plugin's configuration in this POM switches it off. */
     private static void requireSkip(String pomText, String where, String plugin, List<String> problems) {

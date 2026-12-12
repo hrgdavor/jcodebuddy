@@ -22,7 +22,7 @@ import jakarta.validation.constraints.NotNull;
  * mutable set; both are views over the single {@code mf} field, so they can never
  * disagree.</p>
  */
-public class PersonSummaryBuilderTracking implements ViewChangeTracking<PersonSummary_, EEnumSet<PersonSummary_>> {
+public class PersonSummaryBuilderTracking implements ViewChangeTracking<PersonSummary_, EEnumSet<PersonSummary_>>, PersonSummary.Write {
 
     /** The one piece of tracking state. Both accessors derive from it. */
     final EEnumSetBuilder64<PersonSummary_> mf = new EEnumSetBuilder64<>(PersonSummary_.values());

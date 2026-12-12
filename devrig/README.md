@@ -6,6 +6,14 @@ project-specific generators, the regeneration watcher, and the
 LSP sidecar wiring. Nothing here ships with the application — a runtime
 app module never depends on this one.
 
+> **The coordination shape was promoted out on 2026-12-12 (DEC-054).** The runner facade (then
+> `DevRig`, promoted as `GeneratorRunner`), the transformation engine, the batch processor, the policy
+> walker, the watch coordination and the in-memory metadata cache utilities now live in
+> [`jcodebuddy-generator-core`](../jcodebuddy/jcodebuddy-generator-core) — a published building block
+> every project's devrig can compose, because the second project needed the same machinery and § 1.1's
+> answer to that signal is promotion, not sharing. What stays here is the project-specific half: the
+> ioc/entity regeneration wiring, the CLI entry points and the metadata serving runner.
+
 ## The entity browser tool
 
 [`entity-browser/`](entity-browser/README.md) is the Bun/jsx6 record browser: it reads a module's

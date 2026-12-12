@@ -68,6 +68,21 @@ class WriteCoordinatorTest {
     }
 
     @Test
+    void deletesAndRevertsADeleteProposal(@TempDir Path root) throws Exception {
+        Path file = root.resolve("src/A.java");
+        Files.createDirectories(file.getParent());
+        Files.writeString(file, "class A {}\n");
+        WriteCoordinator coordinator = new WriteCoordinator(root);
+        FileProposal proposal = new FileProposal(file, coordinator.currentHash(file),
+                Files.readString(file), null, FileProposal.ChangeType.DELETE, "A.java:orphan",
+                null, "hipster-sql-tooling");
+        assertTrue(coordinator.apply(proposal).ok());
+        assertFalse(Files.exists(file), "the file is gone");
+        assertTrue(coordinator.revert(proposal).ok());
+        assertEquals("class A {}\n", Files.readString(file), "revert restores the deleted content");
+    }
+
+    @Test
     void rejectsAPathOutsideTheProject(@TempDir Path root) {
         WriteCoordinator coordinator = new WriteCoordinator(root);
         FileProposal proposal = FileProposal.change(root.resolve("..").resolve("outside.java"),

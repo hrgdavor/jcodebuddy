@@ -1,8 +1,9 @@
 # Porting `processor` to JCodeBuddy generation
 
 > **Status: implemented in stages - 2026-11-17 first slice; 2026-12-03 inheritance, option
-> parity, column details and the agent tool. The remaining items are listed in the phase and progress
-> sections below.**
+> parity, column details and the agent tool; 2026-12-12 cooperative codegen (§ 9.4). The remaining
+> items are listed in the phase and progress sections below, and in
+> [`hipster-sql-generator-followups.md`](hipster-sql-generator-followups.md).**
 >
 > **Scope.** The **new port lives in this JCodeBuddy checkout** as
 > `hipster-sql/hipster-sql-tooling`. The external `D:\wrk\java\java-hipster-sql-1` is a reference:
@@ -26,7 +27,18 @@
 > `--gen-visitor`, `--gen-json`, `--gen-sql`, `--gen-mongo`, `--gen-annotations`,
 > `--inspect-change`, `--mongo-skip-null`, `--mongo-use-field-name`, the matching `--no-*`
 > overrides, `--classpath`, `--packages`, `--model-dump` and `--version`, and has **73 passing tests**.
-> Remaining: a real consumer switch-over and the watch phase.
+> The 2026-12-12 slice added cooperative codegen (§ 9.4): `CooperativePass` carries the developer's
+> members through regeneration, honours the `enabled:false` freeze, reports edited generated members
+> and adds `--force` — **79 passing tests**. The same day added orphan reconciliation (§ 9.3):
+> `OrphanScan` reports the ledger, metadata and generated sources of entities no longer discovered,
+> `ledger_missing` refuses to bootstrap over a lost ledger, `--check` fails on stale output,
+> `--prune-metadata` is the only deletion the CLI performs, and the tool proposes orphaned sources
+> for deletion — **84 passing tests**. The same day closed the follow-ups F3–F5: discovery skips
+> DEC-035-marker files, metadata locations are javac positions instead of text search, `--run-record`
+> landed (§ 9.3's flag promise kept), the dead metadata writers went, and the consumer proto's dev
+> module is `devrig` — **91 passing tests**.
+> Remaining: a real consumer switch-over, the watch phase, and the follow-ups in
+> [`hipster-sql-generator-followups.md`](hipster-sql-generator-followups.md).
 >
 > **D3 and D6 are confirmed.** The new generator must match the legacy processor's generated behaviour
 > semantically, not byte-for-byte. The generated files are a **new starting point and the new baseline**; their
@@ -113,7 +125,8 @@ The output format is new; the contract is not.
 | Annotation namespace resolution (exact FQNs for `@HipsterEntity`, `@HipsterColumn`, `@Id`, `@Column`, `@Transient`, `@JsonIgnore`, `@JsonTypeInfo`) | **done** |
 | Meta class Javadoc examples (EntitySource, Dao, Cache, listener, visitor) restored                 | **done**                                   |
 | Consumer comparison project (`jcodebuddy_proto/hipster-sql-proto`): `app` + private `devrig`, legacy and new trees, compile both, `javap -public` diff; transient/nested/package options | **done** |
-| Remaining: real consumer switch-over, watch phase                                                  | **next**                                   |
+| Cooperative codegen (§ 9.4, 2026-12-12): `CooperativePass` shape reconciliation, `enabled:false` freeze, `generated_member_diverged` / `file_frozen` / `force_discarded_member` reports, `--force`, fixed-point + compile tests | **done** |
+| Remaining: real consumer switch-over, watch phase, follow-ups (orphan reconciliation, discovery skip of generated files, javac metadata positions, promotion decision) | **next** |
 
 
 ### Core metadata extended (2026-11-17)
@@ -1612,5 +1625,4 @@ and the project tracks it. **Metadata** is also in the first delivery, because i
 project-understanding/UI tooling (Â§ 10.2), not merely an audit log.
 
 There are no open decisions in this plan.
-
 

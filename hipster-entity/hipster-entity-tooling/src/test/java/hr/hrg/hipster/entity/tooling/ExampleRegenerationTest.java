@@ -190,4 +190,30 @@ class ExampleRegenerationTest {
         Assertions.assertTrue(tracking.contains("EEnumSet<PersonSummary_>"),
                 "and the tracking builder implements the final S5 contract (DR-4)");
     }
+
+    /**
+     * The view's {@code Write} clause is pinned on both emitted builders.
+     *
+     * <p>{@code PersonSummary} declares a {@code Write} interface, so both builders the generator emits
+     * for it carry the clause: the untracked one from its emitter, and the tracking one since
+     * 2026-11-23 (d49ee81), when {@code ViewTrackingBuilderGenerator.addWrite} started patching the
+     * class header after reconciliation. The example was last regenerated before that commit, and
+     * {@link #regeneratingTheExampleIsAByteIdenticalNoOp} is where the drift was caught — one file of
+     * forty-two, differing by one clause. This test names the contract so the next emitter change that
+     * drops the clause fails here by name, and not only as a byte diff among forty-two.</p>
+     */
+    @Test
+    void theViewWriteClauseIsCarriedByBothEmittedBuilders() throws Exception {
+        Path packageDir = fixture.sourceRoot()
+                .resolve("hr/hrg/hipster/entityexample/person/entity");
+
+        String tracking = Files.readString(packageDir.resolve("PersonSummaryBuilderTracking.java"));
+        Assertions.assertTrue(tracking.contains(", PersonSummary.Write {"),
+                "the tracking builder implements the view's Write when the view declares one (addWrite): "
+                        + tracking);
+
+        String plain = Files.readString(packageDir.resolve("PersonSummaryBuilder.java"));
+        Assertions.assertTrue(plain.contains("implements PersonSummary.Write"),
+                "and the untracked builder has always carried the clause from its emitter: " + plain);
+    }
 }

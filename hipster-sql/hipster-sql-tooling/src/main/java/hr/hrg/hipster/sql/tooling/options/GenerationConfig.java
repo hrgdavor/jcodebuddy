@@ -45,14 +45,15 @@ public record GenerationConfig(GenOptions defaults, List<String> packages) {
         return new GenerationConfig(GenOptions.NONE, List.of());
     }
 
-    public static GenerationConfig read(Path file) throws IOException {
-        if (file == null) {
-            return none();
-        }
-        if (!Files.isRegularFile(file)) {
-            throw new IOException("no config file at " + file);
-        }
-        JsonMapper mapper = JsonMapper.builder()
+    /**
+     * The mapper for the DEC-021 JSON5 subset — the one place the pinned feature set is built.
+     *
+     * <p>Both the {@code --config} document and the DEC-021 header blob of a generated file are read
+     * with it, so the two cannot drift: a header a config file would accept is accepted here, and a
+     * feature outside the set is rejected by both.</p>
+     */
+    public static JsonMapper json5() {
+        return JsonMapper.builder()
                 .enable(JsonReadFeature.ALLOW_SINGLE_QUOTES)
                 .enable(JsonReadFeature.ALLOW_UNQUOTED_PROPERTY_NAMES)
                 .enable(JsonReadFeature.ALLOW_TRAILING_COMMA)
@@ -61,6 +62,16 @@ public record GenerationConfig(GenOptions defaults, List<String> packages) {
                 .enable(JsonReadFeature.ALLOW_NON_NUMERIC_NUMBERS)
                 .enable(JsonReadFeature.ALLOW_BACKSLASH_ESCAPING_ANY_CHARACTER)
                 .build();
+    }
+
+    public static GenerationConfig read(Path file) throws IOException {
+        if (file == null) {
+            return none();
+        }
+        if (!Files.isRegularFile(file)) {
+            throw new IOException("no config file at " + file);
+        }
+        JsonMapper mapper = json5();
         JsonNode root;
         try {
             root = mapper.readTree(Files.readString(file, StandardCharsets.UTF_8));

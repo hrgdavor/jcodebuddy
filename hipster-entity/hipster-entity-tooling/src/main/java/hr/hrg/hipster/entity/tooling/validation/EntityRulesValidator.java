@@ -1,6 +1,7 @@
 package hr.hrg.hipster.entity.tooling.validation;
 
 import hr.hrg.jcodebuddy.engine.source.SourceReader;
+import hr.hrg.jcodebuddy.generator.SourceLister;
 import org.openrewrite.java.tree.J;
 
 import java.io.IOException;
@@ -109,17 +110,19 @@ public class EntityRulesValidator {
             return issues;
         }
 
+        // The one lister (P0 of the central-source-access plan) for discovery: the same answer every pass
+        // in this reactor gives — build output, tool output and the tree's .gitignore exclusions applied,
+        // sorted — with the validator's rule-scope contract layered on top (plan step 6.3): the lister
+        // decides what is ours; this predicate decides which of ours the rules apply to.
         List<Path> files = new ArrayList<>();
-        try (var walk = Files.walk(moduleRoot)) {
-            walk.filter(Files::isRegularFile)
-                    .filter(p -> p.toString().endsWith(".java"))
-                    .filter(p -> !isGeneratedOrBuildOutput(moduleRoot, p))
-                    .sorted()
-                    .forEach(files::add);
+        for (Path file : SourceLister.javaFiles(moduleRoot)) {
+            if (!isGeneratedOrBuildOutput(moduleRoot, file)) {
+                files.add(file);
+            }
         }
 
         // Parse first, rule second: a rule that needs the tree must not observe a half-built index,
-        // and the order of `Files.walk` must never influence a diagnostic's content.
+        // and the listing's order must never influence a diagnostic's content.
         List<SourceFilePair> readable = new ArrayList<>();
         for (Path file : files) {
             try {
@@ -196,7 +199,12 @@ public class EntityRulesValidator {
      *
      * <p>Without this, validating a module root would also read {@code target/generated-sources} and
      * the parser would report the generator's own output as user source — the failure mode
-     * {@code SourceReader} was introduced to stop (notes § 2.5), one layer up.</p>
+     * {@code SourceReader} was introduced to stop (notes § 2.5), one layer up. Since P0 of the
+     * central-source-access plan the walk is the one lister's, and its scan options already exclude
+     * {@code target/} at any depth; this predicate stays as the validator's rule-scope contract
+     * (plan step 6.3) for the shapes the lister's gitignore rules do not name from here — a
+     * {@code generated-sources} directory outside {@code target/}, and a {@code node_modules} tree the
+     * repo's own rule sits above the validated root, where the lister's chain never reads it.</p>
      */
     private static boolean isGeneratedOrBuildOutput(Path root, Path file) {
         Path relative = root.relativize(file);

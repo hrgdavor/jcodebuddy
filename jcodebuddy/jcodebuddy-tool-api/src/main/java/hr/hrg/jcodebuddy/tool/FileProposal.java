@@ -39,9 +39,12 @@ public record FileProposal(Path path, String beforeHash, String beforeContent, S
     /**
      * The write protocol's {@code sha256:<hex>} for the content this proposal produces (AGENTS.md § 0.1's
      * labelled exception: the algorithm belongs to the webview write protocol, not to this repository's
-     * content identity).
+     * content identity). A DELETE proposal's after-state is no file at all, which the coordinator
+     * represents as the empty string ({@link WriteCoordinator#currentHash}), so that is what this
+     * returns: {@code revert} and the agent's own-write bookkeeping compare like with like, and
+     * reverting a deletion is not refused as a change somebody else made.
      */
     public String afterHash() {
-        return WriteCoordinator.hash(afterContent == null ? "" : afterContent);
+        return afterContent == null ? "" : WriteCoordinator.hash(afterContent);
     }
 }

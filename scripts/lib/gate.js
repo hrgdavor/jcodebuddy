@@ -67,6 +67,7 @@ export const GATE_MODULES = [
   'jcodebuddy-compile-plan',
   'jcodebuddy-meta',
   'jcodebuddy-meta-mcp',
+  'jcodebuddy-generator-core',
   'hipster-entity-api',
   'hipster-entity-core',
   'hipster-entity-tooling',

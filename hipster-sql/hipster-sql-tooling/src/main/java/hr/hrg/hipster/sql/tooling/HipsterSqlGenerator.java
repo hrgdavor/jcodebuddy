@@ -1,5 +1,6 @@
 package hr.hrg.hipster.sql.tooling;
 
+import hr.hrg.hipster.sql.tooling.coop.CooperativePass;
 import hr.hrg.hipster.sql.tooling.emit.AllEntitiesEmitter;
 import hr.hrg.hipster.sql.tooling.emit.BuilderEmitter;
 import hr.hrg.hipster.sql.tooling.emit.ImmutableEmitter;
@@ -13,18 +14,23 @@ import hr.hrg.hipster.sql.tooling.model.EntityModel;
 import hr.hrg.hipster.sql.tooling.options.GenOptions;
 import hr.hrg.hipster.sql.tooling.options.GenerationConfig;
 import hr.hrg.hipster.sql.tooling.options.GenerationOptions;
+import hr.hrg.hipster.sql.tooling.orphans.OrphanScan;
 import hr.hrg.hipster.sql.tooling.read.EntityDiscovery;
 import hr.hrg.hipster.sql.tooling.read.TypeOracle;
+import hr.hrg.jcodebuddy.engine.MetadataJson;
 
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * The hipster-sql generator.
@@ -48,6 +54,11 @@ public final class HipsterSqlGenerator {
     /**
      * One generation request. Every path is used as given; a caller that needs absolute paths (the
      * agent tool does) resolves them first.
+     *
+     * @param force force mode for the cooperative pass: emit the canonical text for every generated
+     *              file and report the members it discards, instead of carrying the developer's own
+     *              additions through. Off by default, because losing a developer's edit silently is
+     *              the one thing cooperative codegen exists to prevent.
      */
     public record RenderRequest(
             Path sourceRoot,
@@ -58,7 +69,8 @@ public final class HipsterSqlGenerator {
             GenOptions cliOptions,
             List<String> packages,
             TypeOracle oracle,
-            Path modelDump) {
+            Path modelDump,
+            boolean force) {
 
         public RenderRequest {
             cliOptions = cliOptions == null ? GenOptions.NONE : cliOptions;
@@ -66,18 +78,18 @@ public final class HipsterSqlGenerator {
             oracle = oracle == null ? TypeOracle.empty() : oracle;
         }
 
-        /** A request without a model dump. */
+        /** A request without a model dump and without force mode. */
         public RenderRequest(Path sourceRoot, Path javaOut, Path metadataOut, Path ledgerOut,
                              boolean allowReorder, GenOptions cliOptions, List<String> packages,
                              TypeOracle oracle) {
             this(sourceRoot, javaOut, metadataOut, ledgerOut, allowReorder, cliOptions, packages,
-                    oracle, null);
+                    oracle, null, false);
         }
 
         /** The minimal request: source in, generated Java out, built-in defaults. */
         public RenderRequest(Path sourceRoot, Path javaOut) {
             this(sourceRoot, javaOut, null, null, false, GenOptions.NONE, List.of(),
-                    TypeOracle.empty(), null);
+                    TypeOracle.empty(), null, false);
         }
     }
 
@@ -92,12 +104,19 @@ public final class HipsterSqlGenerator {
      * @param divergences every condition the pass would not guess about
      * @param entities    the number of entities the pass generated
      * @param refused     a ledger problem stopped the whole pass, so nothing may be written
+     * @param orphanArtifacts    stale generated sources the scan named (the tool proposes their
+     *                           deletion; the CLI never deletes one on its own)
+     * @param orphanMetadataDocuments the prunable metadata documents {@code --prune-metadata}
+     *                           deletes; a ledger is reported but never pruned
      */
     public record RenderResult(List<OutputFile> files, List<String> divergences, int entities,
-                               boolean refused) {
+                               boolean refused, List<Path> orphanArtifacts,
+                               List<Path> orphanMetadataDocuments) {
         public RenderResult {
             files = List.copyOf(files);
             divergences = List.copyOf(divergences);
+            orphanArtifacts = List.copyOf(orphanArtifacts);
+            orphanMetadataDocuments = List.copyOf(orphanMetadataDocuments);
         }
     }
 
@@ -120,8 +139,11 @@ public final class HipsterSqlGenerator {
         Path ledgerOut = null;
         Path modelDump = null;
         Path configFile = null;
+        Path runRecord = null;
         boolean check = false;
         boolean allowReorder = false;
+        boolean force = false;
+        boolean prune = false;
         Boolean genUpdate = null;
         Boolean genBuilder = null;
         Boolean genMeta = null;
@@ -158,6 +180,10 @@ public final class HipsterSqlGenerator {
                     if (++i >= args.length) return usage("--model-dump needs a value");
                     modelDump = Path.of(args[i]);
                 }
+                case "--run-record" -> {
+                    if (++i >= args.length) return usage("--run-record needs a value");
+                    runRecord = Path.of(args[i]);
+                }
                 case "--config" -> {
                     if (++i >= args.length) return usage("--config needs a value");
                     configFile = Path.of(args[i]);
@@ -172,6 +198,8 @@ public final class HipsterSqlGenerator {
                 }
                 case "--check" -> check = true;
                 case "--allow-reorder" -> allowReorder = true;
+                case "--force" -> force = true;
+                case "--prune-metadata" -> prune = true;
                 case "--gen-update" -> genUpdate = true;
                 case "--gen-builder" -> genBuilder = true;
                 case "--gen-meta" -> genMeta = true;
@@ -212,49 +240,160 @@ public final class HipsterSqlGenerator {
             return usage("both --source-root and --java-out are required");
         }
 
-        GenerationConfig config = configFile == null
-                ? GenerationConfig.none() : GenerationConfig.read(configFile);
-        GenOptions cli = new GenOptions(genJson, genMeta, genUpdate, genBuilder, genVisitor, genSql,
-                genMongo, genAnnotations, inspectChange, mongoSkipNull, mongoUseFieldName, null);
-        GenOptions defaults = config.defaults().overlay(cli);
-        List<String> effectivePackages = packages.isEmpty() ? config.packages() : packages;
-
         Path ledgerDir = ledgerOut != null
                 ? ledgerOut
                 : (metadataOut != null ? metadataOut.resolve("ledger") : null);
-        TypeOracle oracle = oracleOf(classpath);
+        List<String> effectivePackages = packages;
+        long startedAt = System.currentTimeMillis();
+        String status = "ok";
+        String failure = null;
+        Integer entities = null;
+        Integer written = null;
+        Integer unchanged = null;
+        Integer differing = null;
+        Integer pruned = null;
+        List<String> divergences = null;
+        try {
+            GenerationConfig config = configFile == null
+                    ? GenerationConfig.none() : GenerationConfig.read(configFile);
+            GenOptions cli = new GenOptions(genJson, genMeta, genUpdate, genBuilder, genVisitor, genSql,
+                    genMongo, genAnnotations, inspectChange, mongoSkipNull, mongoUseFieldName, null);
+            GenOptions defaults = config.defaults().overlay(cli);
+            effectivePackages = packages.isEmpty() ? config.packages() : packages;
 
-        RenderResult result = render(new RenderRequest(sourceRoot, javaOut, metadataOut, ledgerDir,
-                allowReorder, defaults, effectivePackages, oracle, modelDump));
-        if (result.refused()) {
+            TypeOracle oracle = oracleOf(classpath);
+
+            RenderResult result = render(new RenderRequest(sourceRoot, javaOut, metadataOut, ledgerDir,
+                    allowReorder, defaults, effectivePackages, oracle, modelDump, force));
+            entities = result.entities();
+            divergences = result.divergences();
+            if (result.refused()) {
+                status = "failed";
+                failure = "refused: " + String.join("; ", result.divergences());
+                for (String divergence : result.divergences()) {
+                    System.err.println("[gen] divergence: " + divergence);
+                }
+                System.out.println("[gen] entities=0 written=0 unchanged=0"
+                        + (check ? " differing=0" : "")
+                        + " divergences=" + divergences.size()
+                        + " status=refused");
+                written = 0;
+                unchanged = 0;
+                differing = 0;
+                return 1;
+            }
+
+            written = 0;
+            unchanged = 0;
+            differing = 0;
+            for (OutputFile file : result.files()) {
+                Status fileStatus = writeOrCompare(file.path(), file.text(), check);
+                written += fileStatus.written;
+                unchanged += fileStatus.unchanged;
+                differing += fileStatus.differing;
+            }
             for (String divergence : result.divergences()) {
                 System.err.println("[gen] divergence: " + divergence);
             }
-            System.out.println("[gen] entities=0 written=0 unchanged=0"
-                    + (check ? " differing=0" : "")
-                    + " divergences=" + result.divergences().size()
-                    + " status=refused");
-            return 1;
+            pruned = 0;
+            if (prune && !check && metadataOut != null) {
+                for (Path orphan : result.orphanMetadataDocuments()) {
+                    if (Files.deleteIfExists(orphan)) {
+                        pruned++;
+                        System.out.println("[gen] pruned: " + orphan);
+                    }
+                }
+            }
+            System.out.println("[gen] entities=" + result.entities()
+                    + " written=" + written
+                    + " unchanged=" + unchanged
+                    + (check ? " differing=" + differing : "")
+                    + (prune ? " pruned=" + pruned : "")
+                    + " divergences=" + result.divergences().size());
+            // A tree with stale output is not a clean tree: orphan divergence kinds fail --check even
+            // when every emitted file is byte-identical. Benign reporting divergences do not.
+            boolean orphan = result.divergences().stream().anyMatch(OrphanScan::isOrphanDivergence);
+            return check && (differing > 0 || orphan) ? 1 : 0;
+        } catch (IOException | RuntimeException failed) {
+            // The run record is written for a failed pass as well as a successful one — the failure
+            // is the run somebody will want to read — and the exception still reaches main.
+            status = "failed";
+            failure = failed.getMessage() != null ? failed.getMessage() : failed.toString();
+            throw failed;
+        } finally {
+            writeRunRecord(runRecord, status, failure, sourceRoot, javaOut, metadataOut, ledgerDir,
+                    modelDump, check, prune, force, allowReorder, effectivePackages, args,
+                    entities, written, unchanged, differing, pruned, divergences, startedAt);
         }
+    }
 
-        int written = 0;
-        int unchanged = 0;
-        int differing = 0;
-        for (OutputFile file : result.files()) {
-            Status status = writeOrCompare(file.path(), file.text(), check);
-            written += status.written;
-            unchanged += status.unchanged;
-            differing += status.differing;
+    /**
+     * The opt-in run record ({@code --run-record <file>}) — what this pass ran with and what it
+     * reported, written for a successful pass and a failed one alike. It is opt-in, so a pass
+     * without the flag writes nothing and every existing caller is unaffected.
+     *
+     * <p>{@code --check} never compares the record: the check compares rendered outputs, and the
+     * record is not one — it is excluded from every comparison by construction (port plan § 9.3).</p>
+     */
+    private static void writeRunRecord(Path recordFile, String status, String failure,
+                                       Path sourceRoot, Path javaOut, Path metadataOut, Path ledgerDir,
+                                       Path modelDump, boolean check, boolean prune, boolean force,
+                                       boolean allowReorder, List<String> packages, String[] args,
+                                       Integer entities, Integer written, Integer unchanged,
+                                       Integer differing, Integer pruned, List<String> divergences,
+                                       long startedAt) throws IOException {
+        if (recordFile == null) {
+            return;
         }
-        for (String divergence : result.divergences()) {
-            System.err.println("[gen] divergence: " + divergence);
+        List<String> fields = new ArrayList<>();
+        fields.add("\"generator\": " + quote(HipsterSqlGenerator.class.getName()));
+        fields.add("\"version\": " + quote(VERSION));
+        fields.add("\"status\": " + quote(status));
+        fields.add("\"failure\": " + (failure == null ? "null" : quote(failure)));
+        fields.add("\"startedAt\": " + quote(Instant.ofEpochMilli(startedAt).toString()));
+        fields.add("\"durationMs\": " + (System.currentTimeMillis() - startedAt));
+        fields.add("\"check\": " + check);
+        fields.add("\"pruneMetadata\": " + prune);
+        fields.add("\"force\": " + force);
+        fields.add("\"allowReorder\": " + allowReorder);
+        fields.add("\"sourceRoot\": " + quoteOrNull(sourceRoot));
+        fields.add("\"javaOut\": " + quoteOrNull(javaOut));
+        fields.add("\"metadataOut\": " + quoteOrNull(metadataOut));
+        fields.add("\"ledgerOut\": " + quoteOrNull(ledgerDir));
+        fields.add("\"modelDump\": " + quoteOrNull(modelDump));
+        fields.add("\"packages\": " + quoteList(packages));
+        fields.add("\"args\": " + quoteList(List.of(args)));
+        fields.add("\"entities\": " + (entities == null ? "null" : entities.toString()));
+        fields.add("\"written\": " + (written == null ? "null" : written.toString()));
+        fields.add("\"unchanged\": " + (unchanged == null ? "null" : unchanged.toString()));
+        fields.add("\"differing\": " + (check && differing != null ? differing.toString() : "null"));
+        fields.add("\"pruned\": " + (prune && pruned != null ? pruned.toString() : "null"));
+        fields.add("\"divergences\": " + (divergences == null ? "null" : quoteList(divergences)));
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < fields.size(); i++) {
+            out.append(i == 0 ? "{\n" : ",\n").append("  ").append(fields.get(i));
         }
-        System.out.println("[gen] entities=" + result.entities()
-                + " written=" + written
-                + " unchanged=" + unchanged
-                + (check ? " differing=" + differing : "")
-                + " divergences=" + result.divergences().size());
-        return check && differing > 0 ? 1 : 0;
+        out.append("\n}\n");
+        if (recordFile.getParent() != null) {
+            Files.createDirectories(recordFile.getParent());
+        }
+        Files.writeString(recordFile, out.toString(), StandardCharsets.UTF_8);
+    }
+
+    private static String quote(String value) {
+        return "\"" + MetadataJson.escape(value) + "\"";
+    }
+
+    private static String quoteOrNull(Path path) {
+        return path == null ? "null" : quote(path.toString());
+    }
+
+    private static String quoteList(List<String> values) {
+        StringBuilder out = new StringBuilder("[");
+        for (int i = 0; i < values.size(); i++) {
+            out.append(i == 0 ? "" : ", ").append(quote(values.get(i)));
+        }
+        return out.append("]").toString();
     }
 
     /** Read the tree and return every output, without writing anything. */
@@ -263,6 +402,28 @@ public final class HipsterSqlGenerator {
                 request.oracle());
         List<String> divergences = new ArrayList<>(discovered.divergences());
         List<EntityModel> sourceEntities = discovered.entities();
+
+        // The orphan scan's view of the tree: every discovered entity, before the --packages filter
+        // narrows what this pass emits. A filtered-out entity still exists, so it is never an
+        // orphan; ownership is judged against this full set.
+        Set<String> discoveredFqns = new LinkedHashSet<>();
+        Set<String> ownedTypeNames = new LinkedHashSet<>();
+        Set<String> discoveredPackages = new LinkedHashSet<>();
+        for (EntityModel entity : discovered.entities()) {
+            discoveredFqns.add(entity.fqn());
+            discoveredPackages.add(entity.packageName());
+            ownedTypeNames.add(entity.simpleName() + "Immutable");
+            ownedTypeNames.add(entity.simpleName() + "Update");
+            ownedTypeNames.add(entity.simpleName() + "Builder");
+            ownedTypeNames.add(entity.simpleName() + "Meta");
+            ownedTypeNames.add(entity.visitorName());
+        }
+        // The previous pass's view, read before this pass overwrites the manifest: an FQN it listed
+        // whose ledger file is gone must not be bootstrapped over (port plan § 9.3).
+        Set<String> ledgerMissingFqns = OrphanScan.ledgerMissingFqns(
+                OrphanScan.previousManifestFqns(request.metadataOut()), discoveredFqns,
+                request.ledgerOut());
+
         if (!request.packages().isEmpty()) {
             sourceEntities = sourceEntities.stream()
                     .filter(entity -> request.packages().stream().anyMatch(pkg ->
@@ -275,6 +436,10 @@ public final class HipsterSqlGenerator {
         Map<String, GenerationOptions> optionsByFqn = new LinkedHashMap<>();
         boolean failed = false;
         for (EntityModel entity : sourceEntities) {
+            if (ledgerMissingFqns.contains(entity.fqn())) {
+                divergences.add(OrphanScan.ledgerMissingLine(entity.fqn()));
+                continue;
+            }
             GenOptions packageOptions = discovered.packageOptions()
                     .getOrDefault(entity.sourcePackage(), GenOptions.NONE);
             GenerationOptions options = GenerationOptions.resolve(request.cliOptions(),
@@ -305,7 +470,7 @@ public final class HipsterSqlGenerator {
             prepared.add(new Prepared(effective, options, nextLedger));
         }
         if (failed) {
-            return new RenderResult(List.of(), divergences, 0, true);
+            return new RenderResult(List.of(), divergences, 0, true, List.of(), List.of());
         }
 
         List<OutputFile> files = new ArrayList<>();
@@ -369,7 +534,43 @@ public final class HipsterSqlGenerator {
             files.add(new OutputFile(request.modelDump(),
                     ModelDump.render(entities, optionsByFqn)));
         }
-        return new RenderResult(files, divergences, entities.size(), false);
+
+        // Orphan reconciliation (port plan § 9.3): name what earlier passes left behind for
+        // entities this pass no longer sees. The pass never deletes anything on its own — the
+        // agent tool proposes the stale sources' deletion, --prune-metadata deletes the metadata
+        // documents, and a tracked ledger is only ever reported.
+        Set<String> emittedJava = new LinkedHashSet<>();
+        for (OutputFile file : files) {
+            String fileName = file.path().getFileName().toString();
+            if (fileName.endsWith(".java")) {
+                emittedJava.add(request.javaOut().relativize(file.path())
+                        .toString().replace('\\', '/'));
+            }
+        }
+        OrphanScan.Scan scan = OrphanScan.scan(new OrphanScan.Inputs(discoveredFqns, ownedTypeNames,
+                discoveredPackages, request.javaOut(), request.ledgerOut(), request.metadataOut(),
+                emittedJava));
+        divergences.addAll(scan.divergences());
+
+        // The cooperative pass (DEC-020/DEC-021): every generated .java that already exists on disk
+        // is reconciled with what this pass would emit — the developer's own members carried through
+        // verbatim, edited generated members reported, a frozen (enabled:false) file left alone. The
+        // JSON outputs are out of scope: DEC-020 governs Java source.
+        List<OutputFile> reconciled = new ArrayList<>(files.size());
+        for (OutputFile file : files) {
+            String fileName = file.path().getFileName().toString();
+            if (!fileName.endsWith(".java")) {
+                reconciled.add(file);
+                continue;
+            }
+            String topLevelName = fileName.substring(0, fileName.length() - ".java".length());
+            CooperativePass.Reconciled result = CooperativePass.reconcile(file.path(), topLevelName,
+                    file.text(), request.force());
+            divergences.addAll(result.divergences());
+            reconciled.add(new OutputFile(file.path(), result.source()));
+        }
+        return new RenderResult(reconciled, divergences, entities.size(), false,
+                scan.orphanArtifacts(), scan.orphanMetadataDocuments());
     }
 
     private static TypeOracle oracleOf(String classpath) throws IOException {
@@ -419,7 +620,7 @@ public final class HipsterSqlGenerator {
         System.err.println("""
                 usage: HipsterSqlGenerator --source-root <dir> --java-out <dir>
                        [--metadata-out <dir>] [--ledger-out <dir>] [--model-dump <file>] [--check] [--allow-reorder]
-                       [--config <file>]
+                       [--config <file>] [--force] [--prune-metadata] [--run-record <file>]
                        [--gen-update] [--gen-builder] [--gen-meta] [--gen-visitor] [--gen-json]
                        [--gen-sql] [--gen-mongo] [--gen-annotations] [--inspect-change]
                        [--mongo-skip-null] [--mongo-use-field-name]
@@ -436,6 +637,12 @@ public final class HipsterSqlGenerator {
                   --config        JSON5 defaults + package filter (DEC-021 subset)
                   --check         compare instead of writing; exit 1 on a difference
                   --allow-reorder permit a field removal and renumber the ledger densely
+                  --force         skip cooperative preservation and emit the canonical text, reporting
+                                   every member it discards (a frozen file is still left alone)
+                  --prune-metadata delete the metadata documents of entities no longer discovered;
+                                   a tracked ledger is never pruned, and --check never prunes
+                  --run-record <file> also write what this pass ran with (status, roots, flags,
+                                   counts, divergences) as JSON; a failed pass records too
                   --gen-visitor   emit <Entity>Visitor
                   --gen-update    also emit <Entity>Update
                   --gen-builder   also emit <Entity>Update and <Entity>Builder

@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Davor Hrg
 package hr.hrg.jcodebuddy.automation.cli;
 
-import hr.hrg.jcodebuddy.automation.runner.InMemoryMetadataCacheProvider;
+import hr.hrg.jcodebuddy.generator.metadata.InMemoryMetadataCacheProvider;
 import hr.hrg.jcodebuddy.meta.MetadataProvider;
 import hr.hrg.jcodebuddy.meta.model.JsonRpcRequest;
 import hr.hrg.jcodebuddy.meta.model.JsonRpcResponse;

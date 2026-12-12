@@ -14,6 +14,7 @@ import hr.hrg.jcodebuddy.engine.index.MetadataCache;
 import hr.hrg.jcodebuddy.engine.index.TypeAnnotation;
 import hr.hrg.jcodebuddy.engine.index.TypeFacts;
 import hr.hrg.jcodebuddy.engine.index.TypeRelation;
+import hr.hrg.jcodebuddy.generator.SourceLister;
 import hr.hrg.hipster.entity.tooling.meta.EntityFieldMeta;
 import hr.hrg.hipster.entity.tooling.meta.EntityMeta;
 import hr.hrg.hipster.entity.tooling.meta.FieldConstraint;
@@ -2322,8 +2323,10 @@ public class EntityMetadataGenerator {
         java.util.concurrent.atomic.AtomicInteger parsedCount = new java.util.concurrent.atomic.AtomicInteger();
         java.util.concurrent.atomic.AtomicInteger fallbackCount = new java.util.concurrent.atomic.AtomicInteger();
         MetadataCache cache = MetadataCache.beside(outputDir);
-        Files.walk(sourceRoot)
-                .filter(p -> p.toString().endsWith(".java"))
+        // The one lister (P0 of the central-source-access plan): the same answer every pass in this reactor
+        // gives — build output, tool output and the tree's .gitignore exclusions applied, sorted by path
+        // (the old walk was unordered, so report lines could reorder between runs).
+        SourceLister.javaFiles(sourceRoot)
                 .forEach(filePath -> {
                     try {
                         String unitPath = moduleRelativePath(moduleRoot, filePath);

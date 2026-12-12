@@ -1,5 +1,7 @@
 package hr.hrg.hipster.entity.tooling.validation;
 
+import hr.hrg.jcodebuddy.generator.SourceLister;
+
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -196,18 +198,13 @@ public final class EnumConstantOrderCli {
     /** All {@code .java} files in the working tree, keyed by repo-relative path. */
     private static Map<String, String> readWorkingTree(Path repo) throws IOException {
         Map<String, String> sources = new LinkedHashMap<>();
-        try (var walk = Files.walk(repo)) {
-            for (Path file : walk.filter(p -> p.toString().endsWith(".java")).collect(Collectors.toList())) {
-                // Never descend into another checkout: .kilo/worktrees holds a full copy of this
-                // tree (plan.dsflash § 4.1/S2, GR-6), and reading it would compare a tree to itself.
-                // `.jcodebuddy` is tool output (metadata reports), never a source of enums.
-                String relative = repo.relativize(file).toString().replace('\\', '/');
-                if (relative.startsWith(".kilo/worktrees/") || relative.contains("/target/")
-                        || relative.contains(".jcodebuddy/")) {
-                    continue;
-                }
-                sources.put(relative, Files.readString(file, StandardCharsets.UTF_8));
-            }
+        // The one lister (P0 of the central-source-access plan): the hand-kept skip list (.kilo/worktrees/,
+        // /target/, .jcodebuddy/) is gone — those exclusions are the lister's scan options now, the tree's
+        // own .gitignore rules apply too, and the skip list's blind spot (a root-level target/ was never
+        // skipped, because "target/…" contains no "/target/") cannot bite.
+        for (Path file : SourceLister.javaFiles(repo)) {
+            String relative = repo.relativize(file).toString().replace('\\', '/');
+            sources.put(relative, Files.readString(file, StandardCharsets.UTF_8));
         }
         return sources;
     }

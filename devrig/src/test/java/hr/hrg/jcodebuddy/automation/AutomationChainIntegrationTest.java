@@ -3,6 +3,12 @@ package hr.hrg.jcodebuddy.automation;
 import hr.hrg.jcodebuddy.engine.source.SourceReader;
 import hr.hrg.jcodebuddy.engine.source.TreeQueries;
 import hr.hrg.jcodebuddy.automation.entity.EntityRegenerationWatcher;
+import hr.hrg.jcodebuddy.generator.AnalysisResult;
+import hr.hrg.jcodebuddy.generator.AutomationEngine;
+import hr.hrg.jcodebuddy.generator.Transformation;
+import hr.hrg.jcodebuddy.generator.TransformationException;
+import hr.hrg.jcodebuddy.generator.TransformationResult;
+import hr.hrg.jcodebuddy.generator.ValidationResult;
 import hr.hrg.jcodebuddy.watch.WatchBatch;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -27,13 +33,13 @@ import java.util.stream.Stream;
  * <p>Each class involved already has its own unit tests — {@code AutomationEngineTest} owns the chaining
  * rules, {@code EntityRegenerationWatcherTest} owns the generation loop — and none of them exercises the
  * seam between them. That seam is what a developer actually runs: an edit triggers a pass, the pass writes
- * committed source, and the same process then reads that source back through {@link SourceFacts}. Every
+ * committed source, and the same process then reads that source back through {@code SourceFacts}. Every
  * assumption the migration ported — one parse per read, an unreadable file reported rather than mistaken
  * for an empty one, positions that resolve — has to hold across that hand-over, and a unit test on either
  * side cannot see it break.</p>
  *
  * <p>The transformations are declared in this file and registered by {@code new}, in the order a caller
- * lists them: the same way a project's {@code DevRig} wiring does it, and the only shape
+ * lists them: the same way a project's {@code GeneratorRunner} wiring does it, and the only shape
  * AGENTS.md § 1 permits. Nothing is scanned, discovered or reflected; the chain a reader sees is the chain
  * that runs. This is a test-scope chain on purpose — the migration removed no production wiring, so
  * inventing one to benchmark would be a fixture pretending to be a feature.</p>

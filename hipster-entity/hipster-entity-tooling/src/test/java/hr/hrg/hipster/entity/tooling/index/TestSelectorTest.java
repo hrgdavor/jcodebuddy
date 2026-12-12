@@ -29,8 +29,9 @@ import java.util.stream.Stream;
  * <p>The selector is only worth what its reasons are worth, so this class states the plan's selection
  * rules against a <strong>synthetic index in a temp directory</strong> — one where every row is chosen so
  * that a rule's failure is visible — and then once more against the module's <strong>real generated
- * index</strong>: changing {@code ContentHash} must select {@code ContentHashTest} and no generator or
- * parser test.</p>
+ * index</strong>: changing {@code ContentHash} selects exactly the unit tests whose recorded closure
+ * reaches it — since P0 wider than {@code ContentHashTest} alone, because the tooling now lists through
+ * {@code SourceLister} — and no generator or parser test.</p>
  *
  * <p>The synthetic tree is small on purpose. {@code a.UnitTest} is the unit test every rule reaches;
  * {@code a.OtherTest} is a second unit test so "all unit" is distinguishable from "all tests";
@@ -71,6 +72,21 @@ class TestSelectorTest {
     private static final String CONTENT_HASH = "hr.hrg.jcodebuddy.engine.index.ContentHash";
     private static final String CONTENT_HASH_FILE =
             "jcodebuddy/jcodebuddy-core/src/main/java/hr/hrg/jcodebuddy/engine/index/ContentHash.java";
+
+    // What a ContentHash change selects against the real index. Wider than ContentHashTest alone since
+    // P0 of the central-source-access plan: the tooling lists through SourceLister, which names
+    // WatchedRegeneration's daemon-state constant, and WatchedRegeneration hashes with ContentHash —
+    // so the rule tests' closures reach it too (ContentHash -> WatchedRegeneration -> SourceLister ->
+    // EntityRulesValidator -> the rules). The snapshot is the point: a graph change that widens or
+    // narrows this set must be a decision someone makes, not a silent drift.
+    private static final List<String> SELECTED_FOR_CONTENT_HASH = List.of(
+            "hr.hrg.hipster.entity.tooling.AuditableRuleTest",
+            "hr.hrg.hipster.entity.tooling.EntityRulesValidatorTest",
+            "hr.hrg.hipster.entity.tooling.EnumConstantOrderCheckerTest",
+            "hr.hrg.hipster.entity.tooling.MarkerEntityRuleTest",
+            "hr.hrg.hipster.entity.tooling.ViewAnnotationRuleTest",
+            "hr.hrg.hipster.entity.tooling.ViewInterfaceRuleTest",
+            CONTENT_HASH_TEST);
 
     private record Fixture(Path root, Path moduleDir, Path indexFile) {
     }
@@ -475,7 +491,7 @@ class TestSelectorTest {
     }
 
     @Test
-    void theRealIndexSelectsOnlyContentHashTest(@TempDir Path temp) throws Exception {
+    void theRealIndexSelectsTheContentHashClosure(@TempDir Path temp) throws Exception {
         Path moduleDir = moduleDir();
         Path repo = repoRoot(moduleDir);
         Path index = moduleDir.resolve(".jcodebuddy/index/tests.json");
@@ -491,8 +507,8 @@ class TestSelectorTest {
 
         Assertions.assertNull(selection.fallback(),
                 "the real index must be current: " + selection.fallback());
-        Assertions.assertEquals(List.of(CONTENT_HASH_TEST), selection.selectedFqns(),
-                "changing ContentHash must select ContentHashTest and nothing else");
+        Assertions.assertEquals(SELECTED_FOR_CONTENT_HASH, selection.selectedFqns(),
+                "a ContentHash change selects the unit tests whose closure reaches it, and nothing else");
         Assertions.assertTrue(selection.notRunnableFqns().isEmpty());
         Assertions.assertTrue(selection.reasons().stream()
                         .filter(reason -> reason.test() != null)
@@ -505,8 +521,14 @@ class TestSelectorTest {
                 "explain must print the real chain: " + selection.explain());
 
         JsonNode json = MetadataJson.mapper().readTree(selection.toJson());
-        Assertions.assertEquals(List.of(CONTENT_HASH_TEST), strings(json.path("selected")));
-        Assertions.assertEquals("direct-production",
-                json.path("reasons").get(0).path("kind").asString());
+        Assertions.assertEquals(SELECTED_FOR_CONTENT_HASH, strings(json.path("selected")));
+        String contentHashReasonKind = null;
+        for (JsonNode reason : json.path("reasons")) {
+            if (CONTENT_HASH_TEST.equals(reason.path("test").asString())) {
+                contentHashReasonKind = reason.path("kind").asString();
+            }
+        }
+        Assertions.assertEquals("direct-production", contentHashReasonKind,
+                "ContentHashTest's own reason must be the direct production hit, not an indirect one");
     }
 }

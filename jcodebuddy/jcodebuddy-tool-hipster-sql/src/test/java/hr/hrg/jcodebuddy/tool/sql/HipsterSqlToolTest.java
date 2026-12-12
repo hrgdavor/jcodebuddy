@@ -102,6 +102,41 @@ class HipsterSqlToolTest {
                         Map.of("javaOut", "../outside"))));
     }
 
+    @Test
+    void previewsDeletionOfAnOrphanedArtifact(@TempDir Path root) throws Exception {
+        Path module = module(root);
+        Path user = module.resolve("src/main/java/demo/User.java");
+        Path gone = module.resolve("src/main/java/demo/Gone.java");
+        writeSource(user);
+        writeSource(gone, "Gone");
+        HipsterSqlTool tool = new HipsterSqlTool();
+
+        // Materialize the first preview, then delete the entity: its generated files stay.
+        ToolProposal first = tool.preview(new ToolRequest(module, user, 1, Map.of()));
+        for (FileProposal file : first.files()) {
+            Files.createDirectories(file.path().getParent());
+            Files.writeString(file.path(), file.afterContent());
+        }
+        Files.delete(gone);
+
+        ToolProposal second = tool.preview(new ToolRequest(module, user, 1, Map.of()));
+        List<String> deleted = second.files().stream()
+                .filter(file -> file.changeType() == FileProposal.ChangeType.DELETE)
+                .map(file -> module.relativize(file.path()).toString().replace('\\', '/'))
+                .toList();
+        assertTrue(deleted.contains("src/main/java/demo/GoneImmutable.java"), deleted.toString());
+        assertTrue(deleted.contains("src/main/java/demo/GoneMeta.java"), deleted.toString());
+        // The ledger and the metadata of the gone entity are reported, never proposed for
+        // deletion: a tracked ledger belongs to the project.
+        @SuppressWarnings("unchecked")
+        List<String> divergences = (List<String>) second.metadata().get("divergences");
+        assertTrue(divergences.stream().anyMatch(divergence ->
+                        divergence.startsWith("kind=orphan_metadata")
+                                && divergence.contains("Gone.ledger.json")),
+                divergences.toString());
+        assertTrue(second.summary().contains("orphan"), second.summary());
+    }
+
     private static Path module(Path root) throws Exception {
         Path module = root.resolve("app");
         Files.createDirectories(module);
@@ -110,6 +145,10 @@ class HipsterSqlToolTest {
     }
 
     private static void writeSource(Path source) throws Exception {
+        writeSource(source, "User");
+    }
+
+    private static void writeSource(Path source, String typeName) throws Exception {
         Files.createDirectories(source.getParent());
         Files.writeString(source, """
                 package demo;
@@ -117,11 +156,11 @@ class HipsterSqlToolTest {
                 import hr.hrg.hipster.entity.HipsterEntity;
 
                 @HipsterEntity
-                public interface User {
+                public interface %s {
 
                     Long getId();
                 }
-                """);
+                """.formatted(typeName));
     }
 
     private static List<String> paths(ToolProposal proposal, Path module) {

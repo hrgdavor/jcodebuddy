@@ -6,10 +6,12 @@ import hr.hrg.hipster.sql.tooling.model.PropertyModel;
 import hr.hrg.hipster.sql.tooling.options.GenOptions;
 import hr.hrg.jcodebuddy.engine.source.SourceReader;
 import hr.hrg.jcodebuddy.engine.source.TreeQueries;
+import hr.hrg.jcodebuddy.generator.SourceLister;
 import org.openrewrite.java.tree.Expression;
 import org.openrewrite.java.tree.J;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -39,11 +41,22 @@ import java.util.stream.Stream;
  * {@code package-info.java} annotation are returned as written; the generator applies the legacy
  * precedence (type, package, CLI/config, built-in) through
  * {@link hr.hrg.hipster.sql.tooling.options.GenerationOptions#resolve}.</p>
+ *
+ * <p><strong>Generated output is not read.</strong> A compilation unit whose first line is DEC-035's
+ * file marker ({@code // @generated file ...}) is dropped before parsing: it is not in the type
+ * index and contributes no divergence, so a tree that generates into itself never parses its own
+ * output. A hand-written file never carries the marker.</p>
  */
 public final class EntityDiscovery {
 
     private static final String HIPSTER_ENTITY = "hr.hrg.hipster.entity.HipsterEntity";
     private static final String HIPSTER_COLUMN = "hr.hrg.hipster.entity.HipsterColumn";
+    /**
+     * DEC-035's file-marker prefix: every generated artifact of this repository carries it on the
+     * first line ({@code // @generated file <generator-fqn> — ...}), so the skip needs no generator
+     * knowledge beyond the prefix.
+     */
+    private static final String FILE_MARKER_PREFIX = "// @generated file";
     private static final String JPA_ID = "javax.persistence.Id";
     private static final String JPA_COLUMN = "javax.persistence.Column";
     private static final String JPA_TRANSIENT = "javax.persistence.Transient";
@@ -88,12 +101,10 @@ public final class EntityDiscovery {
             throw new IOException("not a source directory: " + sourceRoot);
         }
         List<String> divergences = new ArrayList<>();
-        List<Path> files;
-        try (Stream<Path> walk = Files.walk(sourceRoot)) {
-            files = walk.filter(path -> path.toString().endsWith(".java"))
-                    .sorted(Comparator.comparing(Path::toString))
-                    .toList();
-        }
+        // The one lister (P0 of the central-source-access plan): the same answer every pass in this
+        // reactor gives — build output, tool output and the tree's .gitignore exclusions applied, sorted
+        // by path — instead of this pass's own walk, which took every .java with no exclusions at all.
+        List<Path> files = SourceLister.javaFiles(sourceRoot);
 
         Map<String, SourceType> byFqn = new LinkedHashMap<>();
         Map<String, Map<String, SourceType>> byPackage = new LinkedHashMap<>();
@@ -154,6 +165,9 @@ public final class EntityDiscovery {
     }
 
     private static Compilation read(Path sourceRoot, Path file, List<String> divergences) {
+        if (isGenerated(file)) {
+            return null;
+        }
         SourceReader.Read read;
         try {
             read = SourceReader.read(file);
@@ -168,6 +182,18 @@ public final class EntityDiscovery {
         J.CompilationUnit unit = read.unit();
         return new Compilation(relative(sourceRoot, file), TreeQueries.packageName(unit),
                 importsOf(unit), wildcardPackagesOf(unit), unit);
+    }
+
+    /**
+     * True when the file's first line is a DEC-035 file marker — generated output, not a source to
+     * read. A file that cannot be read here falls through to the normal unreadable-source report.
+     */
+    private static boolean isGenerated(Path file) {
+        try (Stream<String> lines = Files.lines(file, StandardCharsets.UTF_8)) {
+            return lines.findFirst().orElse("").startsWith(FILE_MARKER_PREFIX);
+        } catch (IOException e) {
+            return false;
+        }
     }
 
     private static SourceType sourceType(Compilation compilation, TreeQueries.EnclosedType enclosed) {

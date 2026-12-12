@@ -119,6 +119,11 @@
              resolves a type. The reason it is a library rather than a project's own is a rule, not a
              feature — a tool that generates code must not depend on anybody's `devrig`. -->
         <module>jcodebuddy/jcodebuddy-core</module>
+        <!-- The generator core utils (DEC-054, 2026-12-12): the coordination shape promoted out of
+             `devrig` — the runner facade, the transformation engine, the batch processor, the policy
+             walker, the watch coordination and the in-memory metadata cache utilities. Published so
+             every project's devrig can depend on it; the devrig modules stay private (§ 1.1). -->
+        <module>jcodebuddy/jcodebuddy-generator-core</module>
         <!-- The marker vocabulary and its parser, as a leaf: DEC-035's readers are not generators, and
              the engine they used to sit in carries OpenRewrite and Jackson (step 3.0l). -->
         <module>jcodebuddy/jcodebuddy-generated</module>
@@ -478,6 +483,14 @@
             <dependency>
                 <groupId>hr.hrg.jcodebuddy</groupId>
                 <artifactId>jcodebuddy-core</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <!-- The generator core utils (DEC-054): the coordination shape promoted out of `devrig`.
+                 Managed so every project's devrig declares it without a version — the inverse of the
+                 `devrig` entry below, which is deliberately not managed. -->
+            <dependency>
+                <groupId>hr.hrg.jcodebuddy</groupId>
+                <artifactId>jcodebuddy-generator-core</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>

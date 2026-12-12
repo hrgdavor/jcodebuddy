@@ -1,6 +1,6 @@
 package hr.hrg.jcodebuddy.automation.ioc;
 
-import hr.hrg.jcodebuddy.automation.watch.WatchedRegeneration;
+import hr.hrg.jcodebuddy.generator.watch.WatchedRegeneration;
 import hr.hrg.jcodebuddy.watch.WatchBatch;
 
 import java.io.IOException;

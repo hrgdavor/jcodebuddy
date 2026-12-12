@@ -325,22 +325,6 @@ public final class JcodeBuddyLogToolWindowFactory implements ToolWindowFactory, 
         });
         updateSetupButtons.run();
 
-        // Every action lives on its own tab, in a fixed grid: three columns, as many rows as needed. A flow layout
-        // clipped buttons off the right edge on a narrow tool window; the grid cannot overflow horizontally, and the
-        // vertical scroll pane handles a short window.
-        JPanel actions = new JPanel(new java.awt.GridLayout(0, 3, 6, 6));
-        actions.setBorder(com.intellij.util.ui.JBUI.Borders.empty(8));
-        java.util.List<JButton> commandButtons = java.util.List.of(enable, rebuild, rebuildAllEcj, cleanRebuild,
-                retryFailed, listFailed, dumpChanged, stopWatch, startWatch, reconnect, refreshRoots, refreshErrors,
-                gitignore, watchRoot, diagnose, detailedClasspath, listRoots, openLog, clearLog);
-        for (JButton button : commandButtons) {
-            actions.add(button);
-        }
-        JScrollPane actionsScroll = new JScrollPane(actions);
-        actionsScroll.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
-        actionsScroll.setBorder(null);
-        Content actionsContent = ContentFactory.getInstance().createContent(actionsScroll, "Actions", false);
-
         JPanel panel = new JPanel(new BorderLayout());
         panel.add(new JScrollPane(area), BorderLayout.CENTER);
         Content content = ContentFactory.getInstance().createContent(panel, "Build log", false);
@@ -369,17 +353,27 @@ public final class JcodeBuddyLogToolWindowFactory implements ToolWindowFactory, 
         }
         content.putUserData(com.intellij.openapi.wm.ToolWindow.SHOW_CONTENT_ICON, Boolean.TRUE);
         errorContent.putUserData(com.intellij.openapi.wm.ToolWindow.SHOW_CONTENT_ICON, Boolean.TRUE);
-        actionsContent.putUserData(com.intellij.openapi.wm.ToolWindow.SHOW_CONTENT_ICON, Boolean.TRUE);
         javax.swing.Icon initialBase = baseIcon;
         // Status and a command menu in the title row, next to the tab labels. The status button there is its own
         // black-ringed state circle (not the tool window icon), because that row is where a small colored indicator
         // is readable; the stripe button keeps the tool window icon with the dot in its corner.
         javax.swing.JPopupMenu commands = new javax.swing.JPopupMenu();
-        for (JButton button : commandButtons) {
-            javax.swing.JMenuItem item = new javax.swing.JMenuItem(button.getText());
-            item.setToolTipText(button.getToolTipText());
-            item.addActionListener(event -> button.doClick());
-            commands.add(item);
+        java.util.List<java.util.List<JButton>> menuGroups = java.util.List.of(
+                java.util.List.of(clearLog),
+                java.util.List.of(enable, rebuild, rebuildAllEcj, cleanRebuild, retryFailed, listFailed, dumpChanged),
+                java.util.List.of(stopWatch, startWatch, reconnect, refreshRoots),
+                java.util.List.of(refreshErrors, diagnose, detailedClasspath, listRoots),
+                java.util.List.of(gitignore, watchRoot, openLog));
+        for (java.util.List<JButton> group : menuGroups) {
+            if (commands.getComponentCount() > 0) {
+                commands.addSeparator();
+            }
+            for (JButton button : group) {
+                javax.swing.JMenuItem item = new javax.swing.JMenuItem(button.getText());
+                item.setToolTipText(button.getToolTipText());
+                item.addActionListener(event -> button.doClick());
+                commands.add(item);
+            }
         }
         AnAction menuAction = new AnAction("Commands", "All JCodeBuddy commands", com.intellij.icons.AllIcons.Actions.More) {
             @Override
@@ -450,7 +444,6 @@ public final class JcodeBuddyLogToolWindowFactory implements ToolWindowFactory, 
 
         toolWindow.getContentManager().addContent(content);
         toolWindow.getContentManager().addContent(errorContent);
-        toolWindow.getContentManager().addContent(actionsContent);
     }
 
     /**

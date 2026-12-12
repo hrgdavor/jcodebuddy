@@ -74,7 +74,8 @@ public final class HipsterSqlTool implements Tool {
             TypeOracle oracle = oracle(request.string("classpath", ""));
             HipsterSqlGenerator.RenderResult result = HipsterSqlGenerator.render(
                     new HipsterSqlGenerator.RenderRequest(sourceRoot, javaOut, metadataOut, ledgerOut,
-                            false, config.defaults().overlay(cli), config.packages(), oracle));
+                            false, config.defaults().overlay(cli), config.packages(), oracle, null,
+                            Boolean.TRUE.equals(bool(request, "force"))));
             if (result.refused()) {
                 throw new ToolRefusal("hipster-sql pass refused: "
                         + String.join("; ", result.divergences()));
@@ -101,13 +102,41 @@ public final class HipsterSqlTool implements Tool {
                 files.add(proposal);
             }
 
+            // Orphan reconciliation (port plan § 9.3): a stale generated source — one carrying this
+            // generator's marker whose entity no longer exists — is proposed for deletion, through
+            // the same coordinator. The pass itself never deletes; the accept/revert protocol stays
+            // the agent's. Ledgers and metadata documents are reported as divergences, never
+            // proposed: a tracked ledger belongs to the project.
+            for (Path orphan : result.orphanArtifacts()) {
+                Path target = orphan.toAbsolutePath().normalize();
+                if (!target.startsWith(moduleRoot)) {
+                    throw new ToolRefusal("generated file escapes the module: " + target);
+                }
+                if (!Files.isRegularFile(target)) {
+                    continue;
+                }
+                String before = Files.readString(target);
+                String key = WriteCoordinator.hash(ID + ":delete:" + target + ":"
+                        + WriteCoordinator.hash(before));
+                files.add(new FileProposal(target, WriteCoordinator.hash(before), before, null,
+                        FileProposal.ChangeType.DELETE, key, null, "hipster-sql-tooling"));
+            }
+
+            long deletes = files.stream()
+                    .filter(file -> file.changeType() == FileProposal.ChangeType.DELETE).count();
             return new ToolProposal(ID, title(), version(), files,
                     Map.of("entities", result.entities(), "divergences", result.divergences(),
-                            "generatedFiles", result.files().size()),
+                            "generatedFiles", result.files().size(),
+                            "orphanArtifacts", result.orphanArtifacts().size()),
                     "hipster-sql generation: " + result.entities() + " entit"
-                            + (result.entities() == 1 ? "y" : "ies") + ", " + files.size()
-                            + " changed file" + (files.size() == 1 ? "" : "s"),
-                    files.stream().map(file -> "Updated " + request.root().relativize(file.path())
+                            + (result.entities() == 1 ? "y" : "ies") + ", "
+                            + (files.size() - deletes) + " changed file"
+                            + (files.size() - deletes == 1 ? "" : "s")
+                            + (deletes == 0 ? "" : ", " + deletes + " orphan file"
+                                    + (deletes == 1 ? "" : "s") + " to delete"),
+                    files.stream().map(file -> (file.changeType() == FileProposal.ChangeType.DELETE
+                            ? "Deleted " : "Updated ")
+                            + request.root().relativize(file.path())
                             .toString().replace('\\', '/')).toList());
         } catch (IOException failed) {
             throw new ToolRefusal("hipster-sql preview failed: " + failed.getMessage(), failed);

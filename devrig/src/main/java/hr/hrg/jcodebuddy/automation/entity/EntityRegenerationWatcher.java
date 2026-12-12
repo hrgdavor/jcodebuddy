@@ -2,7 +2,7 @@ package hr.hrg.jcodebuddy.automation.entity;
 
 import hr.hrg.hipster.entity.tooling.DivergenceReporter;
 import hr.hrg.hipster.entity.tooling.EntityMetadataGenerator;
-import hr.hrg.jcodebuddy.automation.watch.WatchedRegeneration;
+import hr.hrg.jcodebuddy.generator.watch.WatchedRegeneration;
 import hr.hrg.jcodebuddy.engine.JcodebuddyDirectory;
 import hr.hrg.jcodebuddy.watch.WatchBatch;
 

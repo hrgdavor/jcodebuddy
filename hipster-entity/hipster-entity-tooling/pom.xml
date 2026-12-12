@@ -36,6 +36,17 @@
             <groupId>hr.hrg.jcodebuddy</groupId>
             <artifactId>jcodebuddy-core</artifactId>
         </dependency>
+        <!--
+            The one lister (P0 of the central-source-access plan): the metadata walk and the validation
+            CLI's tree reads go through SourceLister instead of their own Files.walk — the fsmeta daemon
+            first, the fs-meta library's scan as the warned fallback, gitignore-format rules over either.
+            Compile scope like the watch client below: `java -jar hipster-entity-tooling.jar` must carry
+            it in the shaded jar.
+        -->
+        <dependency>
+            <groupId>hr.hrg.jcodebuddy</groupId>
+            <artifactId>jcodebuddy-generator-core</artifactId>
+        </dependency>
         <dependency>
             <groupId>hr.hrg.jcodebuddy</groupId>
             <artifactId>hipster-entity-api</artifactId>

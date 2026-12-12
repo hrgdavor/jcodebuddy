@@ -67,6 +67,43 @@ class MetadataConsumerTest {
                 .contains("public interface User"), "metadata must not carry source text");
     }
 
+    @Test
+    void javadocMentionDoesNotWinOverTheDeclaration(@TempDir Path out) throws Exception {
+        Path sourceRoot = Files.createTempDirectory("location-source");
+        Path demo = Files.createDirectories(sourceRoot.resolve("demo"));
+        Files.writeString(demo.resolve("Doc.java"), """
+                package demo;
+
+                import hr.hrg.hipster.entity.HipsterEntity;
+
+                /**
+                 * The {@code Doc} entity. Call {@code getId()} to obtain the id — this Javadoc
+                 * mentions getId() before the declaration exists.
+                 */
+                @HipsterEntity
+                public interface Doc {
+                    Long getId();
+                }
+                """);
+        Path metadata = out.resolve("metadata");
+        assertEquals(0, HipsterSqlGenerator.run(new String[]{
+                "--source-root", sourceRoot.toString(),
+                "--java-out", out.resolve("java").toString(),
+                "--metadata-out", metadata.toString()}));
+
+        ObjectMapper mapper = new ObjectMapper();
+        JsonNode entity = mapper.readTree(Files.readString(metadata.resolve("demo/Doc.metadata.json")));
+        // The Javadoc mention sits on line 6, the interface declaration on line 10, the accessor on
+        // line 11. A location is a javac position (F4), so the mention cannot win over the
+        // declaration the way a substring scan let it.
+        assertEquals(10, entity.get("location").get("line").asInt());
+        assertEquals(18, entity.get("location").get("column").asInt());
+        JsonNode id = entity.get("properties").get(0);
+        assertEquals("getId", id.get("getter").asText());
+        assertEquals(11, id.get("location").get("line").asInt());
+        assertEquals(10, id.get("location").get("column").asInt());
+    }
+
     /** A deliberately tiny consumer: all facts come from the JSON, never from the generated Java. */
     private static String render(JsonNode entity) {
         StringBuilder html = new StringBuilder("<h1>").append(entity.get("entity").asText())

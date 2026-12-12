@@ -4,6 +4,7 @@ import org.openrewrite.java.tree.J;
 
 import hr.hrg.jcodebuddy.engine.source.SourceReader;
 import hr.hrg.jcodebuddy.engine.source.TreeQueries;
+import hr.hrg.jcodebuddy.generator.SourceLister;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -13,7 +14,6 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 /**
  * The deliberate <strong>field-enum compaction mode</strong> of plan.dsflash § 12.4/7.13–7.16.
@@ -134,15 +134,15 @@ public final class EnumCompactionCli {
      * @param target when non-null, only files whose path contains this string are considered
      */
     public static Report compact(Path repoRoot, String target) throws IOException {
-        List<Path> candidates;
-        try (Stream<Path> walk = Files.walk(repoRoot)) {
-            candidates = walk.filter(Files::isRegularFile)
-                    .filter(path -> path.getFileName().toString().endsWith("_.java"))
-                    .filter(path -> !isExcluded(repoRoot, path))
-                    .filter(path -> target == null || path.toString().replace('\\', '/').contains(target))
-                    .sorted()
-                    .toList();
-        }
+        // The one lister (P0 of the central-source-access plan): `*_.java` is the lister's pattern face
+        // (basename-at-any-depth wildmatch), and the target/, .kilo/ and .jcodebuddy/ exclusions are its
+        // scan options now — the hand-kept list said nothing about a directory somebody added later.
+        // tmp/ stays a call-site filter: it is not in the repo's .gitignore, and GR-6's scratch rule is
+        // the compaction mode's own safety contract.
+        List<Path> candidates = SourceLister.files(repoRoot, "*_.java").stream()
+                .filter(path -> !isExcluded(repoRoot, path))
+                .filter(path -> target == null || path.toString().replace('\\', '/').contains(target))
+                .toList();
 
         List<Path> compacted = new ArrayList<>();
         List<Move> moves = new ArrayList<>();
@@ -452,12 +452,14 @@ public final class EnumCompactionCli {
         return Boolean.TRUE.equals(literal.getValue());
     }
 
-    /** The build outputs and any second checkout must not be compacted (gate review GR-6). */
+    /**
+     * The compaction mode's own scratch guard (GR-6): {@code tmp/} at the root is not in the repo's
+     * {@code .gitignore}, so the lister does not exclude it — but compaction must never rewrite scratch.
+     * Build outputs and second checkouts are the lister's scan options now, not this check's.
+     */
     private static boolean isExcluded(Path repoRoot, Path path) {
         String normalized = repoRoot.relativize(path).toString().replace('\\', '/');
-        return normalized.startsWith("target/") || normalized.contains("/target/")
-                || normalized.startsWith(".kilo/worktrees/") || normalized.startsWith("tmp/")
-                || normalized.contains(".jcodebuddy/");
+        return normalized.startsWith("tmp/");
     }
 
     private static String relative(Path repoRoot, Path file) {

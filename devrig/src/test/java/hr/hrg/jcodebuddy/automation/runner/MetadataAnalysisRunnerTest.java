@@ -1,5 +1,7 @@
 package hr.hrg.jcodebuddy.automation.runner;
 
+import hr.hrg.jcodebuddy.generator.metadata.InMemoryMetadataCacheProvider;
+import hr.hrg.jcodebuddy.generator.metadata.MetadataAnalysis;
 import hr.hrg.jcodebuddy.meta.MetadataProvider;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;

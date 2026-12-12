@@ -6,55 +6,39 @@ import hr.hrg.hipster.sql.tooling.model.PropertyModel;
 import hr.hrg.hipster.sql.tooling.options.GenerationOptions;
 import hr.hrg.jcodebuddy.engine.MetadataJson;
 import hr.hrg.jcodebuddy.engine.index.ContentHash;
+import hr.hrg.jcodebuddy.engine.source.JavaSyntaxCheck;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 /**
- * Writes the entity metadata document: the model a project-understanding UI or report reads.
+ * Renders the entity metadata document: the model a project-understanding UI or report reads. The
+ * generator's write path ({@code writeOrCompare}) is the only writer; this class produces the text.
  *
  * <p>The document is the model a renderer reads: identity, source and its hash, table, primary,
  * effective options, the package-info source, inherited/declared fields with ordinals and validating
- * locations, and the artifact inventory. It deliberately contains no source text.</p>
+ * locations, and the artifact inventory. It deliberately contains no source text. A location is a
+ * javac position — the declaration's line from {@link JavaSyntaxCheck}'s line map and the name's
+ * column on it — never a text search, because a Javadoc mention of the member wins over the
+ * declaration in a substring scan (AGENTS.md § 2, DEC-030).</p>
  */
 public final class EntityMetadataWriter {
 
     private EntityMetadataWriter() {
     }
 
-    /** Writes {@code <fqn-path>.metadata.json} atomically. */
-    public static void write(EntityModel entity, GenerationOptions options, Path sourceRoot,
-                             Path metadataDir, Path javaOut) throws IOException {
-        Path file = fileFor(metadataDir, entity.fqn());
-        Files.createDirectories(file.getParent());
-        Path temp = file.resolveSibling(file.getFileName() + ".tmp");
-        Files.writeString(temp, render(entity, options, sourceRoot, javaOut), StandardCharsets.UTF_8);
-        Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-    }
-
-    /** The manifest: the entry point a UI reads to find every entity document. */
-    public static void writeManifest(List<EntityModel> entities,
-                                     Map<String, GenerationOptions> optionsByFqn,
-                                     Path metadataDir, Path javaOut) throws IOException {
-        Files.createDirectories(metadataDir);
-        Path file = metadataDir.resolve("manifest.json");
-        Path temp = file.resolveSibling(file.getFileName() + ".tmp");
-        Files.writeString(temp, renderManifest(entities, optionsByFqn, javaOut),
-                StandardCharsets.UTF_8);
-        Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-    }
-
     /** The stable per-entity JSON text, used by both the writer and {@code --check}. */
     public static String render(EntityModel entity, GenerationOptions options, Path sourceRoot,
                                 Path javaOut) throws IOException {
         String hash = ContentHash.of(sourceRoot.resolve(entity.sourcePath()));
+        Map<Path, String> texts = new HashMap<>();
         StringBuilder out = new StringBuilder();
         out.append("{\n");
         out.append("  \"format\": 1,\n");
@@ -74,7 +58,8 @@ public final class EntityMetadataWriter {
         out.append("  \"primary\": ")
                 .append(primary == null ? "null" : quote(primary.name())).append(",\n");
         out.append("  \"location\": ");
-        appendLocation(out, sourceRoot, entity.sourcePath(), entity.simpleName());
+        appendTypeLocation(out, sourceRoot, entity.sourcePath(), entity.simpleName(),
+                entity.fqn(), entity.sourcePackage(), texts);
         out.append(",\n");
         out.append("  \"options\": { \"genVisitor\": ").append(options.genVisitor())
                 .append(", \"genUpdate\": ").append(options.genUpdate())
@@ -121,9 +106,9 @@ public final class EntityMetadataWriter {
                     .append(", \"declaredIn\": ").append(quote(
                             property.sourcePath().isEmpty() ? entity.sourcePath() : property.sourcePath()))
                     .append(", \"location\": ");
-            appendLocation(out, sourceRoot,
+            appendMemberLocation(out, sourceRoot,
                     property.sourcePath().isEmpty() ? entity.sourcePath() : property.sourcePath(),
-                    property.getterName());
+                    property.getterName(), texts);
             out.append(", \"annotations\": [");
             for (int j = 0; j < property.annotations().size(); j++) {
                 if (j > 0) {
@@ -211,36 +196,117 @@ public final class EntityMetadataWriter {
         return out.toString();
     }
 
-    private record Location(String file, int line, int column) {
-    }
-
-    /** The first source line containing the member, as a UI link target. */
-    private static void appendLocation(StringBuilder out, Path sourceRoot, String sourcePath,
-                                       String member) throws IOException {
-        Path source = sourceRoot.resolve(sourcePath);
-        if (!Files.isRegularFile(source)) {
+    /**
+     * The entity type's location: the declaration's name line from javac's line map, matched by the
+     * entity's FQN — name, enclosing chain and package — and the name's column on that line.
+     */
+    private static void appendTypeLocation(StringBuilder out, Path sourceRoot, String sourcePath,
+                                           String typeName, String entityFqn, String entityPackage,
+                                           Map<Path, String> texts) throws IOException {
+        String text = sourceText(sourceRoot, sourcePath, texts);
+        if (text == null) {
             out.append("null");
             return;
         }
-        List<String> lines = Files.readAllLines(source, StandardCharsets.UTF_8);
-        Location location = null;
-        for (int i = 0; i < lines.size(); i++) {
-            String line = lines.get(i);
-            int index = line.contains(member + "(")
-                    ? line.indexOf(member + "(")
-                    : line.contains(member) ? line.indexOf(member) : -1;
-            if (index >= 0) {
-                location = new Location(sourcePath, i + 1, index + 1);
+        int line = -1;
+        for (JavaSyntaxCheck.TypePosition position : JavaSyntaxCheck.typeNameLines(text)) {
+            if (position.simpleName().equals(typeName) && matchesFqn(position, entityPackage, entityFqn)) {
+                line = position.nameLine();
                 break;
             }
         }
-        if (location == null) {
+        appendFound(out, sourcePath, text, line, typeName);
+    }
+
+    /** The accessor's location: the declaration's name line from javac's line map, same rule. */
+    private static void appendMemberLocation(StringBuilder out, Path sourceRoot, String sourcePath,
+                                             String getterName, Map<Path, String> texts)
+            throws IOException {
+        String text = sourceText(sourceRoot, sourcePath, texts);
+        if (text == null) {
             out.append("null");
             return;
         }
-        out.append("{ \"file\": ").append(quote(location.file()))
-                .append(", \"line\": ").append(location.line())
-                .append(", \"column\": ").append(location.column()).append(" }");
+        int line = -1;
+        for (JavaSyntaxCheck.MethodPosition position : JavaSyntaxCheck.inspect(text).methods()) {
+            if (position.simpleName().equals(getterName) && position.parameterCount() == 0) {
+                line = position.nameLine();
+                break;
+            }
+        }
+        appendFound(out, sourcePath, text, line, getterName);
+    }
+
+    /** The javac type entry composes the entity's FQN from its package and the enclosing chain. */
+    private static boolean matchesFqn(JavaSyntaxCheck.TypePosition position, String entityPackage,
+                                      String entityFqn) {
+        StringBuilder fqn = new StringBuilder();
+        if (!entityPackage.isEmpty()) {
+            fqn.append(entityPackage).append('.');
+        }
+        for (String enclosing : position.enclosingNames()) {
+            fqn.append(enclosing).append('.');
+        }
+        fqn.append(position.simpleName());
+        return fqn.toString().equals(entityFqn);
+    }
+
+    /** The declaring file's text, read at most once per pass (the text search re-read it per member). */
+    private static String sourceText(Path sourceRoot, String sourcePath, Map<Path, String> texts)
+            throws IOException {
+        Path source = sourceRoot.resolve(sourcePath);
+        if (!Files.isRegularFile(source)) {
+            return null;
+        }
+        String text = texts.get(source);
+        if (text == null) {
+            text = Files.readString(source, StandardCharsets.UTF_8);
+            texts.put(source, text);
+        }
+        return text;
+    }
+
+    /**
+     * The located line with the member's name column on it, or {@code null} when no honest position
+     * exists: a line javac does not give, or a name's own line that does not carry the name, which
+     * contradicts the position. DEC-028 verifies every recorded line against the text, so the
+     * honest answer is none rather than a guess (F4).
+     */
+    private static void appendFound(StringBuilder out, String sourcePath, String text, int line,
+                                    String member) {
+        if (line < 1) {
+            out.append("null");
+            return;
+        }
+        String[] lines = text.split("\n", -1);
+        if (line > lines.length) {
+            out.append("null");
+            return;
+        }
+        int column = nameColumn(lines[line - 1], member);
+        if (column < 0) {
+            out.append("null");
+            return;
+        }
+        out.append("{ \"file\": ").append(quote(sourcePath))
+                .append(", \"line\": ").append(line)
+                .append(", \"column\": ").append(column).append(" }");
+    }
+
+    /** The 1-based column of the member's name as a whole token on the line, or -1. */
+    private static int nameColumn(String line, String member) {
+        int from = 0;
+        int at;
+        while ((at = line.indexOf(member, from)) >= 0) {
+            int end = at + member.length();
+            boolean wholeToken = (at == 0 || !Character.isJavaIdentifierPart(line.charAt(at - 1)))
+                    && (end >= line.length() || !Character.isJavaIdentifierPart(line.charAt(end)));
+            if (wholeToken) {
+                return at + 1;
+            }
+            from = at + 1;
+        }
+        return -1;
     }
 
     /** The artifacts this pass emitted for one entity, in a stable order. */

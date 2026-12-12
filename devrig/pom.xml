@@ -26,22 +26,6 @@
             <groupId>hr.hrg.jcodebuddy</groupId>
             <artifactId>jcodebuddy-watch</artifactId>
         </dependency>
-        <!-- The state half of the watcher: the trio/diff contract, consumed from its own project (DEC-050's
-             standalone-package rule), not from a copy in this checkout. Version is explicit because the root POM
-             deliberately does not manage `hr.hrg:fs-meta` (it versions on its own). -->
-        <dependency>
-            <groupId>hr.hrg</groupId>
-            <artifactId>fs-meta</artifactId>
-            <version>0.3.16</version>
-        </dependency>
-        <!-- `SourceFiles` matches with git's wildmatch, from the project that owns it (DEC-051), the
-             same artifact `fs-meta` consumes. Declared here because this module imports it directly,
-             rather than relying on a transitive use by `jcodebuddy-watch` or `fs-meta`. -->
-        <dependency>
-            <groupId>hr.hrg</groupId>
-            <artifactId>gitignore</artifactId>
-            <version>0.3.5</version>
-        </dependency>
         <!-- The dev-time pass drives the hipster-ioc generator (DEC-036 § 11, plan step 3.9). One direction only:
              the generator's module must never depend on a devrig module (AGENTS.md § 1.1). -->
         <dependency>
@@ -67,6 +51,18 @@
         <dependency>
             <groupId>hr.hrg.jcodebuddy</groupId>
             <artifactId>jcodebuddy-core</artifactId>
+        </dependency>
+        <!--
+            The promoted coordination shape (DEC-054, 2026-12-12): the runner facade, the transformation
+            engine, the batch processor, the policy walker, the watch coordination and the in-memory
+            metadata cache utilities used to live here; they are now a published library that every
+            project's devrig can depend on, and this module composes them instead of re-implementing
+            them. What stays here is the project-specific half: the ioc/entity regeneration wiring, the
+            CLI entry points and the metadata serving runner.
+        -->
+        <dependency>
+            <groupId>hr.hrg.jcodebuddy</groupId>
+            <artifactId>jcodebuddy-generator-core</artifactId>
         </dependency>
         <dependency>
             <groupId>tools.jackson.core</groupId>
@@ -116,10 +112,11 @@
                 module: see AGENTS.md § 1.
 
                 A bare `mvn install` is the command a newcomer runs for the released libraries, and in
-                a reactor it installs every module it builds. This module pulls `java-watch-agent` and
-                `hipster-ioc-tooling` from the reactor, and in return they depend on this one
-                *within* the reactor — so the module must still compile, and its tests must still run.
-                Only the two goals that publish are off.
+                a reactor it installs every module it builds. This module pulls `hipster-ioc-tooling`
+                from the reactor; `java-watch-agent` used to depend on it in return — the § 1.1
+                violation these skips now prevent from recurring. The reactor builds this module
+                regardless, so it must still compile, and its tests must still run. Only the two goals
+                that publish are off.
 
                 `skip` rather than removing the goals: a `maven-install-plugin:install` executed with
                 no configuration fails the build with "No goals have been specified", which would break

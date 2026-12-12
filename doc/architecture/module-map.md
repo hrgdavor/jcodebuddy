@@ -27,6 +27,7 @@ jcodebuddy-parent (POM)
 │   ├── jcodebuddy-core        the engine: one parse path, the model, the index, the queries, freshness
 │   ├── jcodebuddy-generated   the marker vocabulary and its parser — a leaf (DEC-035, step 3.0l)
 │   ├── jcodebuddy-watch       the fs-meta daemon client (socket protocol, batches, replay refusals) + wildmatch filters; state is fs-meta's
+│   ├── jcodebuddy-generator-core  the generator core utils (DEC-054): the coordination shape promoted out of devrig — runner facade, transformation engine, batch processor, policy walker, watch coordination, in-memory metadata cache
 │   ├── jcodebuddy-ipc         the live-tool endpoint contract (DEC-053): one Unix socket per tool under .jcodebuddy/ipc/, its descriptor, and newline-delimited JSON-RPC 2.0
 │   ├── jcodebuddy-agent       the code-action server (was `java-watch-agent`; it left `watch/` at 3.0s)
 │   ├── jcodebuddy-builder
@@ -118,6 +119,7 @@ These modules depend on Layer 1 and/or Layer 2, or are applications built from t
 | `jcodebuddy-compile`             | `ecj` only — the standalone incremental compiler, deliberately dependency-light because it is bundled into the IntelliJ plugin |
 | `jcodebuddy-compile-plan`        | `jcodebuddy-core`, `jcodebuddy-compile` — the planner's indexer; not part of the IntelliJ bundle (`plans/ecj-parallel-compile.md` § R2) |
 | `jcodebuddy-meta-mcp`            | `jcodebuddy-meta` and the `mcp` library — the MCP tool surface over the metadata server (was `metadata-mcp-server`; step 3.0m) |
+| `jcodebuddy-generator-core`      | `jcodebuddy-core`, `jcodebuddy-watch`, `jcodebuddy-meta`, `fs-meta`, `gitignore` — the coordination shape promoted out of `devrig` (DEC-054, 2026-12-12): runner facade, transformation engine, batch processor, policy walker, watch coordination, in-memory metadata cache; every project's devrig composes it instead of re-implementing it |
 | `hipster-ioc-tooling`            | `hipster-ioc-api`, `hipster-entity-tooling`, `jcodebuddy-core`                                     |
 | `merge-java`                     | OpenRewrite (`rewrite-core`, `rewrite-java`, `rewrite-java-25`, `rewrite-maven`) and `org.eclipse.jgit` — no workspace artifact |
 | `webviewd`                       | `webview-core`, `jcodebuddy-watch`, `jcodebuddy-ipc` — the reference host of the webview contract, and the only one that needs no editor |
@@ -127,16 +129,15 @@ These modules depend on Layer 1 and/or Layer 2, or are applications built from t
 | `hipster-ioc-test`               | `hipster-ioc-api`, `hipster-ioc-tooling` (test)                                                    |
 | `webview-eclipse`                | `webview-core` (core + Gson unpacked into the bundle jar; Eclipse platform bundles are provided)   |
 
-*This table describes the tree as of 2026-12-03 (the `hipster-sql-tooling` and
-`jcodebuddy-tool-hipster-sql` additions). It is a description, not a check: nothing in the
+*This table describes the tree as of 2026-12-12 (the `jcodebuddy-generator-core` addition). It is a description, not a check: nothing in the
 build reads it, so a module that moves or gains a dependency has to be written here by hand in the same
 change — which is what did not happen for `java-watch-agent`'s rename, three steps before this correction.*
 
 ## Critical Boundaries
 
 ### `devrig` — Dev-Time Only, and Strictly Private
-- **This module is the ORCHESTRATOR.** It wires together generators from `jcodebuddy-agent` and `hipster-entity-tooling`.
-- It has compile-scope dependencies on `hipster-entity-api`, `jcodebuddy-watch`, `fs-meta` (the loop state since W5a, and since W7b the trio the daemon publishes), `jcodebuddy-builder`, `hipster-entity-tooling`, `jcodebuddy-core`, `jackson-databind`, `metadata-server` and `metadata-mcp-server`. `javaparser-core` was removed on 2026-09-22 (Phase 6 of the rewrite migration); the source-manipulation representation is OpenRewrite's LST — see [DEC-030](../../doc-hipster-entity/architecture/decisions/DEC-030-openrewrite-source-representation.md). *(The engine replaced the SPI module here at step 3.0i; `jcodebuddy-core` is what `MetadataTypeResolver` extends, and it is also where the `SourceReader`/`TreeQueries` this module uses already came from — previously by inheritance through `hipster-entity-tooling`.)*
+- **This module is the ORCHESTRATOR.** It composes the promoted coordination shape (`jcodebuddy-generator-core`, DEC-054) with this project's generators — `hipster-entity-tooling` and `hipster-ioc-tooling` — and hosts the CLI entry points and the metadata serving runner.
+- It has compile-scope dependencies on `hipster-entity-api`, `jcodebuddy-watch`, `hipster-ioc-tooling`, `jcodebuddy-builder`, `hipster-entity-tooling`, `jcodebuddy-core`, `jcodebuddy-generator-core`, `jcodebuddy-meta`, `jcodebuddy-meta-mcp` and `jackson-databind`. `javaparser-core` was removed on 2026-09-22 (Phase 6 of the rewrite migration); the source-manipulation representation is OpenRewrite's LST — see [DEC-030](../../doc-hipster-entity/architecture/decisions/DEC-030-openrewrite-source-representation.md). *(The engine replaced the SPI module here at step 3.0i; `jcodebuddy-core` is what `MetadataTypeResolver` extends, and it is also where the `SourceReader`/`TreeQueries` this module uses already came from — previously by inheritance through `hipster-entity-tooling`. The coordination shape moved to `jcodebuddy-generator-core` at DEC-054 (2026-12-12), and the direct `fs-meta` and `gitignore` dependencies moved with it — `jcodebuddy-generator-core` declares them.)*
 - **It must NOT be a transitive dependency of any production/runtime module.**
 - **No module may depend on it at all** — not in this reactor, not from a driver project. It is one
   project's own assistant, not a library; see [AGENTS.md § 1.1](../../AGENTS.md) and

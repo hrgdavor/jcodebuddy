@@ -29,6 +29,15 @@
             <groupId>hr.hrg.jcodebuddy</groupId>
             <artifactId>jcodebuddy-generated</artifactId>
         </dependency>
+        <!--
+            The one lister (P0 of the central-source-access plan): EntityDiscovery and OrphanScan take
+            their file lists from SourceLister instead of their own Files.walk — the fsmeta daemon
+            first, the fs-meta library's scan as the warned fallback, gitignore-format rules over either.
+        -->
+        <dependency>
+            <groupId>hr.hrg.jcodebuddy</groupId>
+            <artifactId>jcodebuddy-generator-core</artifactId>
+        </dependency>
         <dependency>
             <groupId>org.openrewrite</groupId>
             <artifactId>rewrite-java</artifactId>

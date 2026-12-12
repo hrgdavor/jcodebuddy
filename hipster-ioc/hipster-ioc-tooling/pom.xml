@@ -58,6 +58,20 @@
             <version>${project.version}</version>
         </dependency>
 
+        <!--
+            The one lister (P0 of the central-source-access plan): IocGeneration takes its file list
+            from SourceLister instead of its own Files.walk with a substring skip test — the fsmeta
+            daemon first, the fs-meta library's scan as the warned fallback, gitignore-format rules
+            over either. The version is explicit like every other dependency in this POM: this POM's
+            parent carries no <relativePath>, so it resolves against the installed snapshot rather
+            than the reactor root's dependencyManagement.
+        -->
+        <dependency>
+            <groupId>hr.hrg.jcodebuddy</groupId>
+            <artifactId>jcodebuddy-generator-core</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+
         <dependency>
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter-api</artifactId>
