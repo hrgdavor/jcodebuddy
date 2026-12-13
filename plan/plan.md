@@ -26,6 +26,24 @@
 Three independent surveys plus a first-hand pass over `hipster-sql` and the scripts side. Facts below
 are cited to the file and line they were read at.
 
+> **Re-verified 2026-12-13 against the landed tree (T1).** Every citation below was re-read after the
+> plan's landing commits — `f3ec1a4` (the lister and the generator migrations), `b3b577e` (the
+> facility), `e12eb6c` (IoMode) — and against `D:\wrk\core\fs-meta`. What still holds: §2's
+> duplicated-open claims in full (the `SourceStore` migration is open — DEC-055) and §3's engine
+> seams. What moved under the survey: **§1's table is the pre-migration state** — every generator
+> walk site it lists now goes through `SourceLister` (`f3ec1a4`, P0 step 3), `devrig`'s
+> `SourceFiles`/`DevRig` are gone and the policy rules live on in `jcodebuddy-generator-core`
+> (DEC-054); the walks that remain are the engine's own-purpose ones (`MetadataCache:263`,
+> `Staleness:164`, `ProjectIndexer:1030`) plus sites the table missed (`TypeOracle.java:46`, the
+> compile-side walkers). **§3's devrig bullet describes the pre-promotion split** — the coordination
+> is published in `jcodebuddy-generator-core` (`GeneratorRunner`, `AutomationEngine`,
+> `BatchProcessor`, `watch/`, `metadata/`); devrig keeps only the project-specific pieces. **§4's
+> "no query frame" is superseded** — fs-meta pins `QUERY` `0x17`–`QUERY_JSON` `0x1a` (protocol
+> `0x0109`) and control-plane `query.*`; the snapshot message is still "not specified yet". And
+> "nothing asks the daemon for a file list" is superseded by `SourceLister` itself — trio + replay +
+> event stream, the walk kept as the warned no-daemon fallback. The status line above predates the P0
+> and P1-step-1 landings; DEC-055 carries the current step status.
+
 ### 1. Filesystem walking is scattered, and the walkers disagree
 
 Every generator owns its own `Files.walk`, and no two agree on what "the sources of this module"
