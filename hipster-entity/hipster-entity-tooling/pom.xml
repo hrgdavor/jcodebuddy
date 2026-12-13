@@ -175,6 +175,23 @@
                         </goals>
                         <configuration>
                             <createDependencyReducedPom>false</createDependencyReducedPom>
+                            <!-- Signature files never survive shading: janino/commons-compiler 3.1.12 carry
+                                 META-INF/DUMMY.SF + DUMMY.DSA, and a shaded jar that keeps them fails
+                                 signature verification for every consumer that loads a class from it — the
+                                 gate saw exactly that on 2026-12-13 when hipster-ioc-tooling's javac
+                                 ServiceLoader scanned this jar (it carries lombok's processor entry) and
+                                 hit the broken digest. Stripping them is the shade plugin's documented
+                                 hygiene for signed inputs; the classes themselves are unaffected. -->
+                            <filters>
+                                <filter>
+                                    <artifact>*:*</artifact>
+                                    <excludes>
+                                        <exclude>META-INF/*.SF</exclude>
+                                        <exclude>META-INF/*.DSA</exclude>
+                                        <exclude>META-INF/*.RSA</exclude>
+                                    </excludes>
+                                </filter>
+                            </filters>
                             <transformers>
                                 <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
                                     <mainClass>hr.hrg.hipster.entity.tooling.EntityMetadataGenerator</mainClass>

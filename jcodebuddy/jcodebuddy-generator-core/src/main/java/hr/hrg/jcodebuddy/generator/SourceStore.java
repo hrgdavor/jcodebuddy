@@ -67,6 +67,14 @@ import java.util.Map;
  * a broken one must not fail a pass. Counters ({@link #contentReads()}, {@link #sessionHits()},
  * {@link #parseCount()}, {@link #fallbackCount()}) let a test <em>prove</em> a warm pass served from memory
  * rather than assert it.</p>
+ *
+ * <p><strong>Handoff bytes are verified before they are trusted.</strong> A {@link #write(Path, String)}
+ * records the producer's bytes for the rest of the runtime (plan P3's consumption rule): every serve of a
+ * recorded entry re-checks its identity, and a handoff entry that can no longer be verified — its content
+ * moved past the recorded hash, or its stat cannot be taken — falls back to the disk read <em>and is
+ * reported</em>, because bytes the facility itself wrote no longer matching the tree is an anomaly the pass
+ * must see. A read entry whose content legitimately moved on is ordinary invalidation, silent: a file
+ * changing is not a fault, and the disk read serves the current truth.</p>
  */
 public final class SourceStore {
 
@@ -219,8 +227,9 @@ public final class SourceStore {
                 fallbacks++;
             }
         }
+        // A read entry, not a handoff: the bytes came from the tree, not from this session's write.
         Contents contents = new Contents(file, relative, text, checksum, size, lastModified,
-                durable, cache != null && durable == null);
+                durable, cache != null && durable == null, false);
         session.put(file, contents);
         return contents;
     }
@@ -236,8 +245,9 @@ public final class SourceStore {
             size = -1L;
             lastModified = -1L;
         }
+        // DISK mode is inert: an entry here carries no handoff semantics.
         return new Contents(file, moduleRelativePath(file), text, contentHash(text), size, lastModified,
-                null, false);
+                null, false, false);
     }
 
     /**
@@ -245,6 +255,12 @@ public final class SourceStore {
      * source, no hash), tier 2 is a moved {@code stat} whose content hash still matches (a touch, not a
      * change), anything else invalidates the entry so the caller re-reads. A {@code stat} or hash that cannot
      * be taken is treated as a miss — the disk path then surfaces the real condition.
+     *
+     * <p>A handoff entry — bytes a {@link #write(Path, String)} recorded for the next builder — is the
+     * verify-before-trust case (plan P3's consumption rule): its identity is re-checked on every serve, and a
+     * handoff that can no longer be verified falls back to the disk read <em>and is reported</em>. A read
+     * entry whose content legitimately moved on is ordinary invalidation: the entry is dropped and the disk
+     * read serves, silently — a file changing is not a fault.</p>
      *
      * @return the entry when it may be reused, otherwise {@code null}
      */
@@ -255,24 +271,45 @@ public final class SourceStore {
             size = Files.size(file);
             lastModified = Files.getLastModifiedTime(file).toMillis();
         } catch (IOException unreadable) {
+            if (entry.handoff) {
+                reportHandoffUnverified(entry, "its stat cannot be taken (" + unreadable.getMessage() + ")");
+            }
             return null;
         }
         if (entry.size == size && entry.lastModified == lastModified) {
             sessionHits++;
             return entry;
         }
+        String current;
         try {
-            if (ContentHash.of(file).equals(entry.checksum)) {
-                entry.refreshStat(size, lastModified);
-                sessionHits++;
-                return entry;
-            }
+            current = ContentHash.of(file);
         } catch (IOException unreadable) {
+            if (entry.handoff) {
+                reportHandoffUnverified(entry, "its content cannot be hashed (" + unreadable.getMessage() + ")");
+            }
             return null;
+        }
+        if (current.equals(entry.checksum)) {
+            entry.refreshStat(size, lastModified);
+            sessionHits++;
+            return entry;
+        }
+        if (entry.handoff) {
+            // The content moved past the recorded identity: the handoff no longer describes the file. The
+            // disk read that follows is the fallback, and the pass completes with the disk's truth.
+            reportHandoffUnverified(entry, "the recorded identity no longer matches the file on disk (recorded "
+                    + entry.checksum + ", disk " + current + ")");
         }
         // The content moved past the entry: invalidate it so the next read rebuilds from disk.
         session.remove(file);
         return null;
+    }
+
+    /** Report a handoff entry whose identity could not be verified: the disk read is the fallback, and it completes the pass. */
+    private void reportHandoffUnverified(Contents entry, String reason) {
+        fallbacks++;
+        problems.add("the handoff bytes recorded for " + entry.moduleRelativePath + " could not be verified — "
+                + reason + ", so the file will be read again from disk");
     }
 
     // ---------- face 4: writing ----------
@@ -289,6 +326,10 @@ public final class SourceStore {
      * for splices, whole-file writes for emitters — so every output the runner coordinates is recorded once,
      * with its WyHash.</p>
      *
+     * <p>The entry is a <em>handoff</em> entry: every later serve verifies its identity, and a handoff that
+     * can no longer be verified falls back to the disk read and is reported — bytes the facility wrote no
+     * longer matching the tree is an anomaly the pass must see (plan P3's consumption rule).</p>
+     *
      * @throws IOException when the file cannot be written
      */
     public void write(Path path, String text) throws IOException {
@@ -302,8 +343,9 @@ public final class SourceStore {
         if (mode == IoMode.CACHED) {
             long size = Files.size(file);
             long lastModified = Files.getLastModifiedTime(file).toMillis();
+            // Recorded as a handoff entry: the producer's bytes, verified on every later serve.
             Contents recorded = new Contents(file, moduleRelativePath(file), text, contentHash(text),
-                    size, lastModified, null, false);
+                    size, lastModified, null, false, true);
             session.put(file, recorded);
         }
     }
@@ -375,6 +417,11 @@ public final class SourceStore {
      * unless the parse is not readable, in which case the facts are deliberately not cached (DEC-041 D7): the
      * pass that owns the file has to report it, and a cached entry would make the next pass skip exactly the
      * file it must complain about.</p>
+     *
+     * <p>A {@link #write(Path, String)} entry is a <em>handoff</em> entry — the bytes the producer recorded
+     * for the next builder — and its identity is verified on every serve; a handoff that fails verification
+     * falls back to the disk read and the fallback is reported. A read entry is verified the same way, but a
+     * legitimate change of a read file is ordinary invalidation, not an anomaly.</p>
      */
     public final class Contents {
 
@@ -387,11 +434,14 @@ public final class SourceStore {
         private FileMetadata facts;
         private boolean factsResolved;
         private final boolean storeDurable;
+        /** Whether this entry carries bytes a {@link #write(Path, String)} recorded (plan P3's handoff). */
+        private final boolean handoff;
         private SourceReader.Read parsed;
         private boolean parseTried;
 
         private Contents(Path file, String moduleRelativePath, String text, String checksum,
-                         long size, long lastModified, FileMetadata durableFacts, boolean storeDurable) {
+                         long size, long lastModified, FileMetadata durableFacts, boolean storeDurable,
+                         boolean handoff) {
             this.file = file;
             this.moduleRelativePath = moduleRelativePath;
             this.text = text;
@@ -401,6 +451,7 @@ public final class SourceStore {
             this.facts = durableFacts;
             this.factsResolved = durableFacts != null;
             this.storeDurable = storeDurable;
+            this.handoff = handoff;
         }
 
         /** The file's text, as the session holds it. */

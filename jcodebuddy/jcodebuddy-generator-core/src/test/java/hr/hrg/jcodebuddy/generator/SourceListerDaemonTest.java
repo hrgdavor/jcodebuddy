@@ -87,8 +87,11 @@ class SourceListerDaemonTest {
             // block can close whatever was opened.
             final SourceLister.DaemonBackedTree view = tree;
 
-            // 1. The daemon answers the full list — built-in defaults over the daemon's names.
-            assertEquals(List.of("src/A.java", "src/B.java"), servedNames(root, view),
+            // 1. The daemon answers the full list — built-in defaults over the daemon's names. The fixture's
+            // .gitignore governs node_modules/ and *.log; nothing governs the .gitignore file itself (it is not
+            // in FsMetaScanOptions.DEFAULT_IGNORED, and git tracks it), so it is in the list — the walk face
+            // agrees, which is the invariant step 3 asserts.
+            assertEquals(List.of(".gitignore", "src/A.java", "src/B.java"), servedNames(root, view),
                     "the daemon-seeded list must apply the lister's rules over the daemon's names");
             // 3. One answer: the walk face agrees at every point.
             assertEquals(relativeNames(root, SourceLister.files(root)), servedNames(root, view),
@@ -101,7 +104,7 @@ class SourceListerDaemonTest {
             Files.delete(root.resolve("src/A.java"));
             await(() -> !servedNames(root, view).contains("src/A.java"), 20_000,
                     "the daemon's DELETED event to reach the view");
-            assertEquals(List.of("src/B.java", "src/C.java"), servedNames(root, view),
+            assertEquals(List.of(".gitignore", "src/B.java", "src/C.java"), servedNames(root, view),
                     "the maintained view must reflect both events");
             assertEquals(relativeNames(root, SourceLister.files(root)), servedNames(root, view),
                     "the walk face must still agree after the events");

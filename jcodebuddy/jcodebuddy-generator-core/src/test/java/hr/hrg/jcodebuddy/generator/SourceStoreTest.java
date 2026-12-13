@@ -9,6 +9,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -83,6 +84,37 @@ class SourceStoreTest {
         assertTrue(contents.parsed().readable());
         assertNotNull(contents.facts());
         assertEquals(0, store.contentReads());
+    }
+
+    /**
+     * One runtime, two builders: builder A generates, builder B consumes builder A's output through the same
+     * facility — plan P3's done means, literally ("a two-builder run in one runtime where builder B consumes
+     * builder A's output from the facility without a disk read"). The generators' own migration onto the
+     * facility is the open P1 step; this statement proves the coordination the migrated builders will use.
+     */
+    @Test
+    void twoBuildersInOneRuntimeTheSecondConsumesTheFirstsOutputWithoutADiskRead() throws IOException {
+        SourceStore store = SourceStore.cached(root, derived);
+
+        // Builder A runs first, builder B second — one runtime, one facility between them.
+        new FirstBuilder().run(store);
+        new SecondBuilder().run(store);
+
+        // B was served A's bytes from the handoff: the producer's write recorded them, and B's consume took
+        // them without a disk read of the source.
+        assertEquals(0, store.contentReads(), "builder B must not read builder A's output from disk");
+        assertEquals(1, store.sessionHits(), "builder B's consume is the session hit");
+        assertEquals(2, store.writeCount(), "both builders wrote through the facility");
+
+        // The handoff is a layer over the disk write, never a replacement: B's output is correct on disk...
+        Path bOutput = store.root().resolve("gen/B.java");
+        assertEquals("// generated from A: " + A_CLASS, Files.readString(bOutput, StandardCharsets.UTF_8));
+        // ...and reading it back through the facility is another handoff hit — still no disk read.
+        assertEquals("// generated from A: " + A_CLASS, store.text(bOutput));
+        assertEquals(0, store.contentReads());
+
+        // The pass completed clean: nothing anomalous happened, so nothing was reported.
+        assertEquals(List.of(), store.problems());
     }
 
     @Test
@@ -170,6 +202,33 @@ class SourceStoreTest {
                 "the fallback should report the corrupt base entry: " + store.problems());
     }
 
+    @Test
+    void aTamperedHandoffFileFallsBackToDiskAndIsReported() throws IOException {
+        SourceStore store = SourceStore.cached(root, derived);
+        Path file = root.resolve("src/A.java");
+
+        // Builder A writes its output through the facility: the bytes are recorded with their WyHash.
+        store.write(file, A_CLASS);
+
+        // The file is tampered with on disk behind the producer's back: the content moves, and the stat moves
+        // with it (set explicitly, so the statement does not depend on write timing).
+        String tampered = A_CLASS + "// tampered\n";
+        Files.writeString(file, tampered, StandardCharsets.UTF_8);
+        Files.setLastModifiedTime(file,
+                FileTime.fromMillis(Files.getLastModifiedTime(file).toMillis() + 60_000));
+
+        // Builder B consumes the handoff: the identity check fails — the recorded hash no longer matches the
+        // file on disk — so the facility falls back to the disk read (the pass completes with the disk's
+        // truth) and reports the fallback: plan P3's consumption rule, verify the identity before trusting
+        // it, and when the hash does not match, fall back to the disk read and report it.
+        SourceStore.Contents contents = store.read(file);
+
+        assertEquals(tampered, contents.text(), "the fallback serves the disk's truth, not the recorded bytes");
+        assertEquals(1, store.fallbackCount(), "the tampered handoff reports exactly its one fallback");
+        assertTrue(store.problems().stream().anyMatch(line -> line.contains("handoff")),
+                "the problem line should name the handoff identity mismatch: " + store.problems());
+    }
+
     // ---------- the DEC-041 ladder ----------
 
     @Test
@@ -183,6 +242,9 @@ class SourceStoreTest {
         // The entry's stat and hash no longer describe the file, so it is re-read rather than served stale.
         assertEquals("class G { int x = 1; }\n", store.read(file).text());
         assertEquals(2, store.contentReads());
+        // A read entry whose content legitimately moved on is ordinary invalidation, not an anomaly: the
+        // re-read is silent. The handoff face reports its verification failures; this face does not.
+        assertEquals(List.of(), store.problems());
     }
 
     // ---------- the durable backing ----------
@@ -220,6 +282,21 @@ class SourceStoreTest {
     }
 
     // ---------- helpers ----------
+
+    /** Builder A: generates one source file through the facility's single write path. */
+    private static final class FirstBuilder {
+        void run(SourceStore store) throws IOException {
+            store.write(store.root().resolve("gen/A.java"), A_CLASS);
+        }
+    }
+
+    /** Builder B: consumes builder A's output through the same facility, then generates its own. */
+    private static final class SecondBuilder {
+        void run(SourceStore store) throws IOException {
+            String consumed = store.text(store.root().resolve("gen/A.java"));
+            store.write(store.root().resolve("gen/B.java"), "// generated from A: " + consumed);
+        }
+    }
 
     private Path source(String relative, String content) throws IOException {
         Path file = root.resolve(relative);
