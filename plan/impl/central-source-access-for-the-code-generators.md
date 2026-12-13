@@ -1,9 +1,9 @@
 # Progress — central-source-access-for-the-code-generators
 schema: 1
-updated: 2026-12-13T07:36:25.608Z   revision: 1   sha256: 32b84706785b0d16171b96bd473082bc0fa01a425dc238c7749acf8cc0ae0c0e
+updated: 2026-12-13T07:54:35.821Z   revision: 3   sha256: d85ca959a7717df1c863565ac18b6a8906274dfec6c7e565edeb8a8a9bfa2af1
 
 ## Tasks
-- [>] T1 Three independent surveys plus a first-hand pass over `hipster-sql` and the scripts side. Facts below are cited to the… — doing
+- [~] T1 Three independent surveys plus a first-hand pass over `hipster-sql` and the scripts side. Facts below are cited to the… — claimed done (claimed)
   detail: Three independent surveys plus a first-hand pass over `hipster-sql` and the scripts side. Facts below are cited to the file and line they were read at.
 - [ ] T2 `EntityDiscovery.discover` (hipster-sql, `read/EntityDiscovery.java:104`)
   detail: `.java` suffix only — yes
@@ -611,15 +611,19 @@ next: Start T75: The boundary tests that must stay green throughout: `WatcherBou
 ## T1 — current task
 goal: Implement the plan for central-source-access-for-the-code-generators
 accepts:
-- unknown — no acceptance check supplied
+- the verification note is recorded in the plan — `node -e "process.exit(require('fs').readFileSync('plan/plan.md','utf8').includes('Re-verified 2026-12-13')?0:1)"`
+- the commit the note cites as T1's captured output exists — `git -C . log --oneline -1 5d0a758`
 done:
 open:
-- No progress recorded yet.
+- T1's scope was the read-only survey; the three deferred follow-ups are recorded as Q1-Q3 under Open questions
 decisions:
 evidence:
 next: Start T1: Three independent surveys plus a first-hand pass over `hipster-sql` and the scripts side. Facts below are cited to the…
 
 ## Open questions
+- [ ] Q1 scripts/lib/file-walk/README.md:46-53 still says the Java counterpart is "deliberately not implemented yet" — stale since SourceLister landed (f3ec1a4); one-line fix, deferred out of T1's read-only scope — needs human
+- [ ] Q2 dangling @see SourceFiles#findJavaFiles at AutomationEngine.java:100 — class deleted in f3ec1a4; one-line fix, deferred out of T1's read-only scope
+- [ ] Q3 the plan's status line ("one step has landed — P3 … the rest is ahead") predates the P0 and P1-step-1 landings; DEC-055 carries the current status — maintainer wording to update — needs human
 
 ## Decisions
 
@@ -631,7 +635,7 @@ next: Start T1: Three independent surveys plus a first-hand pass over `hipster-s
     {
       "id": "T1",
       "title": "Three independent surveys plus a first-hand pass over `hipster-sql` and the scripts side. Facts below are cited to the…",
-      "state": "doing"
+      "state": "claimed"
     },
     {
       "id": "T2",
@@ -1012,7 +1016,8 @@ next: Start T1: Three independent surveys plus a first-hand pass over `hipster-s
     ],
     "done": [],
     "open": [
-      "No progress recorded yet."
+      "No progress recorded yet.",
+      "T1 cannot be verified: no runnable accepting check is declared"
     ],
     "decisions": [],
     "evidence": [],

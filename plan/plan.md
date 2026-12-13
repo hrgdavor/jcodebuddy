@@ -29,20 +29,40 @@ are cited to the file and line they were read at.
 > **Re-verified 2026-12-13 against the landed tree (T1).** Every citation below was re-read after the
 > plan's landing commits — `f3ec1a4` (the lister and the generator migrations), `b3b577e` (the
 > facility), `e12eb6c` (IoMode) — and against `D:\wrk\core\fs-meta`. What still holds: §2's
-> duplicated-open claims in full (the `SourceStore` migration is open — DEC-055) and §3's engine
-> seams. What moved under the survey: **§1's table is the pre-migration state** — every generator
-> walk site it lists now goes through `SourceLister` (`f3ec1a4`, P0 step 3), `devrig`'s
-> `SourceFiles`/`DevRig` are gone and the policy rules live on in `jcodebuddy-generator-core`
-> (DEC-054); the walks that remain are the engine's own-purpose ones (`MetadataCache:263`,
-> `Staleness:164`, `ProjectIndexer:1030`) plus sites the table missed (`TypeOracle.java:46`, the
-> compile-side walkers). **§3's devrig bullet describes the pre-promotion split** — the coordination
-> is published in `jcodebuddy-generator-core` (`GeneratorRunner`, `AutomationEngine`,
-> `BatchProcessor`, `watch/`, `metadata/`); devrig keeps only the project-specific pieces. **§4's
-> "no query frame" is superseded** — fs-meta pins `QUERY` `0x17`–`QUERY_JSON` `0x1a` (protocol
-> `0x0109`) and control-plane `query.*`; the snapshot message is still "not specified yet". And
-> "nothing asks the daemon for a file list" is superseded by `SourceLister` itself — trio + replay +
-> event stream, the walk kept as the warned no-daemon fallback. The status line above predates the P0
-> and P1-step-1 landings; DEC-055 carries the current step status.
+> duplicated-open claims in full, re-cited at the landed tree — `EntityDiscovery.java:192` (the
+> marker check's `Files.lines`) + `:173` (`SourceReader.read`; the survey's :193/:174 shifted one
+> line), `CooperativePass.java:130,141,149` and `HipsterSqlGenerator.java:597` exact,
+> `EntityMetadataWriter.java:263` the re-read — with the `SourceStore` migration still open
+> (DEC-055); and §3's engine seams. What moved under the survey: **§1's table is the
+> pre-migration state** — every generator walk site it lists now goes through `SourceLister`
+> (`f3ec1a4`, P0 step 3: `EntityDiscovery.java:107`, `OrphanScan.java:195,220`,
+> `EntityMetadataGenerator.java:2329`, `EntityRulesValidator.java:118`,
+> `EnumConstantOrderCli.java:205`, `EnumCompactionCli.java:142`, `IocGeneration.java:172`),
+> `devrig`'s `SourceFiles`/`DevRig` are gone (deleted in `f3ec1a4`; `DevRig` survives only as a
+> brainstorm sample under `doc/`) and the policy rules live on in `jcodebuddy-generator-core`
+> (DEC-054); the walks that remain are own-purpose and none of them is source enumeration — the
+> engine's (`MetadataCache:263`, `Staleness:164`), the tools' (`ProjectIndexer:1030`,
+> `LedgerMain:323,335`, the compile-side `CompiledLedger:299`, `CachingNameEnvironment:491,1105`), a
+> site the table missed (`TypeOracle.java:46`, a `.class`-file scan of classpath entries), and the
+> tree machinery this plan keeps (`EntityMetadataGenerator:2023,2037,2059` the `--check` tree copy,
+> `UnifiedDiff:146,168` scratch copy/delete, `WatchedRegeneration.scanTree:449` the fingerprint hash
+> scan). **§3's devrig bullet describes the pre-promotion split** — the coordination is published in
+> `jcodebuddy-generator-core` (`GeneratorRunner`, `AutomationEngine`, `BatchProcessor`, `watch/`,
+> `metadata/`; its POM depends on `jcodebuddy-core`, `jcodebuddy-watch`, `jcodebuddy-meta`, `fs-meta`
+> and `gitignore`); devrig keeps only the project-specific pieces. **§4's "no query frame" is
+> superseded** — fs-meta pins `QUERY` `0x17`–`QUERY_JSON` `0x1a` (protocol `0x0109`,
+> `FORMAT.socket.md:159,162,584,745`) and control-plane `query.*` (`FORMAT.daemon.md:447-450`,
+> § 4d); the socket `QUERY` is one-shot, never wakes a sleeping root and answers the last published
+> generation (`FORMAT.socket.md:584-597`) — the P4 caveat exactly; the snapshot message is still
+> "not specified yet" (`FORMAT.socket.md:654,772`). And "nothing asks the daemon for a file list" is
+> superseded by `SourceLister` itself — trio + replay + event stream (`SourceLister.java:43-52`), the
+> walk kept as the warned no-daemon fallback (`:53-60,:407`), the rules library-owned with `.kilo`
+> added to the exclusions (`:67-79,:128-131`), and the ported `scripts/lib/file-walk` statements as
+> its pinned tests (`:111-114`). That port leaves one recorded statement stale:
+> `scripts/lib/file-walk/README.md:46-53` still says the Java counterpart is "deliberately not
+> implemented yet" — the section needs a follow-up edit, recorded here rather than fixed in this
+> read-only pass. The status line above predates the P0 and P1-step-1 landings; DEC-055 carries the
+> current step status.
 
 ### 1. Filesystem walking is scattered, and the walkers disagree
 
