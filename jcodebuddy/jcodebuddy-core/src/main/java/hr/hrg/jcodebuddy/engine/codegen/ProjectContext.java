@@ -33,17 +33,30 @@ import java.util.List;
  * @param query       the typed questions this generator may ask (relations, members, annotations, assignability)
  * @param diagnostics where a generator reports what it could not resolve
  * @param packages    the packages to generate for, or empty for the whole root
+ * @param ioMode      the coordinated file-access mode this pass runs under ({@link IoMode#DISK} by default)
  */
 public record ProjectContext(Path sourceRoot, Path moduleRoot, ClassIndex index, MetadataQuery query,
-                             DiagnosticSink diagnostics, List<String> packages) {
+                             DiagnosticSink diagnostics, List<String> packages, IoMode ioMode) {
 
     public ProjectContext {
         packages = List.copyOf(packages);
     }
 
-    /** The whole root, with no package restriction. */
+    /** The whole root, with no package restriction, under the default {@link IoMode#DISK}. */
     public static ProjectContext of(Path sourceRoot, Path moduleRoot, ClassIndex index, MetadataQuery query,
                                     DiagnosticSink diagnostics) {
-        return new ProjectContext(sourceRoot, moduleRoot, index, query, diagnostics, List.of());
+        return new ProjectContext(sourceRoot, moduleRoot, index, query, diagnostics, List.of(), IoMode.DISK);
+    }
+
+    /** The whole root, with no package restriction, under {@code ioMode}. */
+    public static ProjectContext of(Path sourceRoot, Path moduleRoot, ClassIndex index, MetadataQuery query,
+                                    DiagnosticSink diagnostics, IoMode ioMode) {
+        return new ProjectContext(sourceRoot, moduleRoot, index, query, diagnostics, List.of(), ioMode);
+    }
+
+    /** The project's model for the given packages, under the default {@link IoMode#DISK}. */
+    public ProjectContext(Path sourceRoot, Path moduleRoot, ClassIndex index, MetadataQuery query,
+                          DiagnosticSink diagnostics, List<String> packages) {
+        this(sourceRoot, moduleRoot, index, query, diagnostics, packages, IoMode.DISK);
     }
 }

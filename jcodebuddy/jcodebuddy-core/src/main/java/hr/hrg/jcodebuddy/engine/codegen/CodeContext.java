@@ -40,4 +40,13 @@ public interface CodeContext {
 
     /** What a metadata pass knows about this file, or {@code null} when nothing does. */
     SourceMetadata getSourceMetadata();
+
+    /**
+     * The coordinated file-access mode this generation runs under, or {@link IoMode#DISK} when the caller has
+     * not stated one. The engine's pass types carry it so a generator can reach the facility's option without
+     * the engine depending on the facility's module.
+     */
+    default IoMode getIoMode() {
+        return IoMode.DISK;
+    }
 }

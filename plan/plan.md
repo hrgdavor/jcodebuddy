@@ -234,14 +234,17 @@ One joint facility in `jcodebuddy-generator-core` (DEC-054) — owned and config
   `EntityBuildState` marker pattern); change notification, when a host wants it, goes through the
   existing `Freshness` vocabulary — the store emits, it does not watch (`EngineHasNoWatcherTest`
   stays green).
-- **The coordinated option lives on the facility**: `SourceStore.Mode.DISK` (the default —
-  every read and write goes to disk exactly as today, bit-identical) and `SourceStore.Mode.CACHED`
+- **The coordinated option lives on the facility**: `IoMode.DISK` (the default —
+  every read and write goes to disk exactly as today, bit-identical) and `IoMode.CACHED`
   (opt-in — reads are served from the session snapshot, and written output is recorded so the rest
   of the runtime — cooperative reconciliation, location collection, the write-compare, the next
-  builder — consumes the producer's bytes instead of re-reading the file). The runner configures the
-  mode from code and configs (devrig's model); the engine's pass types (`ProjectContext`/
-  `CodeContext`) carry it, and each generator keeps one CLI flag and one request field for its
-  standalone use (the agent tools, `scripts/gen.js`), so the engine never guesses.
+  builder — consumes the producer's bytes instead of re-reading the file). The mode is the
+  engine-visible `IoMode` (`hr.hrg.jcodebuddy.engine.codegen`) — the engine's pass types carry it and
+  the engine cannot depend on the facility's module, so `SourceStore` adopts the enum rather than
+  declaring a second. The runner configures the mode from code and configs (devrig's model); the
+  engine's pass types (`ProjectContext`/`CodeContext`) carry it, and each generator keeps one CLI flag
+  and one request field for its standalone use (the agent tools, `scripts/gen.js`), so the engine
+  never guesses.
 - **Cached output is the runner's handoff**: in `CACHED` mode a written artifact's bytes
   (path, content, WyHash) are recorded in the facility at write time. Consumers in the same runtime
   take them from there; when the runner enables publication, they also flow out over fs-meta —
@@ -307,8 +310,8 @@ daemon supplies names and hashes, never replaces the read.
 1. Add the facility to `jcodebuddy-generator-core` (DEC-054): `SourceStore` with the four faces — `listSources()`,
    `access(path)` (resolve/policy), `read(path)` (path-keyed text + lazily-parsed `SourceReader.Read`
    + `FileMetadata` facts, the DEC-041 ladder as the reuse decision, `MetadataCache` as the durable
-   backing) and `write(path, text)` — carrying the coordinated option (`Mode.DISK` default,
-   `Mode.CACHED` opt-in) and the write-side recording: in `CACHED` mode a written artifact's bytes
+   backing) and `write(path, text)` — carrying the coordinated option (`IoMode.DISK` default,
+   `IoMode.CACHED` opt-in) and the write-side recording: in `CACHED` mode a written artifact's bytes
    enter the facility at write time. The write face composes with the existing single write paths
    (`SourceSplicer`/`EntryPoint` for splices, whole-file writes for emitters) so every output the
    runner coordinates is recorded once, with its WyHash. `SourceReader`'s parse stays pure (DEC-W008):

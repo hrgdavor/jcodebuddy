@@ -20,18 +20,25 @@ import hr.hrg.jcodebuddy.engine.query.TypeResolver;
  * @param indent         the indentation unit
  * @param typeResolver   how to resolve a type name; never null
  * @param sourceMetadata what a metadata pass knows, or null
+ * @param ioMode         the coordinated file-access mode ({@link IoMode#DISK} by default)
  */
 public record CodeContextImpl(Path root, Path file, int line, String indent, TypeResolver typeResolver,
-                              SourceMetadata sourceMetadata) implements CodeContext {
+                              SourceMetadata sourceMetadata, IoMode ioMode) implements CodeContext {
 
-    /** A context with an empty type resolver and no source metadata. */
+    /** A context with an empty type resolver, no source metadata and the default {@link IoMode#DISK}. */
     public CodeContextImpl(Path root, Path file, int line, String indent) {
-        this(root, file, line, indent, TypeResolver.empty(), null);
+        this(root, file, line, indent, TypeResolver.empty(), null, IoMode.DISK);
     }
 
-    /** A context with four spaces of indentation, an empty resolver and no metadata. */
+    /** A context with four spaces of indentation, an empty resolver, no metadata and the default mode. */
     public CodeContextImpl(Path root, Path file, int line) {
         this(root, file, line, "    ");
+    }
+
+    /** A context under the default {@link IoMode#DISK}, with the resolver and metadata supplied. */
+    public CodeContextImpl(Path root, Path file, int line, String indent, TypeResolver typeResolver,
+                           SourceMetadata sourceMetadata) {
+        this(root, file, line, indent, typeResolver, sourceMetadata, IoMode.DISK);
     }
 
     @Override
@@ -62,5 +69,10 @@ public record CodeContextImpl(Path root, Path file, int line, String indent, Typ
     @Override
     public SourceMetadata getSourceMetadata() {
         return sourceMetadata;
+    }
+
+    @Override
+    public IoMode getIoMode() {
+        return ioMode;
     }
 }

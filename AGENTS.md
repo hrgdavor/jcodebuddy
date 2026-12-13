@@ -516,6 +516,12 @@ canonical statement of a boundary that has no other home.
   [`doc/AGENTS.md`](doc/AGENTS.md): a command-line `-Dtest=` filter is **not** part of the checksum, so a narrowed run
   must withhold the *save* (`-Dmaven.build.cache.skipSave=true`) rather than the cache; and a run that produces nothing
   (`validate`) must not populate it.
+- **The `plan/` folder is reserved for the active plan — sometimes.** `plan/` (singular — e.g. `plan/plan.md`) holds
+  the plan currently in flight, so a session picking the work up knows where to look; it is the working copy, not the
+  archive. The archive is `plans/` (plural), which keeps every plan, finished and in flight alike, indexed by
+  [`plans/README.md`](plans/README.md). A plan occupies `plan/` only while it is being actively worked on and moves
+  back into `plans/` when it is done — so the reservation is "sometimes", an empty `plan/` is the normal state, and
+  the two directories are not synonyms.
 
 ### Testing hipster-entity: affected tests by default, the full suite on request
 

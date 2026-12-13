@@ -1,5 +1,6 @@
 package hr.hrg.jcodebuddy.generator;
 
+import hr.hrg.jcodebuddy.engine.codegen.IoMode;
 import hr.hrg.jcodebuddy.engine.index.ClassIndex;
 import hr.hrg.jcodebuddy.engine.index.ContentHash;
 import hr.hrg.jcodebuddy.engine.index.FileMetadata;
@@ -52,8 +53,8 @@ import java.util.Map;
  * </ul>
  *
  * <h3>The coordinated option</h3>
- * <p>{@link Mode#DISK} is the default and is inert: every read and write goes to disk exactly as today,
- * bit-identical, and none of the caching code below runs. {@link Mode#CACHED} is opt-in — reads are served
+ * <p>{@link IoMode#DISK} is the default and is inert: every read and write goes to disk exactly as today,
+ * bit-identical, and none of the caching code below runs. {@link IoMode#CACHED} is opt-in — reads are served
  * from the session snapshot and written output is recorded. The runner configures the mode from code and
  * configs; the engine's pass types carry it; each generator keeps one CLI flag ({@code --cache-io}) and one
  * request field for its standalone use, so the engine never guesses. With the flag off, a generator's
@@ -69,26 +70,9 @@ import java.util.Map;
  */
 public final class SourceStore {
 
-    /**
-     * The coordinated file-access option.
-     * <ul>
-     *   <li>{@link #DISK} — the default. Every read and write goes to disk exactly as today; the facility is
-     *       inert and bit-identical to the pre-facility behaviour.</li>
-     *   <li>{@link #CACHED} — opt-in. Reads are served from the session snapshot (keyed by path, validity the
-     *       content hash, the DEC-041 ladder deciding reuse) and written output is recorded for the rest of
-     *       the runtime.</li>
-     * </ul>
-     */
-    public enum Mode {
-        /** Inert: straight disk access, no caching, no recording. */
-        DISK,
-        /** Opt-in: session-scoped read cache plus write-side recording. */
-        CACHED
-    }
-
     private final Path root;
-    private final Mode mode;
-    /** The durable fact cache under the module's derived output; {@code null} in {@link Mode#DISK}. */
+    private final IoMode mode;
+    /** The durable fact cache under the module's derived output; {@code null} in {@link IoMode#DISK}. */
     private final MetadataCache cache;
     /** The session snapshot: one entry per file this facility has read or written, keyed by resolved path. */
     private final Map<Path, Contents> session = new HashMap<>();
@@ -101,7 +85,7 @@ public final class SourceStore {
     private int writeCount;
     private int fallbacks;
 
-    private SourceStore(Path root, Mode mode, MetadataCache cache) {
+    private SourceStore(Path root, IoMode mode, MetadataCache cache) {
         this.root = root;
         this.mode = mode;
         this.cache = cache;
@@ -109,7 +93,7 @@ public final class SourceStore {
 
     /** An inert facility: every access is the disk path, bit-identical to today. */
     public static SourceStore disk(Path root) {
-        return new SourceStore(absoluteNormalized(root), Mode.DISK, null);
+        return new SourceStore(absoluteNormalized(root), IoMode.DISK, null);
     }
 
     /**
@@ -117,12 +101,12 @@ public final class SourceStore {
      * {@code <derivedDir>/cache/} (DEC-026, DEC-041).
      */
     public static SourceStore cached(Path root, Path derivedDir) {
-        return new SourceStore(absoluteNormalized(root), Mode.CACHED, MetadataCache.beside(derivedDir));
+        return new SourceStore(absoluteNormalized(root), IoMode.CACHED, MetadataCache.beside(derivedDir));
     }
 
     /** A caching facility over a caller-supplied durable cache — the seam a test injects an anomaly through. */
     public static SourceStore cached(Path root, MetadataCache cache) {
-        return new SourceStore(absoluteNormalized(root), Mode.CACHED, cache);
+        return new SourceStore(absoluteNormalized(root), IoMode.CACHED, cache);
     }
 
     private static Path absoluteNormalized(Path root) {
@@ -135,7 +119,7 @@ public final class SourceStore {
     }
 
     /** The coordinated option this facility runs under. */
-    public Mode mode() {
+    public IoMode mode() {
         return mode;
     }
 
@@ -189,8 +173,8 @@ public final class SourceStore {
      * One file as the session sees it: its text, a lazily-parsed {@link SourceReader.Read}, and its
      * {@link FileMetadata} facts.
      *
-     * <p>In {@link Mode#DISK} this is a straight disk read — no session entry, no durable lookup, bit-identical
-     * to opening the file by hand. In {@link Mode#CACHED} the session snapshot is consulted first and the
+     * <p>In {@link IoMode#DISK} this is a straight disk read — no session entry, no durable lookup, bit-identical
+     * to opening the file by hand. In {@link IoMode#CACHED} the session snapshot is consulted first and the
      * DEC-041 ladder decides reuse: a {@code stat} that has not moved serves the entry with no read of the
      * source and no hash; a moved {@code stat} whose content hash still matches is a touch, not a change, and
      * serves with the entry's stat refreshed; anything else re-reads. A miss falls to the disk, and the durable
@@ -200,7 +184,7 @@ public final class SourceStore {
      */
     public Contents read(Path path) throws IOException {
         Path file = access(path);
-        if (mode == Mode.CACHED) {
+        if (mode == IoMode.CACHED) {
             Contents entry = session.get(file);
             if (entry != null) {
                 Contents served = serveIfValid(entry, file);
@@ -294,7 +278,7 @@ public final class SourceStore {
     // ---------- face 4: writing ----------
 
     /**
-     * Write one file through the facility's single write path. In {@link Mode#CACHED} the written bytes —
+     * Write one file through the facility's single write path. In {@link IoMode#CACHED} the written bytes —
      * path, content, WyHash — are recorded in the session snapshot at write time, so a later read in the same
      * session (a cooperative reconciliation, a location collection, the next builder) is served the producer's
      * exact bytes without waiting for, or racing, the disk write. The disk write still happens: generated
@@ -315,7 +299,7 @@ public final class SourceStore {
         }
         Files.writeString(file, text, StandardCharsets.UTF_8);
         writeCount++;
-        if (mode == Mode.CACHED) {
+        if (mode == IoMode.CACHED) {
             long size = Files.size(file);
             long lastModified = Files.getLastModifiedTime(file).toMillis();
             Contents recorded = new Contents(file, moduleRelativePath(file), text, contentHash(text),
