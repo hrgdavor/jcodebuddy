@@ -1,19 +1,19 @@
 # Progress — central-source-access-for-the-code-generators
 schema: 1
-updated: 2026-12-13T07:54:35.813Z   revision: 2   sha256: ab6521a48aae6993402cb3b11d57377be12d8b2b8de3b9dc79dc007c2095d9b4
+updated: 2026-12-13T08:32:10.473Z   revision: 15   sha256: 898f743e45022079732a2c46bda6375c8a52034eebb4e5bf668a21382f8cf6fb
 
 ## Tasks
-- [~] T1 Three independent surveys plus a first-hand pass over `hipster-sql` and the scripts side. Facts below are cited to the… — claimed done (claimed)
+- [x] T1 Three independent surveys plus a first-hand pass over `hipster-sql` and the scripts side. Facts below are cited to the… — done 2026-12-13 verified
   detail: Three independent surveys plus a first-hand pass over `hipster-sql` and the scripts side. Facts below are cited to the file and line they were read at.
-- [ ] T2 `EntityDiscovery.discover` (hipster-sql, `read/EntityDiscovery.java:104`)
+- [x] T2 `EntityDiscovery.discover` (hipster-sql, `read/EntityDiscovery.java:104`) — done 2026-12-13 verified
   detail: `.java` suffix only — yes
-- [ ] T3 `OrphanScan` (hipster-sql, `orphans/OrphanScan.java:193,221`)
+- [x] T3 `OrphanScan` (hipster-sql, `orphans/OrphanScan.java:193,221`) — done 2026-12-13 verified
   detail: two more walks (metadata dir, `java-out`) — —
-- [ ] T4 `EntityMetadataGenerator.generateInternal` (hipster-entity, `:2325`)
+- [x] T4 `EntityMetadataGenerator.generateInternal` (hipster-entity, `:2325`) — done 2026-12-13 verified
   detail: `.java` suffix only, no exclusion — no
-- [ ] T5 `EntityRulesValidator.validate` (hipster-entity, `validation/:113`)
+- [x] T5 `EntityRulesValidator.validate` (hipster-entity, `validation/:113`) — done 2026-12-13 verified
   detail: `.java` + a generated-or-build-output predicate — —
-- [ ] T6 `EnumConstantOrderCli` (hipster-entity, `validation/:199`)
+- [~] T6 `EnumConstantOrderCli` (hipster-entity, `validation/:199`) — claimed done (claimed)
   detail: hand-kept skip list (`.kilo/worktrees/`, `/target/`, `.jcodebuddy/`) — —
 - [ ] T7 `EnumCompactionCli`, `UnifiedDiff` (hipster-entity, `validation/:138,146,168`)
   detail: more walks — —
@@ -608,18 +608,22 @@ detail: The boundary tests that must stay green throughout: `WatcherBoundaryTest
 
 next: Start T75: The boundary tests that must stay green throughout: `WatcherBoundaryTest` (no production writer, no `WatchService`),…
 
-## T1 — current task
+## T6 — current task
 goal: Implement the plan for central-source-access-for-the-code-generators
 accepts:
-- unknown — no acceptance check supplied
+- the verification note is recorded in the plan — `node -e "process.exit(require('fs').readFileSync('plan/plan.md','utf8').includes('Re-verified 2026-12-13')?0:1)"`
+- the commit the note cites as T1's captured output exists — `git -C . log --oneline -1 5d0a758`
 done:
 open:
-- No progress recorded yet.
+- T6 row `EnumConstantOrderCli` verified first-hand: STALE as written (pre-migration) — hand-kept skip list gone, `SourceLister.javaFiles` at :205 (f3ec1a4), exclusions now lister scan options + tree .gitignore, old root-level target/ blind spot fixed; `readRevision` (:184-196) is git-ref enumeration, correctly out of lister scope. Accepts: first run raced a concurrent maintainer save of plan/plan.md (file proven valid UTF-8 containing the note by byte inspection); re-run both green.
 decisions:
 evidence:
-next: Start T1: Three independent surveys plus a first-hand pass over `hipster-sql` and the scripts side. Facts below are cited to the…
+next: Start T6: `EnumConstantOrderCli` (hipster-entity, `validation/:199`)
 
 ## Open questions
+- [ ] Q1 scripts/lib/file-walk/README.md:46-53 still says the Java counterpart is "deliberately not implemented yet" — stale since SourceLister landed (f3ec1a4); one-line fix, deferred out of T1's read-only scope — needs human
+- [ ] Q2 dangling @see SourceFiles#findJavaFiles at AutomationEngine.java:100 — class deleted in f3ec1a4; one-line fix, deferred out of T1's read-only scope
+- [ ] Q3 the plan's status line ("one step has landed — P3 … the rest is ahead") predates the P0 and P1-step-1 landings; DEC-055 carries the current status — maintainer wording to update — needs human
 
 ## Decisions
 
@@ -631,32 +635,42 @@ next: Start T1: Three independent surveys plus a first-hand pass over `hipster-s
     {
       "id": "T1",
       "title": "Three independent surveys plus a first-hand pass over `hipster-sql` and the scripts side. Facts below are cited to the…",
-      "state": "claimed"
+      "state": "done",
+      "verified": true,
+      "at": "2026-12-13"
     },
     {
       "id": "T2",
       "title": "`EntityDiscovery.discover` (hipster-sql, `read/EntityDiscovery.java:104`)",
-      "state": "todo"
+      "state": "done",
+      "verified": true,
+      "at": "2026-12-13"
     },
     {
       "id": "T3",
       "title": "`OrphanScan` (hipster-sql, `orphans/OrphanScan.java:193,221`)",
-      "state": "todo"
+      "state": "done",
+      "verified": true,
+      "at": "2026-12-13"
     },
     {
       "id": "T4",
       "title": "`EntityMetadataGenerator.generateInternal` (hipster-entity, `:2325`)",
-      "state": "todo"
+      "state": "done",
+      "verified": true,
+      "at": "2026-12-13"
     },
     {
       "id": "T5",
       "title": "`EntityRulesValidator.validate` (hipster-entity, `validation/:113`)",
-      "state": "todo"
+      "state": "done",
+      "verified": true,
+      "at": "2026-12-13"
     },
     {
       "id": "T6",
       "title": "`EnumConstantOrderCli` (hipster-entity, `validation/:199`)",
-      "state": "todo"
+      "state": "claimed"
     },
     {
       "id": "T7",
@@ -1005,18 +1019,19 @@ next: Start T1: Three independent surveys plus a first-hand pass over `hipster-s
     }
   ],
   "current": {
-    "id": "T1",
+    "id": "T6",
     "goal": "Implement the plan for central-source-access-for-the-code-generators",
     "accepts": [
-      "unknown — no acceptance check supplied"
+      "the verification note is recorded in the plan — `node -e \"process.exit(require('fs').readFileSync('plan/plan.md','utf8').includes('Re-verified 2026-12-13')?0:1)\"`",
+      "the commit the note cites as T1's captured output exists — `git -C . log --oneline -1 5d0a758`"
     ],
     "done": [],
     "open": [
-      "No progress recorded yet."
+      "T6 row `EnumConstantOrderCli` verified first-hand: STALE as written (pre-migration) — hand-kept skip list gone, `SourceLister.javaFiles` at :205 (f3ec1a4), exclusions now lister scan options + tree .gitignore, old root-level target/ blind spot fixed; `readRevision` (:184-196) is git-ref enumeration, correctly out of lister scope. Accepts: first run raced a concurrent maintainer save of plan/plan.md (file proven valid UTF-8 containing the note by byte inspection); re-run both green."
     ],
     "decisions": [],
     "evidence": [],
-    "next": "Start T1: Three independent surveys plus a first-hand pass over `hipster-sql` and the scripts side. Facts below are cited to the…"
+    "next": "Start T6: `EnumConstantOrderCli` (hipster-entity, `validation/:199`)"
   }
 }
 ```

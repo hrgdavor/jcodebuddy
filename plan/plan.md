@@ -63,6 +63,41 @@ are cited to the file and line they were read at.
 > implemented yet" — the section needs a follow-up edit, recorded here rather than fixed in this
 > read-only pass. The status line above predates the P0 and P1-step-1 landings; DEC-055 carries the
 > current step status.
+>
+> **T2 re-verified the `EntityDiscovery.discover` row of §1's table (2026-12-13).** The row's claims
+> hold against the committed pre-migration state — `63b6f2b` (2026-12-05), the last revision that
+> touched the file before `f3ec1a4`: the walk filtered on the `.java` suffix and sorted by path
+> string, so "`.java` suffix only / Sorted: yes" is exact. The row's `:104` citation, however,
+> matches no committed revision — the walk sat at `:92` in `63b6f2b` — so the survey most plausibly
+> read a working tree mid-migration (`f3ec1a4` landed the same evening, 23:48); the landed successor
+> is the `SourceLister.javaFiles` call at `EntityDiscovery.java:107`, as cited above. One
+> inaccuracy surfaced while re-reading, recorded here rather than fixed in this pass: `SourceLister`'s
+> javadoc says `EntityDiscovery` took "every `.java` with no exclusions and no order" — the "no
+> order" half is wrong about this site (every hipster-sql revision sorts by path string); the "no
+> exclusions" half and the row itself stand.
+>
+> **T3 re-verified the `OrphanScan` row of §1's table (2026-12-13).** The row's description — "two
+> more walks (metadata dir, `java-out`)" — holds in the landed tree: `scanMetadataDirectory` (called
+> for both the `.ledger.json` and `.metadata.json` outputs, `OrphanScan.java:172,174`) lists via
+> `SourceLister.files(directory, "*" + suffix)` at `:195`, and `scanArtifacts` lists the generated
+> tree via `SourceLister.javaFiles(javaOut)` at `:220` — the metadata-dir and java-out shapes,
+> exactly as the note above cites. The row's `:193,221` citation, however, matches no committed
+> revision: the file was **born in `f3ec1a4`** — its whole history is that one commit — already
+> carrying the lister calls, so the survey must have read an uncommitted working-tree draft in which
+> the raw walks sat at those lines; in the committed file `:193` is the comment line above the first
+> call and `:221` the loop line after the second. The "Sorted: —" column claimed nothing, and every
+> lister face sorts by path string anyway.
+>
+> **T4 re-verified the `EntityMetadataGenerator.generateInternal` row of §1's table (2026-12-13).**
+> The row holds exactly against the committed pre-migration tree (`f3ec1a4^`): the walk sits at
+> `:2325` — `Files.walk(sourceRoot)` filtered on the `.java` suffix alone, no exclusions and no
+> `.sorted` before the `forEach`, inside `generateInternal` (which begins at `:2230`) — so the
+> citation, "`.java` suffix only, no exclusion" and "Sorted: no" are all exact. Unlike the two
+> hipster-sql rows, the survey's hipster-entity citation held against git. The landed successor is
+> `SourceLister.javaFiles(sourceRoot)` at `EntityMetadataGenerator.java:2329`, as the note above
+> cites; the in-code comment there restates that the old walk was unordered, and `SourceLister`'s
+> javadoc clause about this site ("walked unsorted, so a report's lines could reorder between runs")
+> is correct — unlike the `EntityDiscovery` clause T2 flagged.
 
 ### 1. Filesystem walking is scattered, and the walkers disagree
 

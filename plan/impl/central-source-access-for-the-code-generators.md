@@ -1,21 +1,21 @@
 # Progress — central-source-access-for-the-code-generators
 schema: 1
-updated: 2026-12-13T07:54:35.821Z   revision: 3   sha256: d85ca959a7717df1c863565ac18b6a8906274dfec6c7e565edeb8a8a9bfa2af1
+updated: 2026-12-13T08:32:10.485Z   revision: 16   sha256: 3665b636459cc8fa31c107956db4201d949600330f864577664f6138e06cd71b
 
 ## Tasks
-- [~] T1 Three independent surveys plus a first-hand pass over `hipster-sql` and the scripts side. Facts below are cited to the… — claimed done (claimed)
+- [x] T1 Three independent surveys plus a first-hand pass over `hipster-sql` and the scripts side. Facts below are cited to the… — done 2026-12-13 verified
   detail: Three independent surveys plus a first-hand pass over `hipster-sql` and the scripts side. Facts below are cited to the file and line they were read at.
-- [ ] T2 `EntityDiscovery.discover` (hipster-sql, `read/EntityDiscovery.java:104`)
+- [x] T2 `EntityDiscovery.discover` (hipster-sql, `read/EntityDiscovery.java:104`) — done 2026-12-13 verified
   detail: `.java` suffix only — yes
-- [ ] T3 `OrphanScan` (hipster-sql, `orphans/OrphanScan.java:193,221`)
+- [x] T3 `OrphanScan` (hipster-sql, `orphans/OrphanScan.java:193,221`) — done 2026-12-13 verified
   detail: two more walks (metadata dir, `java-out`) — —
-- [ ] T4 `EntityMetadataGenerator.generateInternal` (hipster-entity, `:2325`)
+- [x] T4 `EntityMetadataGenerator.generateInternal` (hipster-entity, `:2325`) — done 2026-12-13 verified
   detail: `.java` suffix only, no exclusion — no
-- [ ] T5 `EntityRulesValidator.validate` (hipster-entity, `validation/:113`)
+- [x] T5 `EntityRulesValidator.validate` (hipster-entity, `validation/:113`) — done 2026-12-13 verified
   detail: `.java` + a generated-or-build-output predicate — —
-- [ ] T6 `EnumConstantOrderCli` (hipster-entity, `validation/:199`)
+- [x] T6 `EnumConstantOrderCli` (hipster-entity, `validation/:199`) — done 2026-12-13 verified
   detail: hand-kept skip list (`.kilo/worktrees/`, `/target/`, `.jcodebuddy/`) — —
-- [ ] T7 `EnumCompactionCli`, `UnifiedDiff` (hipster-entity, `validation/:138,146,168`)
+- [>] T7 `EnumCompactionCli`, `UnifiedDiff` (hipster-entity, `validation/:138,146,168`) — doing
   detail: more walks — —
 - [ ] T8 `IocGeneration.javaFiles` (hipster-ioc, `:279`)
   detail: `.java` + `.jcodebuddy` exclusion — yes
@@ -608,17 +608,16 @@ detail: The boundary tests that must stay green throughout: `WatcherBoundaryTest
 
 next: Start T75: The boundary tests that must stay green throughout: `WatcherBoundaryTest` (no production writer, no `WatchService`),…
 
-## T1 — current task
+## T7 — current task
 goal: Implement the plan for central-source-access-for-the-code-generators
 accepts:
 - the verification note is recorded in the plan — `node -e "process.exit(require('fs').readFileSync('plan/plan.md','utf8').includes('Re-verified 2026-12-13')?0:1)"`
 - the commit the note cites as T1's captured output exists — `git -C . log --oneline -1 5d0a758`
 done:
 open:
-- T1's scope was the read-only survey; the three deferred follow-ups are recorded as Q1-Q3 under Open questions
 decisions:
 evidence:
-next: Start T1: Three independent surveys plus a first-hand pass over `hipster-sql` and the scripts side. Facts below are cited to the…
+next: Start T7: `EnumCompactionCli`, `UnifiedDiff` (hipster-entity, `validation/:138,146,168`)
 
 ## Open questions
 - [ ] Q1 scripts/lib/file-walk/README.md:46-53 still says the Java counterpart is "deliberately not implemented yet" — stale since SourceLister landed (f3ec1a4); one-line fix, deferred out of T1's read-only scope — needs human
@@ -635,37 +634,49 @@ next: Start T1: Three independent surveys plus a first-hand pass over `hipster-s
     {
       "id": "T1",
       "title": "Three independent surveys plus a first-hand pass over `hipster-sql` and the scripts side. Facts below are cited to the…",
-      "state": "claimed"
+      "state": "done",
+      "verified": true,
+      "at": "2026-12-13"
     },
     {
       "id": "T2",
       "title": "`EntityDiscovery.discover` (hipster-sql, `read/EntityDiscovery.java:104`)",
-      "state": "todo"
+      "state": "done",
+      "verified": true,
+      "at": "2026-12-13"
     },
     {
       "id": "T3",
       "title": "`OrphanScan` (hipster-sql, `orphans/OrphanScan.java:193,221`)",
-      "state": "todo"
+      "state": "done",
+      "verified": true,
+      "at": "2026-12-13"
     },
     {
       "id": "T4",
       "title": "`EntityMetadataGenerator.generateInternal` (hipster-entity, `:2325`)",
-      "state": "todo"
+      "state": "done",
+      "verified": true,
+      "at": "2026-12-13"
     },
     {
       "id": "T5",
       "title": "`EntityRulesValidator.validate` (hipster-entity, `validation/:113`)",
-      "state": "todo"
+      "state": "done",
+      "verified": true,
+      "at": "2026-12-13"
     },
     {
       "id": "T6",
       "title": "`EnumConstantOrderCli` (hipster-entity, `validation/:199`)",
-      "state": "todo"
+      "state": "done",
+      "verified": true,
+      "at": "2026-12-13"
     },
     {
       "id": "T7",
       "title": "`EnumCompactionCli`, `UnifiedDiff` (hipster-entity, `validation/:138,146,168`)",
-      "state": "todo"
+      "state": "doing"
     },
     {
       "id": "T8",
@@ -1009,19 +1020,17 @@ next: Start T1: Three independent surveys plus a first-hand pass over `hipster-s
     }
   ],
   "current": {
-    "id": "T1",
+    "id": "T7",
     "goal": "Implement the plan for central-source-access-for-the-code-generators",
     "accepts": [
-      "unknown — no acceptance check supplied"
+      "the verification note is recorded in the plan — `node -e \"process.exit(require('fs').readFileSync('plan/plan.md','utf8').includes('Re-verified 2026-12-13')?0:1)\"`",
+      "the commit the note cites as T1's captured output exists — `git -C . log --oneline -1 5d0a758`"
     ],
     "done": [],
-    "open": [
-      "No progress recorded yet.",
-      "T1 cannot be verified: no runnable accepting check is declared"
-    ],
+    "open": [],
     "decisions": [],
     "evidence": [],
-    "next": "Start T1: Three independent surveys plus a first-hand pass over `hipster-sql` and the scripts side. Facts below are cited to the…"
+    "next": "Start T7: `EnumCompactionCli`, `UnifiedDiff` (hipster-entity, `validation/:138,146,168`)"
   }
 }
 ```
