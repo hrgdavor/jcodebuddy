@@ -1,6 +1,6 @@
 # Progress — central-source-access-for-the-code-generators
 schema: 1
-updated: 2026-12-13T08:32:10.485Z   revision: 16   sha256: 3665b636459cc8fa31c107956db4201d949600330f864577664f6138e06cd71b
+updated: 2026-12-13T09:22:32.606Z   revision: 53   sha256: aabd9f38a2d39c471040cc27c00fd67cfd7f1f1051be4badd8d23b9f0f91fb98
 
 ## Tasks
 - [x] T1 Three independent surveys plus a first-hand pass over `hipster-sql` and the scripts side. Facts below are cited to the… — done 2026-12-13 verified
@@ -15,31 +15,31 @@ updated: 2026-12-13T08:32:10.485Z   revision: 16   sha256: 3665b636459cc8fa31c10
   detail: `.java` + a generated-or-build-output predicate — —
 - [x] T6 `EnumConstantOrderCli` (hipster-entity, `validation/:199`) — done 2026-12-13 verified
   detail: hand-kept skip list (`.kilo/worktrees/`, `/target/`, `.jcodebuddy/`) — —
-- [>] T7 `EnumCompactionCli`, `UnifiedDiff` (hipster-entity, `validation/:138,146,168`) — doing
+- [x] T7 `EnumCompactionCli`, `UnifiedDiff` (hipster-entity, `validation/:138,146,168`) — done 2026-12-13 verified
   detail: more walks — —
-- [ ] T8 `IocGeneration.javaFiles` (hipster-ioc, `:279`)
+- [x] T8 `IocGeneration.javaFiles` (hipster-ioc, `:279`) — done 2026-12-13 verified
   detail: `.java` + `.jcodebuddy` exclusion — yes
-- [ ] T9 `SourceFiles.findJavaFiles` (devrig, `automation/SourceFiles.java:59`)
+- [x] T9 `SourceFiles.findJavaFiles` (devrig, `automation/SourceFiles.java:59`) — done 2026-12-13 verified
   detail: `target`/`.jcodebuddy`/`.git` exclusions + git wildmatch via `hr.hrg:gitignore` — yes
-- [ ] T10 `MetadataCache` / `Staleness` (engine, `index/:263,164`)
+- [x] T10 `MetadataCache` / `Staleness` (engine, `index/:263,164`) — done 2026-12-13 verified
   detail: their own walks for their own purposes — —
-- [ ] T11 `ProjectIndexer` (jcodebuddy-compile-plan, `:1030`)
+- [x] T11 `ProjectIndexer` (jcodebuddy-compile-plan, `:1030`) — done 2026-12-13 verified
   detail: tool walk — —
-- [ ] T12 hipster-sql — one pass opens each source file twice (`EntityDiscovery.read`: `Files.lines` first line for the F3…
+- [x] T12 hipster-sql — one pass opens each source file twice (`EntityDiscovery.read`: `Files.lines` first line for the F3… — done 2026-12-13 verified
   detail: hipster-sql — one pass opens each source file twice (`EntityDiscovery.read`: `Files.lines` first line for the F3 marker check at `:193`, then `SourceReader.read(file)` at `:174`); `EntityMetadataWriter` reads the text again for javac positions (cached per `render()` since F4, but still a second open); `CooperativePass` reads the previous file text and parses it and the canonical text (`coop/CooperativePass.java:130,141,149`); `writeOrCompare` reads the on-disk file a third time (`HipsterSqlGenerator.java:597`).
-- [ ] T13 hipster-entity — the walk keeps text in `ParsedUnit`/`reusedSourceByPath` for the pass (`:1824,:2306`), but everything…
+- [x] T13 hipster-entity — the walk keeps text in `ParsedUnit`/`reusedSourceByPath` for the pass (`:1824,:2306`), but everything… — done 2026-12-13 verified
   detail: hipster-entity — the walk keeps text in `ParsedUnit`/`reusedSourceByPath` for the pass (`:1824,:2306`), but everything outside that map re-reads: `CooperativeCodegen.reconcileMembers` (previous + canonical parse per emitted file, `:300-330`), `MetadataLocations.readCandidate` (artifact read-back parse, `:358`), `ViewInterfaceGenerator` (view file re-parse, `:131-136`), `EntityRulesValidator` (a second full-tree walk + parse of the same invocation, `:113-131`), `--check` (tree copy + `readJavaTree` twice, `:2022-2043`).
-- [ ] T14 hipster-ioc — no cache at all: `IocGeneration.index` (`:168-188`) re-reads and re-parses the whole tree every run even…
+- [x] T14 hipster-ioc — no cache at all: `IocGeneration.index` (`:168-188`) re-reads and re-parses the whole tree every run even… — done 2026-12-13 verified
   detail: hipster-ioc — no cache at all: `IocGeneration.index` (`:168-188`) re-reads and re-parses the whole tree every run even though the engine's `MetadataCache.consume` exists for exactly this ("consume one source file into index: cached entry when current, else parse and store"); `SourceSlice.read` re-reads and re-hashes the same file per relation (`engine/index/SourceSlice.java:63-99`); `writeIfChanged` (`:294`) re-reads each impl file after reconciliation already read it.
-- [ ] T15 `SourceReader` — the declared single read entry point (`engine/source/SourceReader.java`): `read(Path)`,…
+- [x] T15 `SourceReader` — the declared single read entry point (`engine/source/SourceReader.java`): `read(Path)`,… — done 2026-12-13 verified
   detail: `SourceReader` — the declared single read entry point (`engine/source/SourceReader.java`): `read(Path)`, `readText(String)`, `readSourceText(String)`, with the two-channel verdict (`readable()` + `problemsIn`). A store wraps it without displacing any call site.
-- [ ] T16 The DEC-041 fact layer — `FileMetadata` (per-file facts + checksum + ranges; "no source text is stored"),…
+- [x] T16 The DEC-041 fact layer — `FileMetadata` (per-file facts + checksum + ranges; "no source text is stored"),… — done 2026-12-13 verified
   detail: The DEC-041 fact layer — `FileMetadata` (per-file facts + checksum + ranges; "no source text is stored"), `MetadataCache` (the tiered stat→WyHash→re-parse reuse gate, per-file JSON under `.jcodebuddy/cache/`, self-healing, with counters that prove a warm rebuild parsed nothing), `Staleness` (verdict-only gate: `UNKNOWN/UNCHANGED/TOUCHED/STALE`). This is the durable cross-pass layer — it stores facts, never text or trees, and the in-memory store composes with it rather than replacing it.
-- [ ] T17 `ClassIndex` / `classes.json` — the per-type model: one row per FQN (path, kind, modifiers, line, size, WyHash…
+- [x] T17 `ClassIndex` / `classes.json` — the per-type model: one row per FQN (path, kind, modifiers, line, size, WyHash… — done 2026-12-13 verified
   detail: `ClassIndex` / `classes.json` — the per-type model: one row per FQN (path, kind, modifiers, line, size, WyHash checksum), sidecars `imports.json`/`mtimes.json`, extended tables (`type-refs`, `type-uses`, `artifacts`, `packages`, `modules`). Written in production by `EntityMetadataGenerator` (`:2259-2262`), `IocGeneration` (`:170`) and devrig's `MetadataAnalysis` (`:45`); read by `IndexTypeResolver`, `MetadataQuery`, hipster-ioc's `ContextReader`, `IndexMetadataProvider`, and the JS/Java report readers (markdown-view, entity-html, webview). Note the asymmetry: hipster-sql does not use `ClassIndex` at all — its discovery is its own walk — while hipster-ioc's generator "parses nothing" and reads the index.
-- [ ] T18 `Freshness` (`engine/fresh/`) — a ready-made change-notification vocabulary (`ChangeKind`, affected rows,…
+- [x] T18 `Freshness` (`engine/fresh/`) — a ready-made change-notification vocabulary (`ChangeKind`, affected rows,… — done 2026-12-13 verified
   detail: `Freshness` (`engine/fresh/`) — a ready-made change-notification vocabulary (`ChangeKind`, affected rows, dependents-by-relation, `SAFE/STALE/UNKNOWN`, `FreshnessListener`) with zero production callers; `EngineHasNoWatcherTest` guards "the engine takes no watcher — the host observes a file and reports it". A central store should emit through this vocabulary, not invent a second one.
-- [ ] T19 The generator-facing SPI — `ProjectGenerator`/`ProjectContext`/`TypeResolver`/`TypeDefinition` ("metadata in, code…
+- [>] T19 The generator-facing SPI — `ProjectGenerator`/`ProjectContext`/`TypeResolver`/`TypeDefinition` ("metadata in, code… — doing
   detail: The generator-facing SPI — `ProjectGenerator`/`ProjectContext`/`TypeResolver`/`TypeDefinition` ("metadata in, code out"); `IndexTypeResolver` demonstrates the target behaviour: "It reads the model and nothing else. No file is opened, no source is parsed and no classpath is consulted here." A source store lets the *pass* side feed those seams incrementally instead of each generator re-deriving them. (And note the existing cross-module seam worth promoting in the same breath: hipster-ioc already imports `CooperativeCodegen`/`DivergenceReporter` from the entity package — the shared writer helpers live in the wrong module today.)
 - [ ] T20 The coordination shape already exists — in devrig, private. `DevRig` is a facade over `AutomationEngine` (a registry…
   detail: The coordination shape already exists — in devrig, private. `DevRig` is a facade over `AutomationEngine` (a registry of named `Transformation`s — text in, text out — with reading and writing deliberately separate: `apply` never writes, `applyInPlace` writes only when the text changed) and `BatchProcessor` (the one place concurrency lives); `applyAllSequential` already chains transformations over one file in memory — "the file is read once … and only the last output is a candidate for writing." Around it: `SourceFiles` (the policy walker), a `runner/` package (`MetadataAnalysisRunner`, `InMemoryMetadataCacheProvider` — a hash-and-path-keyed `MetadataProvider`), and per-generator coordination (`watch/WatchedRegeneration`, `ioc/IocRegeneration`, `entity/EntityRegenerationWatcher`). This is the shape the maintainer's "core runner that coordinates the builders" generalizes — and DEC-W003's promotion rule (the generator SPI moved out of devrig the same way) is the mechanism: the coordination becomes a building block, and each project's devrig composes it with its own generators.
@@ -608,16 +608,17 @@ detail: The boundary tests that must stay green throughout: `WatcherBoundaryTest
 
 next: Start T75: The boundary tests that must stay green throughout: `WatcherBoundaryTest` (no production writer, no `WatchService`),…
 
-## T7 — current task
+## T19 — current task
 goal: Implement the plan for central-source-access-for-the-code-generators
 accepts:
 - the verification note is recorded in the plan — `node -e "process.exit(require('fs').readFileSync('plan/plan.md','utf8').includes('Re-verified 2026-12-13')?0:1)"`
 - the commit the note cites as T1's captured output exists — `git -C . log --oneline -1 5d0a758`
 done:
 open:
+- T19 §3 SPI bullet verified (T1 survey agent + first-hand spot-checks): CONFIRMED — ProjectGenerator/ProjectContext/CodeContext(+Impl)/CodeGenerator in engine/codegen (TypeResolver/TypeDefinition in engine/query per promotion history); IndexTypeResolver quote verbatim :20; hipster-ioc's CooperativeCodegen/DivergenceReporter imports first-hand confirmed in 4 main files + 1 test (wrong-module helpers, promotion candidate); IoMode step-2 foundation visible in codegen/. Accepts: both green first run.
 decisions:
 evidence:
-next: Start T7: `EnumCompactionCli`, `UnifiedDiff` (hipster-entity, `validation/:138,146,168`)
+next: Start T19: The generator-facing SPI — `ProjectGenerator`/`ProjectContext`/`TypeResolver`/`TypeDefinition` ("metadata in, code…
 
 ## Open questions
 - [ ] Q1 scripts/lib/file-walk/README.md:46-53 still says the Java counterpart is "deliberately not implemented yet" — stale since SourceLister landed (f3ec1a4); one-line fix, deferred out of T1's read-only scope — needs human
@@ -676,67 +677,91 @@ next: Start T7: `EnumCompactionCli`, `UnifiedDiff` (hipster-entity, `validation/
     {
       "id": "T7",
       "title": "`EnumCompactionCli`, `UnifiedDiff` (hipster-entity, `validation/:138,146,168`)",
-      "state": "doing"
+      "state": "done",
+      "verified": true,
+      "at": "2026-12-13"
     },
     {
       "id": "T8",
       "title": "`IocGeneration.javaFiles` (hipster-ioc, `:279`)",
-      "state": "todo"
+      "state": "done",
+      "verified": true,
+      "at": "2026-12-13"
     },
     {
       "id": "T9",
       "title": "`SourceFiles.findJavaFiles` (devrig, `automation/SourceFiles.java:59`)",
-      "state": "todo"
+      "state": "done",
+      "verified": true,
+      "at": "2026-12-13"
     },
     {
       "id": "T10",
       "title": "`MetadataCache` / `Staleness` (engine, `index/:263,164`)",
-      "state": "todo"
+      "state": "done",
+      "verified": true,
+      "at": "2026-12-13"
     },
     {
       "id": "T11",
       "title": "`ProjectIndexer` (jcodebuddy-compile-plan, `:1030`)",
-      "state": "todo"
+      "state": "done",
+      "verified": true,
+      "at": "2026-12-13"
     },
     {
       "id": "T12",
       "title": "hipster-sql — one pass opens each source file twice (`EntityDiscovery.read`: `Files.lines` first line for the F3…",
-      "state": "todo"
+      "state": "done",
+      "verified": true,
+      "at": "2026-12-13"
     },
     {
       "id": "T13",
       "title": "hipster-entity — the walk keeps text in `ParsedUnit`/`reusedSourceByPath` for the pass (`:1824,:2306`), but everything…",
-      "state": "todo"
+      "state": "done",
+      "verified": true,
+      "at": "2026-12-13"
     },
     {
       "id": "T14",
       "title": "hipster-ioc — no cache at all: `IocGeneration.index` (`:168-188`) re-reads and re-parses the whole tree every run even…",
-      "state": "todo"
+      "state": "done",
+      "verified": true,
+      "at": "2026-12-13"
     },
     {
       "id": "T15",
       "title": "`SourceReader` — the declared single read entry point (`engine/source/SourceReader.java`): `read(Path)`,…",
-      "state": "todo"
+      "state": "done",
+      "verified": true,
+      "at": "2026-12-13"
     },
     {
       "id": "T16",
       "title": "The DEC-041 fact layer — `FileMetadata` (per-file facts + checksum + ranges; \"no source text is stored\"),…",
-      "state": "todo"
+      "state": "done",
+      "verified": true,
+      "at": "2026-12-13"
     },
     {
       "id": "T17",
       "title": "`ClassIndex` / `classes.json` — the per-type model: one row per FQN (path, kind, modifiers, line, size, WyHash…",
-      "state": "todo"
+      "state": "done",
+      "verified": true,
+      "at": "2026-12-13"
     },
     {
       "id": "T18",
       "title": "`Freshness` (`engine/fresh/`) — a ready-made change-notification vocabulary (`ChangeKind`, affected rows,…",
-      "state": "todo"
+      "state": "done",
+      "verified": true,
+      "at": "2026-12-13"
     },
     {
       "id": "T19",
       "title": "The generator-facing SPI — `ProjectGenerator`/`ProjectContext`/`TypeResolver`/`TypeDefinition` (\"metadata in, code…",
-      "state": "todo"
+      "state": "doing"
     },
     {
       "id": "T20",
@@ -1020,17 +1045,19 @@ next: Start T7: `EnumCompactionCli`, `UnifiedDiff` (hipster-entity, `validation/
     }
   ],
   "current": {
-    "id": "T7",
+    "id": "T19",
     "goal": "Implement the plan for central-source-access-for-the-code-generators",
     "accepts": [
       "the verification note is recorded in the plan — `node -e \"process.exit(require('fs').readFileSync('plan/plan.md','utf8').includes('Re-verified 2026-12-13')?0:1)\"`",
       "the commit the note cites as T1's captured output exists — `git -C . log --oneline -1 5d0a758`"
     ],
     "done": [],
-    "open": [],
+    "open": [
+      "T19 §3 SPI bullet verified (T1 survey agent + first-hand spot-checks): CONFIRMED — ProjectGenerator/ProjectContext/CodeContext(+Impl)/CodeGenerator in engine/codegen (TypeResolver/TypeDefinition in engine/query per promotion history); IndexTypeResolver quote verbatim :20; hipster-ioc's CooperativeCodegen/DivergenceReporter imports first-hand confirmed in 4 main files + 1 test (wrong-module helpers, promotion candidate); IoMode step-2 foundation visible in codegen/. Accepts: both green first run."
+    ],
     "decisions": [],
     "evidence": [],
-    "next": "Start T7: `EnumCompactionCli`, `UnifiedDiff` (hipster-entity, `validation/:138,146,168`)"
+    "next": "Start T19: The generator-facing SPI — `ProjectGenerator`/`ProjectContext`/`TypeResolver`/`TypeDefinition` (\"metadata in, code…"
   }
 }
 ```
