@@ -1,37 +1,23 @@
 package hr.hrg.jetbrains.jcodebuddy.incremental;
 
-import com.intellij.codeInsight.daemon.DaemonCodeAnalyzer;
 import com.intellij.notification.NotificationGroupManager;
 import com.intellij.notification.NotificationType;
 import com.intellij.openapi.Disposable;
 import com.intellij.openapi.application.ApplicationManager;
-import com.intellij.openapi.components.PathMacroManager;
 import com.intellij.openapi.components.Service;
 import com.intellij.openapi.diagnostic.Logger;
 import com.intellij.openapi.module.Module;
-import com.intellij.openapi.module.ModuleManager;
 import com.intellij.openapi.project.Project;
-import com.intellij.openapi.roots.CompilerModuleExtension;
-import com.intellij.openapi.roots.ContentEntry;
 import com.intellij.openapi.roots.ModuleRootEvent;
 import com.intellij.openapi.roots.ModuleRootListener;
 import com.intellij.openapi.roots.ModuleRootManager;
-import com.intellij.openapi.roots.OrderEnumerator;
-import com.intellij.openapi.roots.OrderRootType;
-import com.intellij.openapi.roots.SourceFolder;
-import com.intellij.openapi.util.Computable;
-import com.intellij.openapi.vfs.LocalFileSystem;
-import com.intellij.openapi.vfs.VfsUtilCore;
 import com.intellij.openapi.vfs.VirtualFile;
-import com.intellij.openapi.vfs.VirtualFileFilter;
 import com.intellij.problems.WolfTheProblemSolver;
 import com.intellij.util.messages.MessageBusConnection;
 import hr.hrg.jcodebuddy.compile.CountingNameEnvironment;
 import hr.hrg.jcodebuddy.compile.EcjIncrementalCompiler;
-import hr.hrg.jcodebuddy.watch.FsMetaClient;
 import hr.hrg.jcodebuddy.watch.FsMetaDaemonDiscovery;
 import hr.hrg.jcodebuddy.watch.FsMetaDaemonWatch;
-import hr.hrg.jcodebuddy.watch.PathFilter;
 import hr.hrg.jcodebuddy.watch.WatchBatch;
 import org.eclipse.jdt.internal.compiler.classfmt.ClassFileReader;
 import org.eclipse.jdt.internal.compiler.classfmt.ClassFormatException;
@@ -41,15 +27,10 @@ import org.jetbrains.annotations.NotNull;
 
 import java.io.File;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Comparator;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -58,10 +39,8 @@ import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
-import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -84,42 +63,35 @@ import java.util.stream.Stream;
  * <p>The fs-meta subscription can be paused independently of the compile loop ({@link #pauseWatch()} and
  * {@link #resumeWatch()}), which is what lets an external Maven run rewrite sources and class outputs
  * without this loop compiling each file as it appears.</p>
+ *
+ * <p>The diagnose checks live in {@link DiagnoseTool}, which reads this service through its package-private
+ * members; that seam is deliberate — one answer per question, no second copy of the logic.</p>
  */
 @Service(Service.Level.PROJECT)
 public final class IncrementalBuildService implements Disposable {
 
     private static final Logger LOG = Logger.getInstance(IncrementalBuildService.class);
-    private static final Pattern DIAGNOSTIC = Pattern.compile("^(.+):(\\d+)\\s{2}(.*)$");
 
-    private final Project project;
+    final Project project;
     /** Source of the Problems tool window's Project Errors entries; independent of the Wolf solver below. */
-    private final ProblemsViewBridge problemsView;
-    private final IncrementalDiagnosticsService diagnostics;
+    final ProblemsViewBridge problemsView;
+    final IncrementalDiagnosticsService diagnostics;
     private final IncrementalLogService logService;
+    /** Publishes each pass's output to the diagnostics store, the views and the log; see its class. */
+    private final DiagnosticsPublisher publisher = new DiagnosticsPublisher(this);
+    /** Reads the IDE's imported module model — source roots, outputs and classpaths; see its class. */
+    final ModuleModelReader model = new ModuleModelReader(this);
+    /** Owns the fs-meta subscription lifecycle — discovery, subscribe, pause, retry, health, marker; see its class. */
+    private final WatchCoordinator coordinator = new WatchCoordinator(this);
+    /** The identity of the class files this compiler wrote, and their lifecycle; see its class. */
+    private final ClassOutputStore classOutputs = new ClassOutputStore(this);
+    /** Detects POM-versus-model drift and coordinates the one IDE Maven reload the plugin performs; see its class. */
+    private final MavenReloadCoordinator reloader = new MavenReloadCoordinator(this);
     private final JcodeBuddySettings settings;
     private final IncrementalToolSocket toolSocket;
     private final Object lifecycle = new Object();
     private final MessageBusConnection busConnection;
     private final AtomicBoolean rootsRefreshPending = new AtomicBoolean();
-    private final AtomicBoolean watchRetryPending = new AtomicBoolean();
-    private final AtomicInteger watchRetrySeconds = new AtomicInteger(2);
-    private final AtomicBoolean watchFailureNotified = new AtomicBoolean();
-    private final AtomicBoolean fsMetaSetupNotified = new AtomicBoolean();
-    /** Set by <b>Stop Watch</b>: no subscription is opened and no new batch is read until <b>Start Watch</b>. */
-    private final AtomicBoolean watchPaused = new AtomicBoolean();
-    private final AtomicBoolean pausedSkipLogged = new AtomicBoolean();
-    /** Watches the subscription itself: a dead reader is restarted, and every reconnect is logged. */
-    private final ScheduledExecutorService watchHealth = Executors.newSingleThreadScheduledExecutor(task -> {
-        Thread thread = new Thread(task, "jcodebuddy-fsmeta-health");
-        thread.setDaemon(true);
-        return thread;
-    });
-    private long seenReconnects;
-    private final ScheduledExecutorService watchRetry = Executors.newSingleThreadScheduledExecutor(task -> {
-        Thread thread = new Thread(task, "jcodebuddy-fsmeta-retry");
-        thread.setDaemon(true);
-        return thread;
-    });
     private volatile ExecutorService worker;
 
     private final AtomicBoolean started = new AtomicBoolean();
@@ -131,7 +103,7 @@ public final class IncrementalBuildService implements Disposable {
      * name. A failure recorded only as "this file failed" is invisible in the Problems view and a placeholder in the
      * listing; the raw messages are the one thing that always exists.
      */
-    private volatile List<String> lastCompileErrors = List.of();
+    volatile List<String> lastCompileErrors = List.of();
     /** The raw messages recorded while a pass runs; copied to {@link #lastCompileErrors} when it ends. */
     private final List<String> passErrors = java.util.Collections.synchronizedList(new ArrayList<>());
 
@@ -144,10 +116,8 @@ public final class IncrementalBuildService implements Disposable {
     public boolean lastBuildOk() {
         return lastBuildOk;
     }
-    private volatile Path projectRoot;
-    private volatile Path daemonRoot;
-    private volatile Path daemonSocket;
-    private volatile List<SourceRoot> sourceRoots = List.of();
+    volatile Path projectRoot;
+    volatile List<SourceRoot> sourceRoots = List.of();
     private volatile Map<Path, EcjIncrementalCompiler> compilers = Map.of();
     /**
      * A clean rebuild runs as a cold build: every output was deleted, every class is written back, and no persisted
@@ -165,53 +135,15 @@ public final class IncrementalBuildService implements Disposable {
     }
 
     /** Each group's effective classpath, so a parallel chunk compiles in the same environment. */
-    private volatile Map<Path, String> classpathByRoot = Map.of();
+    volatile Map<Path, String> classpathByRoot = Map.of();
 
     /** The union classpath of the last compiler build, used by Diagnose. */
-    private volatile List<String> unionClasspath = List.of();
-    private volatile FsMetaDaemonWatch watch;
-    /** Serialises the subscription lifecycle: creating, replacing and closing a watch cannot interleave. */
-    private final Object watchLock = new Object();
-
-    /**
-     * Batches are delivered to these as they arrive, on the reader thread, so a consumer must be quick.
-     *
-     * <p>The VFS watcher is one: it used to open its own socket to the same daemon, which made one IDE look like two
-     * clients. There is one stream per daemon root and every consumer reads it.</p>
-     */
-    private final java.util.List<java.util.function.Consumer<WatchBatch>> batchConsumers =
-            new java.util.concurrent.CopyOnWriteArrayList<>();
-    /** The subscriptions that are running, by daemon root, so another component can join one instead of opening its own. */
-    private static final Map<Path, IncrementalBuildService> ACTIVE = new java.util.concurrent.ConcurrentHashMap<>();
-    private final Set<Path> failedFiles = java.util.concurrent.ConcurrentHashMap.newKeySet();
-    /** Modules already reported for having no compiler output, so a roots refresh warns once. */
-    private final Set<String> missingOutputModules = java.util.concurrent.ConcurrentHashMap.newKeySet();
-    private volatile long lastAppliedBatch = -1;
+    volatile List<String> unionClasspath = List.of();
+    final Set<Path> failedFiles = java.util.concurrent.ConcurrentHashMap.newKeySet();
     /** The files behind the most recent pass's counts, kept for the on-demand <b>Dump Changed</b>. */
-    /**
-     * The identity of every class file this compiler wrote, keyed by absolute path.
-     *
-     * <p>Only this compiler's output belongs here. Another tool's classes (Maven after a clean, an annotation
-     * processor) are deliberately absent: then a stored hash that no longer matches the disk means exactly one thing -
-     * our bytes were replaced - which is what Rebuild All (ECJ) verifies. Recording other tools' hashes as ours is
-     * what once made a Maven overwrite invisible.</p>
-     */
-    private final Map<String, String> ownClassHashes = new java.util.concurrent.ConcurrentHashMap<>();
-
-    /** Set by a full compile: it is the one pass that can leave entries for class files that no longer exist. */
-    private volatile boolean pruneOwnStore;
-
-    /** The last clean rebuild's class deletion, split by whether this build can regenerate the class. */
-    private int deletedClassCount;
-    private int keptForeignClassCount;
-
     private volatile PassReport lastPass;
-    private static final DateTimeFormatter PASS_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
-    /** How many entries of each bucket the dump prints into the log; the file gets all of them. */
-    private static final int DUMP_LOG_LINES = 200;
-    private volatile String sourceSignature = "";
+    volatile String sourceSignature = "";
     private volatile String classpathSignature = "";
-    private volatile BatchStateStore batchState;
     private volatile DiagnosticStateStore diagnosticState;
     private volatile CompiledHashStore hashStore;
     private volatile Map<Path, String> compiledHashes = Map.of();
@@ -262,7 +194,7 @@ public final class IncrementalBuildService implements Disposable {
                 return thread;
             });
             worker.submit(this::initialize);
-            watchHealth.scheduleWithFixedDelay(this::checkWatchHealth, 20, 20, TimeUnit.SECONDS);
+            coordinator.scheduleHealth();
             applyToolSocketState();
         }
     }
@@ -323,10 +255,7 @@ public final class IncrementalBuildService implements Disposable {
             if (tally.ok) {
                 publishStageOutputs(tally);
                 fullCompileRequired = false;
-                long head = daemonSocket == null ? -1 : queryHead(daemonSocket);
-                FsMetaDaemonWatch currentWatch = watch;
-                saveMarker(head >= 0 ? head
-                        : currentWatch == null ? -1 : currentWatch.lastAppliedBatch());
+                coordinator.saveMarkerFromDaemon();
             } else {
                 fullCompileRequired = true;
             }
@@ -360,6 +289,21 @@ public final class IncrementalBuildService implements Disposable {
                 return;
             }
             log(message);
+            // Only a clean rebuild pays for the POM-versus-model comparison: it is about to delete every output, so
+            // compiling against a model that lags a POM edit would be destructive AND noisy (measured: POM
+            // jetty-version 12.1.13, model Jetty 9.4.56, 119 bogus errors). Regular incremental and Rebuild All
+            // passes stay exactly as fast as before; they already tolerate a POM change the way they always have.
+            if (clean && reloader.reloadNeeded()) {
+                log("A POM change or unresolved types from the previous pass suggest the IDE Maven model is behind "
+                        + "the project; reloading it before the clean rebuild");
+                boolean updated = reloader.reloadAndWait(10_000);
+                if (updated) {
+                    log("IDE Maven model updated; continuing with Clean Rebuild");
+                } else {
+                    log("The IDE Maven reload did not change the classpath within 20s; continuing the clean "
+                            + "rebuild — if the compile reports missing types, reload the Maven project manually");
+                }
+            }
             long startedAt = System.nanoTime();
             // A requested rebuild is one batch; only the ordinary "unchanged files" path uses the pairs.
             singleBatchPass = !clean;
@@ -401,7 +345,7 @@ public final class IncrementalBuildService implements Disposable {
                 }
             }
             Map<String, String> previousClasses = Map.of();
-        pruneOwnStore = true;
+            classOutputs.markForPrune();
             if (clean) {
                 // The point of a clean build is to prove every class was rebuilt AND that rebuilding it
                 // reproduces the same bytes. So the previous output is hashed before it is deleted, and
@@ -409,7 +353,7 @@ public final class IncrementalBuildService implements Disposable {
                 // output stamps stay valid, because the same sources still produce the same outputs.
                 previousClasses = classHashes();
                 log("Clean rebuild: snapshotted " + previousClasses.size() + " class file hash(es), deleted "
-                        + deleteClassOutputs() + " class file(s), kept " + keptForeignClassCount
+                        + deleteClassOutputs() + " class file(s), kept " + classOutputs.keptForeignClassCount()
                         + " produced by another tool (no source in this build)");
             }
             boolean wasCold = coldBuild;
@@ -459,9 +403,7 @@ public final class IncrementalBuildService implements Disposable {
             long elapsedMillis = (System.nanoTime() - startedAt) / 1_000_000L;
             if (tally.ok) {
                 fullCompileRequired = false;
-                long head = daemonSocket == null ? -1 : queryHead(daemonSocket);
-                FsMetaDaemonWatch currentWatch = watch;
-                saveMarker(head >= 0 ? head : currentWatch == null ? -1 : currentWatch.lastAppliedBatch());
+                coordinator.saveMarkerFromDaemon();
             } else {
                 fullCompileRequired = true;
             }
@@ -533,7 +475,7 @@ public final class IncrementalBuildService implements Disposable {
      * its stages in {@code .fs-meta/build.json}.</p>
      */
     private void publishStageOutputs(Tally tally) {
-        FsMetaDaemonWatch current = watch;
+        FsMetaDaemonWatch current = coordinator.currentWatch();
         if (current == null || projectRoot == null || tally == null) {
             return;
         }
@@ -588,65 +530,18 @@ public final class IncrementalBuildService implements Disposable {
         }
     }
 
-    private Path classHashFile() {
-        return cacheDir().resolve("class-hashes.tsv");
-    }
-
-    /** Writes the identity of the classes this compiler wrote; no walk, no reads. */
+    /** Writes the identity of the classes this compiler wrote; see {@link ClassOutputStore#saveOwnClassHashes()}. */
     private int saveOwnClassHashes() {
-        Map<String, String> hashes = Map.copyOf(ownClassHashes);
-        StringBuilder text = new StringBuilder();
-        for (Map.Entry<String, String> entry : hashes.entrySet()) {
-            text.append(entry.getValue()).append('\t').append(entry.getKey()).append('\n');
-        }
-        try {
-            Files.createDirectories(cacheDir());
-            Files.writeString(classHashFile(), text, java.nio.charset.StandardCharsets.UTF_8);
-            return hashes.size();
-        } catch (IOException failed) {
-            log("Class hash state not saved: " + failed.getMessage());
-        }
-        return 0;
+        return classOutputs.saveOwnClassHashes();
     }
 
-    /**
-     * Forgets the classes a source produced, because the source and its class files are gone.
-     *
-     * <p>Deleting by name is what keeps the store exact without a walk: the entries are the classes under the source's
-     * package in its own output, nested classes included.</p>
-     */
+    /** Forgets the classes a source produced; see {@link ClassOutputStore#forgetClassesOf(Path)}. */
     private void forgetClassesOf(Path source) {
-        SourceRoot root = rootFor(source);
-        if (root == null || !source.startsWith(root.root())) {
-            return;
-        }
-        String relative = root.root().relativize(source).toString().replace('\\', '/');
-        if (!relative.endsWith(".java")) {
-            return;
-        }
-        String typePath = relative.substring(0, relative.length() - ".java".length());
-        String prefix = root.output().toAbsolutePath().normalize().toString() + File.separator
-                + typePath.replace('/', File.separatorChar);
-        ownClassHashes.keySet().removeIf(path -> path.equals(prefix + ".class") || path.startsWith(prefix + "$"));
+        classOutputs.forgetClassesOf(source);
     }
 
-    private Map<String, String> storedClassHashes() {
-        Map<String, String> hashes = new LinkedHashMap<>();
-        Path file = classHashFile();
-        if (!Files.isRegularFile(file)) {
-            return hashes;
-        }
-        try {
-            for (String line : Files.readAllLines(file, java.nio.charset.StandardCharsets.UTF_8)) {
-                int tab = line.indexOf('\t');
-                if (tab > 0) {
-                    hashes.put(line.substring(tab + 1), line.substring(0, tab));
-                }
-            }
-        } catch (IOException unreadable) {
-            return Map.of();
-        }
-        return hashes;
+    Map<String, String> storedClassHashes() {
+        return classOutputs.storedClassHashes();
     }
 
     /**
@@ -687,209 +582,41 @@ public final class IncrementalBuildService implements Disposable {
         return answer;
     }
 
-    /** The WyHash identity (AGENTS.md § 0.1) of every {@code .class} under the module outputs, keyed by path. */
-    private Map<String, String> classHashes() {
-        Map<String, String> hashes = new LinkedHashMap<>();
-        for (List<SourceRoot> group : sourceGroups()) {
-            Path output = group.get(0).output();
-            if (!Files.isDirectory(output)) {
-                continue;
-            }
-            try (Stream<Path> walk = Files.walk(output)) {
-                for (Path path : walk.filter(candidate -> candidate.toString().endsWith(".class")).toList()) {
-                    try {
-                        hashes.put(path.toAbsolutePath().normalize().toString(), CompiledHashStore.hash(path));
-                    } catch (IOException unreadable) {
-                        // A class file that cannot be read is simply not part of the comparison.
-                    }
-                }
-            } catch (IOException ignored) {
-                // An unreadable output contributes nothing.
-            }
-        }
-        return hashes;
+    Map<String, String> classHashes() {
+        return classOutputs.classHashes();
     }
 
     /** How the freshly compiled classes compare with the snapshot taken before the clean rebuild. */
     private String compareClassHashes(Map<String, String> previous) {
-        Map<String, String> current = classHashes();
-        int identical = 0;
-        int different = 0;
-        int fresh = 0;
-        int missing = 0;
-        for (Map.Entry<String, String> entry : current.entrySet()) {
-            String before = previous.get(entry.getKey());
-            if (before == null) {
-                fresh++;
-            } else if (before.equals(entry.getValue())) {
-                identical++;
-            } else {
-                different++;
-            }
-        }
-        for (String path : previous.keySet()) {
-            if (!current.containsKey(path)) {
-                missing++;
-            }
-        }
-        return identical + " class file(s) identical to the previous output, " + different + " differ, "
-                + fresh + " new, " + missing + " not produced";
+        return classOutputs.compareClassHashes(previous);
     }
 
-    /**
-     * Whether any module output was written by something other than this plugin since it last compiled —
-     * normally a Maven build. Source hashes cannot see that, so the incremental path would otherwise skip it.
-     */
+    /** Whether any module output was written by something other than this plugin since it last compiled. */
     private boolean outputsChangedExternally() {
-        if (projectRoot == null) {
-            return false;
-        }
-        OutputStampStore store = new OutputStampStore(projectRoot);
-        Map<String, String> saved = store.load();
-        for (List<SourceRoot> group : sourceGroups()) {
-            Path output = group.get(0).output();
-            String current = outputSignature(output);
-            String previous = saved.get(output.toAbsolutePath().normalize().toString());
-            if (previous != null && !previous.equals(current)) {
-                log("Class output changed outside the plugin: " + output + " (was " + previous + ", now "
-                        + current + ")");
-                return true;
-            }
-        }
-        return false;
+        return classOutputs.outputsChangedExternally();
     }
 
     /** File count plus newest modification time of the {@code .class} files in an output directory. */
-    private static String outputSignature(Path output) {
-        if (!Files.isDirectory(output)) {
-            return "absent";
-        }
-        int count = 0;
-        long newest = 0;
-        try (Stream<Path> walk = Files.walk(output)) {
-            for (Path path : walk.toList()) {
-                if (!path.toString().endsWith(".class") || !Files.isRegularFile(path)) {
-                    continue;
-                }
-                count++;
-                try {
-                    newest = Math.max(newest, Files.getLastModifiedTime(path).toMillis());
-                } catch (IOException ignored) {
-                    // A file that vanished mid-walk simply does not contribute.
-                }
-            }
-        } catch (IOException unreadable) {
-            return "unreadable";
-        }
-        return count + "|" + newest;
+    static String outputSignature(Path output) {
+        return ClassOutputStore.outputSignature(output);
     }
 
-    /** Records the outputs as this plugin left them, so the next rebuild can tell an external write apart. */
+    /** Records the outputs as this plugin left them; see {@link ClassOutputStore#rememberOutputStamps()}. */
     private void rememberOutputStamps() {
-        if (projectRoot == null) {
-            return;
-        }
-        Map<String, String> stamps = new LinkedHashMap<>();
-        for (List<SourceRoot> group : sourceGroups()) {
-            Path output = group.get(0).output().toAbsolutePath().normalize();
-            stamps.put(output.toString(), outputSignature(output));
-        }
-        new OutputStampStore(projectRoot).save(stamps);
-        // Written with the stamps, never apart from them. No walk: the entries came from the writer, so this is a map
-        // write and the file write. The duration is logged so the cost stays a number in the build log.
-        if (pruneOwnStore) {
-            pruneOwnStore = false;
-            int before = ownClassHashes.size();
-            ownClassHashes.keySet().removeIf(path -> !Files.isRegularFile(Path.of(path)));
-            int pruned = before - ownClassHashes.size();
-            if (pruned > 0) {
-                log("Class hash store: forgot " + pruned + " class file(s) that no longer exist");
-            }
-        }
-        long storeStart = System.nanoTime();
-        int stored = saveOwnClassHashes();
-        log("Class hash store: " + stored + " class file(s) in "
-                + ((System.nanoTime() - storeStart) / 1_000_000L) + "ms");
+        classOutputs.rememberOutputStamps();
     }
-    /** Deletes every {@code .class} under the module outputs; resources and directories stay. */
-    /**
-     * Deletes the class files this build can regenerate, and keeps the ones it cannot.
-     *
-     * <p>A clean rebuild means "as if this compiler had never run", not "as if no compiler had run". An annotation
-     * processor (Dagger, for example) writes classes whose sources are not one of our source roots, so deleting them
-     * removes the only copy and nothing here can put it back: the next compile of a dependent unit then fails with
-     * "cannot be resolved" for a type that Maven had produced. A class is deletable when a source that would produce it
-     * exists in one of the roots of the same output group; the rest are left to the tool that owns them.</p>
-     */
+
+    /** Deletes the class files this build can regenerate, and keeps the ones it cannot. */
     private int deleteClassOutputs() {
-        deletedClassCount = 0;
-        keptForeignClassCount = 0;
-        for (List<SourceRoot> group : sourceGroups()) {
-            Path output = group.get(0).output();
-            if (!Files.isDirectory(output)) {
-                continue;
-            }
-            try (Stream<Path> walk = Files.walk(output)) {
-                for (Path path : walk.filter(candidate -> candidate.toString().endsWith(".class")).toList()) {
-                    if (!hasRegeneratingSource(path, group)) {
-                        keptForeignClassCount++;
-                        continue;
-                    }
-                    try {
-                        if (Files.deleteIfExists(path)) {
-                            deletedClassCount++;
-                            ownClassHashes.remove(path.toAbsolutePath().normalize().toString());
-                        }
-                    } catch (IOException ignored) {
-                        // A locked class file is skipped; the compile overwrites it anyway.
-                    }
-                }
-            } catch (IOException ignored) {
-                // An unreadable output directory contributes nothing.
-            }
-        }
-        return deletedClassCount;
+        return classOutputs.deleteClassOutputs();
     }
 
     /** Whether a source in {@code group} would produce this class file, so deleting it loses nothing. */
-    private boolean hasRegeneratingSource(Path classFile, List<SourceRoot> group) {
-        Path output = group.get(0).output();
-        String key;
-        try {
-            key = output.relativize(classFile).toString().replace('\\', '/');
-        } catch (IllegalArgumentException outside) {
-            return false;
-        }
-        if (!key.endsWith(".class")) {
-            return false;
-        }
-        key = key.substring(0, key.length() - ".class".length());
-        int nested = key.indexOf('$');
-        if (nested >= 0) {
-            key = key.substring(0, nested);
-        }
-        int slash = key.lastIndexOf('/');
-        String directory = slash < 0 ? "" : key.substring(0, slash);
-        String fileName = key.substring(slash + 1) + ".java";
-        for (SourceRoot root : group) {
-            Path candidate = directory.isEmpty()
-                    ? root.root().resolve(fileName)
-                    : root.root().resolve(directory).resolve(fileName);
-            if (Files.isRegularFile(candidate)) {
-                return true;
-            }
-        }
-        return false;
+    boolean hasRegeneratingSource(Path classFile, List<SourceRoot> group) {
+        return classOutputs.hasRegeneratingSource(classFile, group);
     }
 
-    /**
-     * Checks the build's state against the disk and reports every inconsistency it can prove.
-     *
-     * <p>This is the regression net for the failures this project has already hit. Each check asks a question whose
-     * answer was once wrong: does the class-hash store describe the classes on disk, does every recorded source exist,
-     * do the output stamps match, is a kept class really one we cannot regenerate, and does the Problems view agree
-     * with the compiler's own diagnostics. It only reads; nothing here repairs anything.</p>
-     */
+    /** Checks the build's state against the disk on the worker thread; the checks live in {@link DiagnoseTool}. */
     public void diagnose() {
         if (!settings.isEnabled()) {
             notify("Enable JCodeBuddy Incremental Build for this project before diagnosing it.",
@@ -901,315 +628,7 @@ public final class IncrementalBuildService implements Disposable {
     }
 
     private void runDiagnose() {
-        List<String> report = new ArrayList<>();
-        int findings = 0;
-        report.add("JCodeBuddy diagnose " + LocalDateTime.now().format(DateTimeFormatter.ISO_LOCAL_DATE_TIME));
-        report.add("project: " + projectRoot);
-        report.add("source roots: " + sourceRoots.size() + ", outputs: " + sourceGroups().size());
-        report.add("");
-        diagnosticVerdict(report);
-
-        // 1. The class-hash store must describe the classes on disk (regression: a failed pass wrote classes without
-        // updating the store, so Rebuild All reported classes as foreign that were already ours).
-        Map<String, String> stored = storedClassHashes();
-        Map<String, String> current = classHashes();
-        // An output whose stamp moved was written by another tool after our last pass. Every class mismatch in such an
-        // output is that tool's doing and is repaired by the next Rebuild All, not a fault in this build; a mismatch in
-        // an output whose stamp still matches is the real thing (a pass wrote classes without saving the store).
-        java.util.Set<String> externallyWritten = new java.util.HashSet<>();
-        int stampMoved = 0;
-        for (List<SourceRoot> group : sourceGroups()) {
-            Path output = group.get(0).output().toAbsolutePath().normalize();
-            String saved = new OutputStampStore(projectRoot).load().get(output.toString());
-            if (saved != null && !saved.equals(outputSignature(output))) {
-                externallyWritten.add(output.toString());
-                stampMoved++;
-            }
-        }
-        List<String> unrecorded = new ArrayList<>();
-        List<String> mismatched = new ArrayList<>();
-        List<String> missingOnDisk = new ArrayList<>();
-        List<String> expectedAfterExternalBuild = new ArrayList<>();
-        for (Map.Entry<String, String> entry : current.entrySet()) {
-            String recorded = stored.get(entry.getKey());
-            if (recorded == null) {
-                (external(entry.getKey(), externallyWritten) ? expectedAfterExternalBuild : unrecorded)
-                        .add(entry.getKey());
-            } else if (!recorded.equals(entry.getValue())) {
-                (external(entry.getKey(), externallyWritten) ? expectedAfterExternalBuild : mismatched)
-                        .add(entry.getKey());
-            }
-        }
-        for (String path : stored.keySet()) {
-            if (!current.containsKey(path)) {
-                (external(path, externallyWritten) ? expectedAfterExternalBuild : missingOnDisk).add(path);
-            }
-        }
-        findings += addFinding(report, "class-hash store", stored.size(),
-                "recorded class hash(es), " + current.size() + " class file(s) on disk",
-                unrecorded, "on disk but not in the store (a pass wrote them without saving)",
-                mismatched, "hash differs from the store while the output stamp still matches",
-                missingOnDisk, "in the store but gone from disk while the output stamp still matches");
-        if (!expectedAfterExternalBuild.isEmpty()) {
-            report.add("  expected: " + expectedAfterExternalBuild.size() + " class file(s) changed in "
-                    + stampMoved + " output(s) another compiler wrote after the last pass; Rebuild All (ECJ) "
-                    + "restores them");
-            for (int index = 0; index < Math.min(3, expectedAfterExternalBuild.size()); index++) {
-                report.add("    " + expectedAfterExternalBuild.get(index));
-            }
-        }
-
-        // 2. The source ledger must match the sources that exist (regression: a source changed but its recorded hash
-        // came from another root, so an unchanged file was reported as changed).
-        CompiledHashStore.State ledger = new CompiledHashStore(projectRoot).load();
-        java.util.Set<Path> sources = new java.util.LinkedHashSet<>();
-        for (SourceRoot root : sourceRoots) {
-            if (!Files.isDirectory(root.root())) {
-                continue;
-            }
-            try (Stream<Path> walk = Files.walk(root.root())) {
-                walk.filter(path -> path.toString().endsWith(".java") && Files.isRegularFile(path))
-                        .forEach(path -> sources.add(path.toAbsolutePath().normalize()));
-            } catch (IOException ignored) {
-                // An unreadable root contributes nothing.
-            }
-        }
-        List<String> uncompiled = new ArrayList<>();
-        for (Path source : sources) {
-            if (!ledger.hashes().containsKey(source)) {
-                uncompiled.add(source.toString());
-            }
-        }
-        List<String> orphanedSources = new ArrayList<>();
-        for (Path recorded : ledger.hashes().keySet()) {
-            if (!Files.isRegularFile(recorded)) {
-                orphanedSources.add(recorded.toString());
-            }
-        }
-        findings += addFinding(report, "source ledger", ledger.hashes().size(),
-                "recorded source hash(es), " + sources.size() + " source file(s) on disk",
-                uncompiled, "source on disk with no recorded hash (never compiled here)",
-                List.of(), "", orphanedSources, "recorded source that no longer exists");
-
-        // 3. Output stamps must match, or the next rebuild will treat the outputs as another tool's.
-        Map<String, String> stamps = new OutputStampStore(projectRoot).load();
-        List<String> changedOutputs = new ArrayList<>();
-        List<String> unstampedOutputs = new ArrayList<>();
-        for (List<SourceRoot> group : sourceGroups()) {
-            Path output = group.get(0).output().toAbsolutePath().normalize();
-            String saved = stamps.get(output.toString());
-            String now = outputSignature(output);
-            if (saved == null) {
-                // A missing stamp used to be skipped, which reported the check as ok while nothing was compared.
-                unstampedOutputs.add(output + " (no stamp recorded; now " + now + ")");
-            } else if (!saved.equals(now)) {
-                changedOutputs.add(output + " (stamp " + saved + ", now " + now + ")");
-            }
-        }
-        findings += addFinding(report, "output stamps", stamps.size(), "recorded output stamp(s)",
-                changedOutputs, "output written outside the plugin since its stamp",
-                unstampedOutputs, "output with no recorded stamp",
-                List.of(), "");
-
-        // 4. Ownership: a class with no source is another tool's and must have survived a clean rebuild.
-        List<String> foreign = new ArrayList<>();
-        for (List<SourceRoot> group : sourceGroups()) {
-            Path output = group.get(0).output();
-            if (!Files.isDirectory(output)) {
-                continue;
-            }
-            try (Stream<Path> walk = Files.walk(output)) {
-                for (Path path : walk.filter(candidate -> candidate.toString().endsWith(".class")).toList()) {
-                    if (!hasRegeneratingSource(path, group)) {
-                        foreign.add(path.toString());
-                    }
-                }
-            } catch (IOException ignored) {
-                // An unreadable output contributes nothing.
-            }
-        }
-        findings += addFinding(report, "ownership", foreign.size(),
-                "class file(s) with no source in this build (another tool's, kept by a clean rebuild)",
-                List.of(), "", List.of(), "", List.of(), "");
-
-        // 5. The Problems view must agree with the compiler's diagnostics (regression: markers stayed after a green
-        // build, and a recompiled class kept its old reader).
-        List<String> staleMarkers = new ArrayList<>();
-        List<String> orphanDiagnostics = new ArrayList<>();
-        WolfTheProblemSolver solver = WolfTheProblemSolver.getInstanceIfCreated(project);
-        if (solver != null && !project.isDisposed()) {
-            Map<Path, List<Diagnostic>> byFile = new LinkedHashMap<>();
-            for (Diagnostic diagnostic : diagnostics.snapshot()) {
-                byFile.computeIfAbsent(diagnostic.file().toAbsolutePath().normalize(),
-                        ignored -> new ArrayList<>()).add(diagnostic);
-            }
-            List<VirtualFile> marked = ApplicationManager.getApplication().runReadAction(
-                    (Computable<List<VirtualFile>>) () -> problemMarkedFiles(solver, null));
-            for (VirtualFile file : marked) {
-                Path path = Path.of(file.getPath()).toAbsolutePath().normalize();
-                if (!byFile.containsKey(path)) {
-                    staleMarkers.add(path.toString());
-                }
-            }
-            for (Path path : byFile.keySet()) {
-                if (!Files.isRegularFile(path)) {
-                    orphanDiagnostics.add(path.toString());
-                }
-            }
-        }
-        findings += addFinding(report, "problem markers", 0, "",
-                staleMarkers, "marked in the Problems view but not reported by this compiler",
-                orphanDiagnostics, "diagnostic for a file that no longer exists", List.of(), "");
-
-        // 6. fs-meta: the replay marker must not be ahead of the daemon, which would mean silently missed batches.
-        String stage = String.valueOf(Integer.getInteger("jcodebuddy.stage.level", 0) + 1);
-        report.add("stage: publishes to " + stage + (daemonSocket == null ? " (no daemon)" : " via " + daemonSocket));
-
-        // 7. An unresolved import is either a classpath gap or a compiler problem, and the two need different actions.
-        //    This asks the classpath itself whether it contains the package, so the answer is a fact rather than a guess.
-        findings += addFinding(report, "declaring jars", 0, "",
-                declaringJars(), "which classpath jar actually provides the type a diagnostic names (a type from a "
-                        + "version the source was not written for is the other half of a compile disagreement)",
-                List.of(), "", List.of(), "");
-
-        findings += addFinding(report, "output freshness", 0, "",
-                outputFreshness(), "failed file whose class file is missing or older than its source (a class another "
-                        + "tool already compiled is why an incremental build of the same tree can appear to succeed)",
-                List.of(), "", List.of(), "");
-
-        findings += addFinding(report, "unresolved imports", 0, "",
-                missingPackages(), "package named by an unresolved import that no classpath jar contains "
-                        + "(the plugin's classpath is incomplete; Refresh Roots, or the dependency is not in the "
-                        + "IDE module model)",
-                List.of(), "", List.of(), "");
-
-        // 8. The same question asked the other way: which of Maven's classpath entries never reached the compiler.
-        //    This is the difference the compiler cannot see for itself, and it needs no rebuild to measure.
-        findings += addFinding(report, "compiler classpath", 0, "",
-                compilerLibraryVersions(), "version the compiler actually loads for a library the project also "
-                        + "builds against (compare with Maven's own answer before editing a pom)",
-                List.of(), "", List.of(), "");
-
-        findings += addFinding(report, "library versions", 0, "",
-                multipleVersions(), "library put on one module's classpath in more than one version "
-                        + "(Maven mediation should keep one; two mean a dependency declares the older one directly)",
-                List.of(), "", List.of(), "");
-
-        findings += addFinding(report, "duplicate classes", 0, "",
-                duplicateClasses(), "simple name that more than one classpath jar defines (the compiler cannot "
-                        + "choose, so the source fails; the entries and packages are listed)",
-                List.of(), "", List.of(), "");
-
-        Path reportFile = cacheDir().resolve("diagnose-" + LocalDateTime.now()
-                .format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")) + ".txt");
-        try {
-            Files.createDirectories(cacheDir());
-            List<String> all = new ArrayList<>(report);
-            all.add("");
-            all.add("summary: " + findings + " finding(s)");
-            Files.write(reportFile, all, java.nio.charset.StandardCharsets.UTF_8);
-        } catch (IOException failed) {
-            log("Diagnose: cannot write " + reportFile + ": " + failed);
-        }
-        for (String line : report) {
-            log(line);
-        }
-        log("Diagnose done: " + findings + " finding(s); full report in " + reportFile);
-    }
-
-    /** Whether a class file lives in an output another compiler wrote after this plugin's last pass. */
-    private static boolean external(String classPath, java.util.Set<String> externallyWritten) {
-        for (String output : externallyWritten) {
-            if (classPath.startsWith(output + java.io.File.separator)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /** Adds one check's result to the report and returns how many findings it contributed. */
-    private int addFinding(List<String> report, String check, int recorded, String recordedLabel,
-                           List<String> first, String firstWhy,
-                           List<String> second, String secondWhy,
-                           List<String> third, String thirdWhy) {
-        int count = first.size() + second.size() + third.size();
-        if (recorded > 0 && recordedLabel.isEmpty()) {
-            recorded = 0;
-        }
-        report.add("");
-        report.add("[" + check + "] " + (count == 0 ? "ok" : count + " finding(s)")
-                + (recordedLabel.isEmpty() ? "" : " - " + recorded + " " + recordedLabel));
-        appendSamples(report, first, firstWhy);
-        appendSamples(report, second, secondWhy);
-        appendSamples(report, third, thirdWhy);
-        return count;
-    }
-
-    /**
-     * Packages named by unresolved imports that no jar on the union classpath provides.
-     *
-     * <p>The diagnostics say what could not be resolved; the classpath says what could have been. Together the answer
-     * distinguishes "the plugin is missing jars the Maven build has" from "the source needs generated code", and only
-     * the first is fixed by refreshing roots.</p>
-     */
-    /**
-     * The first thing a reader needs: what is actually wrong, in one block, before any measurement.
-     *
-     * <p>It answers three questions in order — are the outputs complete, is the failure a cascade, and which causes
-     * remain — because those are the three that decided every previous investigation here. A report that starts with
-     * "unresolved types: 443" sends the reader after the wrong file.</p>
-     */
-    private void diagnosticVerdict(List<String> report) {
-        List<String> incomplete = new ArrayList<>();
-        List<String> complete = new ArrayList<>();
-        for (List<SourceRoot> group : sourceGroups()) {
-            SourceRoot root = group.get(0);
-            long sources = 0;
-            for (SourceRoot inGroup : group) {
-                sources += javaFiles(inGroup.root()).size();
-            }
-            long classes = classFileCount(root.output());
-            String line = root.module().getName() + " -> " + root.output().getFileName() + ": " + classes
-                    + " class file(s) for " + sources + " source(s)";
-            if (sources >= 20 && classes * 2 < sources) {
-                incomplete.add(line);
-            } else {
-                complete.add(line);
-            }
-        }
-        if (!incomplete.isEmpty()) {
-            report.add("verdict: OUTPUTS INCOMPLETE — a changed-only pass cannot resolve the sources it does not "
-                    + "compile. Run Rebuild All; the next pass will compile the whole root.");
-            for (String line : incomplete) {
-                report.add("  incomplete: " + line);
-            }
-        }
-        DiagnosticTriage.Result triage = lastTriage;
-        if (triage == null) {
-            triage = currentTriage();
-        }
-        if (triage != null && triage.hasCascade()) {
-            report.add("verdict: CASCADE — " + triage.cascadeCount() + " diagnostic(s) name types this project "
-                    + "declares; fixing the " + triage.causes().size() + " cause(s) below removes them.");
-            for (String summary : triage.summary()) {
-                report.add("  " + summary);
-            }
-        }
-        if (triage != null && !triage.causes().isEmpty()) {
-            report.add("causes (" + triage.causes().size() + "):");
-            int shown = 0;
-            for (Diagnostic cause : triage.causes()) {
-                if (shown++ >= 10) {
-                    report.add("  … " + (triage.causes().size() - 10) + " more");
-                    break;
-                }
-                report.add("  " + cause.file().getFileName() + ":" + cause.line() + "  " + cause.message());
-            }
-        }
-        if (incomplete.isEmpty() && (triage == null || triage.causes().isEmpty())) {
-            report.add("verdict: no cascade and no incomplete output — remaining findings are classpath or state.");
-        }
-        report.add("");
+        new DiagnoseTool(this).run();
     }
 
     /** Simple type name to declaring source, for every type this build owns. */
@@ -1217,7 +636,7 @@ public final class IncrementalBuildService implements Disposable {
     private volatile Map<String, Path> projectTypeCache;
     private volatile List<SourceRoot> projectTypeRoots;
 
-    private Map<String, Path> projectTypes() {
+    Map<String, Path> projectTypes() {
         List<SourceRoot> roots = sourceRoots;
         Map<String, Path> cached = projectTypeCache;
         if (cached != null && projectTypeRoots == roots) {
@@ -1237,297 +656,12 @@ public final class IncrementalBuildService implements Disposable {
         return projectTypeCache;
     }
 
-    private DiagnosticTriage.Result currentTriage() {
+    DiagnosticTriage.Result currentTriage() {
         List<Diagnostic> all = diagnostics.snapshot();
         if (all.isEmpty()) {
             return null;
         }
         return DiagnosticTriage.analyse(all, projectTypes(), Set.copyOf(lastCompiledFiles));
-    }
-
-    private List<String> missingPackages() {
-        java.util.Set<String> packages = new java.util.LinkedHashSet<>();
-        java.util.regex.Pattern unresolved = java.util.regex.Pattern.compile(
-                "(?:The import )?([A-Za-z_][\\w.]*)\\.([A-Z][\\w$]*) cannot be resolved(?: to a type)?");
-        for (Diagnostic diagnostic : diagnostics.snapshot()) {
-            java.util.regex.Matcher matcher = unresolved.matcher(diagnostic.message());
-            while (matcher.find()) {
-                packages.add(matcher.group(1));
-            }
-            if (packages.size() >= 20) {
-                break;
-            }
-        }
-        List<String> missing = new ArrayList<>();
-        for (String packageName : packages) {
-            if (!onClasspath(packageName)) {
-                missing.add(packageName);
-            }
-        }
-        return missing;
-    }
-
-    /** Whether any jar on the union classpath contains the package. */
-    private boolean onClasspath(String packageName) {
-        String entryName = packageName.replace('.', '/') + "/";
-        for (String entry : unionClasspath) {
-            if (!entry.endsWith(".jar")) {
-                continue;
-            }
-            try (java.util.zip.ZipFile zip = new java.util.zip.ZipFile(entry)) {
-                if (zip.getEntry(entryName) != null) {
-                    return true;
-                }
-            } catch (IOException unreadable) {
-                // A jar that cannot be opened contributes nothing to the answer.
-            }
-        }
-        return false;
-    }
-
-    /**
-     * The entries Maven resolves for a module that are absent from the classpath the compiler was built with.
-     *
-     * <p>A generated source that says "streamWriteLock cannot be resolved", or a hand-written one whose Jetty import
-     * fails, is usually a jar that Maven has and the IDE module model does not. Naming those jars turns the failure
-     * into an edit — add the dependency to the model, or let the compiler read Maven's answer — instead of a mystery.</p>
-     */
-    /**
-     * Simple names an "is ambiguous" diagnostic names, with every classpath entry that defines that name.
-     *
-     * <p>An ambiguous type is two jars answering to one simple name — usually two generations of one library, or two
-     * servlet APIs. The diagnostic says only the name; the classpath can say which jars and packages, which is the fact
-     * an edit needs (exclude one, or align the versions).</p>
-     */
-    /**
-     * Libraries a single module's classpath holds in more than one version.
-     *
-     * <p>Maven mediates one version per artifact, so two versions of one artifact on one module's classpath means the
-     * module declares the older one itself (or a plugin injected it). That is the fact that explains "method undefined
-     * for the type" and "the type X is ambiguous" together — the source and the pom disagree about which generation is
-     * current — and it is a project edit, not a compiler setting.</p>
-     */
-    /**
-     * Which version of the libraries that decide compilation the compilers actually received.
-     *
-     * <p>When Maven compiles the same sources and the plugin does not, the two classpaths differ, and the useful fact
-     * is not "the plugin is wrong" but "this compiler holds jetty-server-12.1.12 while Maven builds against 9.4.56".
-     * Only libraries whose versions caused a diagnostic are listed, so the answer stays short.</p>
-     */
-    private List<String> compilerLibraryVersions() {
-        List<String> interesting = List.of("jetty", "logback", "jackson", "javapoet", "kotlin-stdlib");
-        List<String> findings = new ArrayList<>();
-        for (List<SourceRoot> group : sourceGroups()) {
-            SourceRoot root = group.get(0);
-            String classpath = classpathByRoot.get(root.output());
-            if (classpath == null) {
-                continue;
-            }
-            List<String> versions = new ArrayList<>();
-            for (String part : classpath.split(java.util.regex.Pattern.quote(java.io.File.pathSeparator))) {
-                String name = Path.of(part).getFileName() == null ? part : Path.of(part).getFileName().toString();
-                String lower = name.toLowerCase(java.util.Locale.ROOT);
-                for (String library : interesting) {
-                    if (lower.startsWith(library + "-") || lower.equals(library + ".jar")) {
-                        versions.add(name);
-                        break;
-                    }
-                }
-            }
-            if (!versions.isEmpty()) {
-                findings.add((root.test() ? "TEST " : "MAIN ") + root.module().getName() + ": "
-                        + String.join(", ", versions));
-            }
-        }
-        return findings;
-    }
-
-    private List<String> multipleVersions() {
-        if (projectRoot == null) {
-            return List.of();
-        }
-        List<String> findings = new ArrayList<>();
-        java.util.Set<Path> seen = new java.util.LinkedHashSet<>();
-        for (List<SourceRoot> group : sourceGroups()) {
-            Module module = group.get(0).module();
-            Path moduleDir = moduleDirectory(module);
-            if (moduleDir == null || !seen.add(moduleDir)) {
-                continue;
-            }
-            // The module's own classpath, not the union: a duplicate in another module's list is its problem, and
-            // reporting it against this module would send the reader to the wrong pom.
-            String classpath = classpathByRoot.get(group.get(0).output());
-            List<String> entries = classpath == null
-                    ? new ArrayList<>(unionClasspath)
-                    : List.of(classpath.split(java.util.regex.Pattern.quote(java.io.File.pathSeparator)));
-            Map<String, java.util.Set<String>> versions = new LinkedHashMap<>();
-            for (String entry : entries) {
-                if (!entry.endsWith(".jar")) {
-                    continue;
-                }
-                Path jar = Path.of(entry);
-                Path versionDir = jar.getParent();
-                Path artifactDir = versionDir == null ? null : versionDir.getParent();
-                if (artifactDir == null || versionDir == null) {
-                    continue;
-                }
-                versions.computeIfAbsent(artifactDir.getFileName().toString(), ignored -> new LinkedHashSet<>())
-                        .add(versionDir.getFileName().toString());
-            }
-            for (Map.Entry<String, java.util.Set<String>> entry : versions.entrySet()) {
-                if (entry.getValue().size() > 1) {
-                    findings.add(module.getName() + ": " + entry.getKey() + " " + entry.getValue()
-                            + " (this module's classpath holds two versions; align them)");
-                }
-            }
-        }
-        return findings;
-    }
-
-    /**
-     * For every type a diagnostic names, the jar on the compiler classpath that really declares it.
-     *
-     * <p>"method X is undefined for the type Y" says nothing until it says which jar Y came from. When Y is from a
-     * version the source predates, the source and the pom disagree — and that is an edit, not a compiler fault. When
-     * the jar is the one the pom names, the API really is gone and the source must change.</p>
-     */
-    private List<String> declaringJars() {
-        java.util.Set<String> names = new java.util.LinkedHashSet<>();
-        java.util.regex.Pattern named = java.util.regex.Pattern.compile(
-                "for the type ([A-Z][\\w$]*)|The type ([A-Z][\\w$]*) is ambiguous"
-                        + "|([A-Z][\\w$]*) cannot be resolved");
-        for (Diagnostic diagnostic : diagnostics.snapshot()) {
-            java.util.regex.Matcher matcher = named.matcher(diagnostic.message());
-            while (matcher.find() && names.size() < 8) {
-                for (int group = 1; group <= 3; group++) {
-                    if (matcher.group(group) != null) {
-                        names.add(matcher.group(group));
-                        break;
-                    }
-                }
-            }
-        }
-        List<String> findings = new ArrayList<>();
-        for (String name : names) {
-            for (String entry : unionClasspath) {
-                if (!entry.endsWith(".jar")) {
-                    continue;
-                }
-                try (java.util.zip.ZipFile zip = new java.util.zip.ZipFile(entry)) {
-                    java.util.Enumeration<? extends java.util.zip.ZipEntry> entries = zip.entries();
-                    while (entries.hasMoreElements()) {
-                        String entryName = entries.nextElement().getName();
-                        if (entryName.endsWith("/" + name + ".class")) {
-                            findings.add(name + "  <-  " + entryName.replace('/', '.').replaceAll("\\.class$", "")
-                                    + "  in  " + Path.of(entry).getFileName());
-                            break;
-                        }
-                    }
-                } catch (IOException unreadable) {
-                    // A jar that cannot be opened contributes nothing.
-                }
-            }
-        }
-        return findings;
-    }
-
-    /**
-     * Whether the failed files' class files exist and whether they are older than their sources.
-     *
-     * <p>This is the fact that explains "Maven builds but the plugin fails" without any guessing: if the class file is
-     * missing, Maven's previous build never wrote it and the next one compiles the source; if it is present and newer
-     * than the source, some tool compiled it and an incremental build can skip the source that the plugin evaluates.</p>
-     */
-    private List<String> outputFreshness() {
-        List<String> findings = new ArrayList<>();
-        List<Path> failed = new ArrayList<>(failedFiles);
-        failed.sort(java.util.Comparator.naturalOrder());
-        int shown = 0;
-        for (Path source : failed) {
-            if (shown++ >= 10) {
-                findings.add("… " + (failed.size() - 10) + " more failed file(s)");
-                break;
-            }
-            SourceRoot root = rootFor(source);
-            if (root == null || root.output() == null) {
-                continue;
-            }
-            String base = source.getFileName().toString().replaceAll("\\.java$", "") + ".class";
-            Path match = null;
-            try (Stream<Path> stream = Files.walk(root.output())) {
-                match = stream.filter(path -> path.getFileName().toString().equals(base)).findFirst().orElse(null);
-            } catch (IOException unreadable) {
-                // A missing output is itself "missing".
-            }
-            if (match == null) {
-                findings.add(source.getFileName() + "  ->  no class file in " + root.output().getFileName());
-            } else {
-                try {
-                    long sourceTime = Files.getLastModifiedTime(source).toMillis();
-                    long classTime = Files.getLastModifiedTime(match).toMillis();
-                    findings.add(source.getFileName() + "  ->  " + (classTime >= sourceTime ? "class newer" : "class OLDER")
-                            + " than source (" + match.getFileName() + ")");
-                } catch (IOException unreadable) {
-                    findings.add(source.getFileName() + "  ->  class timestamp unreadable");
-                }
-            }
-        }
-        return findings;
-    }
-
-    private List<String> duplicateClasses() {
-        java.util.Set<String> names = new java.util.LinkedHashSet<>();
-        java.util.regex.Matcher ambiguous = java.util.regex.Pattern
-                .compile("The type (\\w+) is ambiguous")
-                .matcher("");
-        for (Diagnostic diagnostic : diagnostics.snapshot()) {
-            ambiguous.reset(diagnostic.message());
-            while (ambiguous.find() && names.size() < 5) {
-                names.add(ambiguous.group(1));
-            }
-        }
-        if (names.isEmpty()) {
-            return List.of();
-        }
-        List<String> findings = new ArrayList<>();
-        for (String name : names) {
-            List<String> providers = new ArrayList<>();
-            for (String entry : unionClasspath) {
-                if (!entry.endsWith(".jar")) {
-                    continue;
-                }
-                try (java.util.zip.ZipFile zip = new java.util.zip.ZipFile(entry)) {
-                    java.util.Enumeration<? extends java.util.zip.ZipEntry> entries = zip.entries();
-                    while (entries.hasMoreElements()) {
-                        String entryName = entries.nextElement().getName();
-                        if (entryName.endsWith("/" + name + ".class")) {
-                            providers.add(entryName.replace('/', '.').replaceAll("\\.class$", "")
-                                    + "  in  " + Path.of(entry).getFileName());
-                        }
-                    }
-                } catch (IOException unreadable) {
-                    // A jar that cannot be opened contributes nothing.
-                }
-            }
-            if (providers.size() > 1) {
-                findings.add(name + " -> " + String.join(" | ", providers));
-            }
-        }
-        return findings;
-    }
-
-    private static void appendSamples(List<String> report, List<String> paths, String why) {
-        if (paths.isEmpty()) {
-            return;
-        }
-        report.add("  " + paths.size() + " " + why);
-        int limit = Math.min(10, paths.size());
-        for (int index = 0; index < limit; index++) {
-            report.add("    " + paths.get(index));
-        }
-        if (paths.size() > limit) {
-            report.add("    ... " + (paths.size() - limit) + " more");
-        }
     }
 
     /** Retries only the files currently recorded as failed, across all source roots, on the worker thread. */
@@ -1658,8 +792,8 @@ public final class IncrementalBuildService implements Disposable {
                 return;
             }
             log("Manual fs-meta reconnect requested");
-            stopWatch();
-            startWatch();
+            coordinator.stopWatch();
+            coordinator.startWatch();
         });
     }
 
@@ -1678,20 +812,20 @@ public final class IncrementalBuildService implements Disposable {
                     NotificationType.WARNING);
             return;
         }
-        if (!watchPaused.compareAndSet(false, true)) {
+        if (!coordinator.markPaused()) {
             log("Watch is already paused; nothing to stop");
             return;
         }
-        pausedSkipLogged.set(false);
-        log("Watch paused at batch marker " + lastAppliedBatch
+        coordinator.resetSkipLog();
+        log("Watch paused at batch marker " + coordinator.appliedBatch()
                 + ": fs-meta changes will not trigger a compile until Start Watch"
                 + (worker == null ? "" : "; a compile that is already running finishes first"));
         submitToWorker(() -> {
-            FsMetaDaemonWatch current = watch;
+            FsMetaDaemonWatch current = coordinator.currentWatch();
             if (current != null) {
                 log("Stopped fs-meta subscription; it had read up to batch " + current.lastAppliedBatch());
             }
-            stopWatch();
+            coordinator.stopWatch();
         });
     }
 
@@ -1706,12 +840,12 @@ public final class IncrementalBuildService implements Disposable {
                     NotificationType.WARNING);
             return;
         }
-        boolean wasPaused = watchPaused.compareAndSet(true, false);
+        boolean wasPaused = coordinator.markResumed();
         if (wasPaused) {
-            pausedSkipLogged.set(false);
-            log("Watch resumed: replaying fs-meta from batch marker " + lastAppliedBatch);
+            coordinator.resetSkipLog();
+            log("Watch resumed: replaying fs-meta from batch marker " + coordinator.appliedBatch());
         } else {
-            log("Watch is not paused; re-subscribing from batch marker " + lastAppliedBatch);
+            log("Watch is not paused; re-subscribing from batch marker " + coordinator.appliedBatch());
         }
         if (!started.get()) {
             start();
@@ -1720,8 +854,8 @@ public final class IncrementalBuildService implements Disposable {
             if (!started.get()) {
                 return;
             }
-            long marker = lastAppliedBatch;
-            startWatch();
+            long marker = coordinator.appliedBatch();
+            coordinator.startWatch();
             if (wasPaused) {
                 // The subscription replays every batch after the marker, but a replayed file whose content
                 // hash matches the compiled generation is skipped. This hash pass is the authoritative
@@ -1736,7 +870,7 @@ public final class IncrementalBuildService implements Disposable {
 
     /** Whether <b>Stop Watch</b> is in effect: the compile loop runs, but no fs-meta batch is consumed. */
     public boolean isWatchPaused() {
-        return watchPaused.get();
+        return coordinator.isPaused();
     }
 
     /** Submits work to the loop's single thread; a stop between the click and the submit must not throw on the EDT. */
@@ -1750,6 +884,16 @@ public final class IncrementalBuildService implements Disposable {
         } catch (RejectedExecutionException stopped) {
             log("Ignoring the request because the incremental build was stopped");
         }
+    }
+
+    /** The loop's single worker thread, or {@code null} when stopped; the watch coordinator submits batches to it. */
+    ExecutorService worker() {
+        return worker;
+    }
+
+    /** Whether the loop is started; the watch coordinator gates its lifecycle on this. */
+    boolean isStarted() {
+        return started.get();
     }
 
     /**
@@ -1826,32 +970,22 @@ public final class IncrementalBuildService implements Disposable {
      * {@code not-attached}, {@code disconnected} or {@code watching}.
      */
     public String watchState() {
-        if (!started.get()) {
-            return "stopped";
-        }
-        if (watchPaused.get()) {
-            return "paused";
-        }
-        FsMetaDaemonWatch current = watch;
-        if (current == null) {
-            return "not-attached";
-        }
-        return current.isRunning() ? "watching" : "disconnected";
+        return coordinator.watchState();
     }
 
     /** The last fs-meta batch a compile was applied for, or {@code -1} before the first one. */
     public long appliedBatch() {
-        return lastAppliedBatch;
+        return coordinator.appliedBatch();
     }
 
     /** The daemon root the last subscription used, or {@code null}. */
     public Path daemonRootPath() {
-        return daemonRoot;
+        return coordinator.daemonRoot();
     }
 
     /** The fs-meta socket the last subscription used, or {@code null}. */
     public Path daemonSocketPath() {
-        return daemonSocket;
+        return coordinator.daemonSocket();
     }
 
     /** How many files are waiting for a retry after a failed compile. */
@@ -1913,10 +1047,10 @@ public final class IncrementalBuildService implements Disposable {
         seedHashesForNewRoots(next, oldPaths);
         compileFromHashes("source roots refreshed");
         if (failedFiles.isEmpty()) {
-            saveMarker(daemonSocket == null ? -1 : queryHead(daemonSocket));
+            coordinator.saveMarker(coordinator.headFromDaemon());
         }
-        stopWatch();
-        startWatch();
+        coordinator.stopWatch();
+        coordinator.startWatch();
     }
 
     private void seedHashesForNewRoots(List<SourceRoot> roots, Set<Path> oldRoots) {
@@ -1955,39 +1089,24 @@ public final class IncrementalBuildService implements Disposable {
         }
     }
 
-    private void stopWatch() {
-        synchronized (watchLock) {
-            FsMetaDaemonWatch current = watch;
-            watch = null;
-            Path root = daemonRoot;
-            if (root != null) {
-                ACTIVE.remove(root, this);
-            }
-            if (current != null) {
-                current.stop();
-            }
-        }
-    }
-
     /** The running subscription for a daemon root, or {@code null} when this project is not subscribed. */
     public static IncrementalBuildService activeFor(Path daemonRoot) {
-        IncrementalBuildService service = ACTIVE.get(daemonRoot);
-        return service != null && service.isSubscribed() ? service : null;
+        WatchCoordinator coordinator = WatchCoordinator.activeFor(daemonRoot);
+        return coordinator != null ? coordinator.service() : null;
     }
 
     /** Whether a live subscription exists right now. */
     public boolean isSubscribed() {
-        FsMetaDaemonWatch current = watch;
-        return current != null && current.isRunning();
+        return coordinator.isSubscribed();
     }
 
     /** Joins this project's batch stream instead of opening a second socket to the same daemon. */
     public void addBatchConsumer(java.util.function.Consumer<WatchBatch> consumer) {
-        batchConsumers.add(consumer);
+        coordinator.addBatchConsumer(consumer);
     }
 
     public void removeBatchConsumer(java.util.function.Consumer<WatchBatch> consumer) {
-        batchConsumers.remove(consumer);
+        coordinator.removeBatchConsumer(consumer);
     }
 
     private void stop() {
@@ -1998,9 +1117,8 @@ public final class IncrementalBuildService implements Disposable {
             log("Stopping incremental build");
             toolSocket.stop();
             // A pause is a property of the running loop: re-enabling the project setting must watch again.
-            watchPaused.set(false);
-            pausedSkipLogged.set(false);
-            stopWatch();
+            coordinator.resetPauseState();
+            coordinator.stopWatch();
             ExecutorService currentWorker = worker;
             worker = null;
             if (currentWorker != null) {
@@ -2041,12 +1159,12 @@ public final class IncrementalBuildService implements Disposable {
             log("Discovered " + sourceRoots.size() + " Java source root(s) across modules");
             compilers = createCompilers(sourceRoots);
             sourceSignature = signature(sourceRoots) + "|" + classpathSignature;
-            batchState = new BatchStateStore(projectRoot);
+            coordinator.initBatchState();
             diagnosticState = new DiagnosticStateStore(projectRoot);
             hashStore = new CompiledHashStore(projectRoot);
             CompiledHashStore.State hashes = hashStore.load();
             compiledHashes = new LinkedHashMap<>(hashes.hashes());
-            ownClassHashes.putAll(storedClassHashes());
+            classOutputs.loadOwnClassHashes();
             // Diagnostics are persisted so a restart keeps the editor red, but a file deleted while the IDE was
             // closed (a branch switch, a module move) must not come back as a phantom error: two such files were
             // reported by Diagnose after a package move.
@@ -2069,14 +1187,13 @@ public final class IncrementalBuildService implements Disposable {
                 refreshHighlighting();
             }
 
-            FsMetaDaemonDiscovery.Attach discovered = discover();
+            FsMetaDaemonDiscovery.Attach discovered = coordinator.discover();
             FsMetaDaemonDiscovery.Attach attach =
                     discovered != null && discovered.attached() ? discovered : null;
             long head = -1;
             if (attach != null) {
-                daemonRoot = attach.location().root();
-                daemonSocket = attach.location().socket();
-                head = queryHead(attach.location().socket());
+                coordinator.setDaemon(attach.location().root(), attach.location().socket());
+                head = coordinator.queryHead(attach.location().socket());
             }
 
             // The explicit Rebuild action is the only path that calls compileAll(). A missing hash state is
@@ -2096,9 +1213,9 @@ public final class IncrementalBuildService implements Disposable {
             }
             if (attach != null) {
                 if (failedFiles.isEmpty()) {
-                    saveMarker(head);
+                    coordinator.saveMarker(head);
                 }
-                startWatch(attach, head >= 0 ? head : FsMetaClient.LATEST);
+                coordinator.startWatchAtHead(attach, head);
             }
         } catch (OutOfMemoryError memory) {
             LOG.error("JCodeBuddy incremental build ran out of IDE heap", memory);
@@ -2112,66 +1229,6 @@ public final class IncrementalBuildService implements Disposable {
         }
     }
 
-    private FsMetaDaemonDiscovery.Attach discover() {
-        try {
-            FsMetaDaemonDiscovery.Attach attach = FsMetaDaemonDiscovery.discoverAncestor(projectRoot);
-            if (attach == null || !attach.attached()) {
-                logFsMetaSetup(attach);
-            }
-            return attach;
-        } catch (RuntimeException failed) {
-            LOG.error("Cannot find the fs-meta daemon", failed);
-            logFsMetaSetup(null, "daemon discovery failed: " + failed);
-            return null;
-        }
-    }
-
-    /**
-     * Prints the exact commands needed when no daemon serves this project. The discovery problem distinguishes a
-     * missing daemon from a daemon that is running but has no record for this root.
-     */
-    private void logFsMetaSetup(FsMetaDaemonDiscovery.Attach attach) {
-        logFsMetaSetup(attach, attach == null ? "" : attach.problem());
-    }
-
-    private void logFsMetaSetup(FsMetaDaemonDiscovery.Attach attach, String problem) {
-        String detail = problem == null || problem.isBlank()
-                ? "no daemon serves this project" : problem;
-        if (!fsMetaSetupNotified.compareAndSet(false, true)) {
-            log("fs-meta still not attached: " + detail);
-            return;
-        }
-        log("fs-meta is not attached: " + detail);
-        log("Command 1 (start the daemon): fsmeta daemon start");
-        boolean rootMissing = attach == null
-                || problem == null
-                || problem.contains("no fsmeta root list")
-                || problem.contains("has no record for");
-        if (rootMissing) {
-            log("Command 2 (add this project root if it is not tracked): fsmeta root add \""
-                    + projectRoot + "\" --mode always --idle 0 --tick 25");
-        } else {
-            log("Command 2 (root is already registered; no root add needed): "
-                    + "the daemon is not running, or its socket is stale");
-        }
-        log("Then click Reconnect fs-meta. The hash-based compile still runs without a watcher.");
-        notify("fs-meta is not serving this project. Run `fsmeta daemon start`."
-                + (rootMissing
-                        ? " If the root is not tracked, run `fsmeta root add \"" + projectRoot
-                                + "\" --mode always --idle 0 --tick 25`."
-                        : " This root is already registered; the daemon/socket is not live.")
-                + " Then click Reconnect fs-meta.", NotificationType.WARNING);
-    }
-
-    private long queryHead(Path socket) {
-        try (FsMetaClient client = FsMetaClient.connect(socket, FsMetaClient.LATEST)) {
-            return client.serverGeneration();
-        } catch (Exception failed) {
-            log("Could not read fs-meta head: " + failed);
-            return -1;
-        }
-    }
-
     private String signature(List<SourceRoot> roots) {
         StringBuilder signature = new StringBuilder();
         for (SourceRoot root : roots) {
@@ -2181,22 +1238,6 @@ public final class IncrementalBuildService implements Disposable {
                     .append(root.test()).append('\n');
         }
         return Integer.toHexString(signature.toString().hashCode()) + ":" + signature.length();
-    }
-
-    /** A marker is only trusted when the compiler outputs have not been cleaned away. */
-
-    private void saveMarker(long batch) {
-        if (batch < 0 || batchState == null || daemonRoot == null) {
-            return;
-        }
-        try {
-            batchState.save(batch, daemonRoot.toString(), sourceSignature);
-            lastAppliedBatch = batch;
-            log("Saved fs-meta batch marker " + batch + " -> " + batchState.file());
-        } catch (IOException failed) {
-            LOG.warn("Cannot save fs-meta batch marker " + batchState.file(), failed);
-            log("Cannot save fs-meta batch marker: " + failed);
-        }
     }
 
     /**
@@ -2276,57 +1317,20 @@ public final class IncrementalBuildService implements Disposable {
     }
 
     /**
-     * Whether the class file a source produces no longer has the bytes this compiler wrote.
-     *
-     * <p>A source whose content did not change is normally skipped. Another compiler's output is never reported by
-     * fs-meta (the watch covers source roots only), so a timestamp-only touch of such a source is the visible
-     * signal: the content hash still matches, and this check asks whether the class file still does.</p>
+     * Whether the class file a source produces no longer has the bytes this compiler wrote;
+     * see {@link ClassOutputStore#classOutputDrifted(Path, Map)}.
      */
     private boolean classOutputDrifted(Path source, Map<String, String> classHashes) {
-        SourceRoot root = rootFor(source);
-        if (root == null) {
-            return false;
-        }
-        String relative = root.root().toAbsolutePath().normalize()
-                .relativize(source.toAbsolutePath().normalize()).toString().replace('\\', '/');
-        if (!relative.endsWith(".java")) {
-            return false;
-        }
-        String typeName = relative.substring(0, relative.length() - ".java".length());
-        Path classFile = root.output().toAbsolutePath().normalize().resolve(typeName + ".class");
-        if (!Files.isRegularFile(classFile)) {
-            return false;
-        }
-        String expected = classHashes.get(classFile.toString());
-        if (expected == null) {
-            return false;
-        }
-        try {
-            return !expected.equals(CompiledHashStore.hash(classFile));
-        } catch (IOException unreadable) {
-            return false;
-        }
+        return classOutputs.classOutputDrifted(source, classHashes);
     }
     /** Whether a root's output directory holds too few class files for the sources it owns. */
     private boolean outputIncomplete(SourceRoot root) {
-        long sources = javaFiles(root.root()).size();
-        if (sources < 20) {
-            return false;
-        }
-        long classes = classFileCount(root.output());
-        return classes * 2 < sources;
+        return classOutputs.outputIncomplete(root);
     }
 
     /** Number of class files under a directory; a missing directory is zero. */
-    private long classFileCount(Path output) {
-        if (output == null || !Files.isDirectory(output)) {
-            return 0;
-        }
-        try (Stream<Path> stream = Files.walk(output)) {
-            return stream.filter(path -> path.toString().endsWith(".class")).count();
-        } catch (IOException unreadable) {
-            return 0;
-        }
+    long classFileCount(Path output) {
+        return classOutputs.classFileCount(output);
     }
 
     private Tally compileChanged(Set<Path> changed, Set<Path> deleted) {
@@ -2353,9 +1357,9 @@ public final class IncrementalBuildService implements Disposable {
     }
 
     /** Files the most recent compile pass actually compiled; used to explain a cascade as "not compiled". */
-    private final java.util.Set<Path> lastCompiledFiles = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    final java.util.Set<Path> lastCompiledFiles = java.util.concurrent.ConcurrentHashMap.newKeySet();
     /** Triage of the most recent failed pass, so Diagnose can state the verdict without recompiling. */
-    private volatile DiagnosticTriage.Result lastTriage;
+    volatile DiagnosticTriage.Result lastTriage;
 
     private Tally compileChangedInternal(Set<Path> changed, Set<Path> deleted) {
         lastCompiledFiles.clear();
@@ -2721,7 +1725,7 @@ public final class IncrementalBuildService implements Disposable {
     }
 
     /** The directory a module lives in, taken from its first content root; {@code null} when it has none. */
-    private static Path moduleDirectory(Module module) {
+    static Path moduleDirectory(Module module) {
         VirtualFile[] roots = ModuleRootManager.getInstance(module).getContentRoots();
         if (roots.length == 0) {
             return null;
@@ -2729,151 +1733,9 @@ public final class IncrementalBuildService implements Disposable {
         return Path.of(roots[0].getPath()).toAbsolutePath().normalize();
     }
 
+    /** Collects the project's Java source roots from the IDE module model; see {@link ModuleModelReader}. */
     private List<SourceRoot> collectSourceRoots() {
-        List<SourceRoot> roots = new ArrayList<>();
-        for (Module module : modulesInDependencyOrder()) {
-            List<SourceRoot> moduleRoots = new ArrayList<>();
-            for (ContentEntry entry : ModuleRootManager.getInstance(module).getContentEntries()) {
-                for (SourceFolder folder : entry.getSourceFolders()) {
-                    VirtualFile root = folder.getFile();
-                    if (root == null || !root.isDirectory()) {
-                        continue;
-                    }
-                    boolean test = folder.isTestSource();
-                    Path output = outputFor(module, test);
-                    if (output == null) {
-                        continue;
-                    }
-                    SourceRoot source = new SourceRoot(module, Path.of(root.getPath()).toAbsolutePath().normalize(),
-                            output, test);
-                    moduleRoots.add(source);
-                    log("Source root [" + module.getName() + "] " + source.root()
-                            + (test ? " (test)" : "") + " -> " + output);
-                }
-            }
-            addGeneratedSourceRoots(module, moduleRoots);
-            moduleRoots.sort(Comparator.comparing(SourceRoot::test));
-            roots.addAll(moduleRoots);
-        }
-        return List.copyOf(roots);
-    }
-
-    /**
-     * Adds the directories Maven's annotation processors write sources into.
-     *
-     * <p>{@code target/generated-sources/annotations} (and any sibling a processor uses) is a real source root for the
-     * Maven build, but not usually an IntelliJ source folder. A class that refers to a generated type — a Dagger
-     * component, a builder, a generated field — therefore failed here with "cannot be resolved" while Maven compiled
-     * it fine, because the generated source was never part of the compile.</p>
-     *
-     * <p>Only directories that already exist under the module's content roots are added, so nothing is invented
-     * before a processor has run; a generated source root discovered by the IDE is skipped by path.</p>
-     */
-    private void addGeneratedSourceRoots(Module module, List<SourceRoot> moduleRoots) {
-        Path output = outputFor(module, false);
-        if (output == null) {
-            return;
-        }
-        Set<Path> known = new LinkedHashSet<>();
-        for (SourceRoot root : moduleRoots) {
-            known.add(root.root());
-        }
-        for (VirtualFile contentRoot : ModuleRootManager.getInstance(module).getContentRoots()) {
-            Path base = Path.of(contentRoot.getPath()).toAbsolutePath().normalize();
-            Path generated = base.resolve("target").resolve("generated-sources");
-            if (!Files.isDirectory(generated)) {
-                continue;
-            }
-            try (Stream<Path> children = Files.list(generated)) {
-                for (Path child : children.toList()) {
-                    if (!Files.isDirectory(child)) {
-                        continue;
-                    }
-                    Path root = child.toAbsolutePath().normalize();
-                    if (!known.add(root)) {
-                        continue;
-                    }
-                    moduleRoots.add(new SourceRoot(module, root, output, false));
-                    log("Generated source root [" + module.getName() + "] " + root + " -> " + output);
-                }
-            } catch (IOException ignored) {
-                // An unreadable generated-sources directory contributes nothing.
-            }
-        }
-    }
-
-    /**
-     * Topological module order: a dependency is visited before the module that needs its output. This is
-     * what makes an initial multi-module compile work when IntelliJ has no previous class output.
-     */
-    private List<Module> modulesInDependencyOrder() {
-        List<Module> ordered = new ArrayList<>();
-        Map<Module, Boolean> visiting = new HashMap<>();
-        for (Module module : ModuleManager.getInstance(project).getModules()) {
-            visit(module, visiting, ordered);
-        }
-        return ordered;
-    }
-
-    private void visit(Module module, Map<Module, Boolean> visiting, List<Module> ordered) {
-        Boolean state = visiting.get(module);
-        if (state != null) {
-            return; // already ordered, or a cycle; a cycle cannot improve on one pass
-        }
-        visiting.put(module, Boolean.TRUE);
-        for (Module dependency : ModuleRootManager.getInstance(module).getDependencies()) {
-            visit(dependency, visiting, ordered);
-        }
-        ordered.add(module);
-    }
-
-    /**
-     * A module's compiler output, read from the IntelliJ module model instead of from the file system.
-     *
-     * <p>{@link CompilerModuleExtension#getCompilerOutputPath()} answers with a {@link VirtualFile}, and the
-     * platform resolves one only for a directory that already exists — {@code VirtualFileUrls.getVirtualFile(url)}
-     * returns {@code null} when the output directory is missing. Right after a clean, or on the first project open
-     * before anything has been built, every configured output directory is missing, so that getter answers
-     * {@code null} for a module whose output is configured perfectly well. Treating that as "no output" is what
-     * made this plugin compile a second class tree into {@code <project>/out/test/<module>} while IntelliJ and
-     * Maven used the configured output. The URL getters are part of the model: they answer where IntelliJ would
-     * write — inherited output included — whether or not the directory exists yet. The directory is created here,
-     * so a first compile after a clean has somewhere to go instead of the caller inventing a location.</p>
-     *
-     * @return the module's output directory, or {@code null} when nothing is configured and the root must be
-     *         skipped rather than written to a made-up directory
-     */
-    private Path outputFor(Module module, boolean test) {
-        CompilerModuleExtension extension = CompilerModuleExtension.getInstance(module);
-        String url = extension == null ? null
-                : test ? extension.getCompilerOutputUrlForTests() : extension.getCompilerOutputUrl();
-        if (url == null || url.isBlank()) {
-            warnMissingCompilerOutput(module);
-            return null;
-        }
-        String expanded = PathMacroManager.getInstance(module).expandPath(url);
-        Path output = Path.of(VfsUtilCore.urlToPath(expanded)).toAbsolutePath().normalize();
-        try {
-            Files.createDirectories(output);
-        } catch (IOException failed) {
-            log("Cannot create compiler output " + output + " for module [" + module.getName() + "]: " + failed);
-            warnMissingCompilerOutput(module);
-            return null;
-        }
-        missingOutputModules.remove(module.getName());
-        return output;
-    }
-
-    /** One warning per module: a roots refresh re-collects the same roots and must not repeat it. */
-    private void warnMissingCompilerOutput(Module module) {
-        if (!missingOutputModules.add(module.getName())) {
-            return;
-        }
-        String message = "Module [" + module.getName() + "] has no usable compiler output (none configured, or "
-                + "the directory cannot be created), so this plugin skips its Java sources. Set Project "
-                + "Structure | Modules | " + module.getName() + " | Compiler output, then Refresh Roots.";
-        log(message);
-        notify(message, NotificationType.WARNING);
+        return model.collectSourceRoots();
     }
 
     /**
@@ -2921,7 +1783,7 @@ public final class IncrementalBuildService implements Disposable {
     }
 
     /** The plugin's cache directory for this project; derived state lives here, never in the project's sources. */
-    private Path cacheDir() {
+    Path cacheDir() {
         return projectRoot.resolve(".jcodebuddy").resolve("cache").resolve("incremental-build");
     }
 
@@ -3005,7 +1867,7 @@ public final class IncrementalBuildService implements Disposable {
         for (List<SourceRoot> group : groups) {
             Module module = group.get(0).module();
             Set<String> moduleClasspath = classpathFor(module);
-            logClasspathSummary(module, moduleClasspath);
+            model.logClasspathSummary(module, moduleClasspath);
             classpath.addAll(moduleClasspath);
         }
         // The union is load-bearing: narrowing it to a module's own order entries (0.1.13) and then to its jars
@@ -3018,7 +1880,7 @@ public final class IncrementalBuildService implements Disposable {
         List<String> extra = new ArrayList<>(classpath);
         unionClasspath = List.copyOf(extra);
         classpathSignature = Integer.toHexString(extra.hashCode()) + ":" + extra.size();
-        writeClasspathDump(extra);
+        model.writeClasspathDump(extra);
         // One index per classpath, never one index for all: a module compiled against Jetty 9 must not answer a
         // lookup from another module's Jetty 12 jars. Two groups with the same classpath share one index; different
         // classpaths get their own, each persisted under its own signature so a restart reloads instead of rescanning.
@@ -3059,7 +1921,7 @@ public final class IncrementalBuildService implements Disposable {
             if (moduleName.contains("test-classes")
                     && entries.stream().noneMatch(entry -> entry.contains("junit-jupiter"))) {
                 try {
-                    for (String jar : testScopedJars()) {
+                    for (String jar : model.testScopedJars()) {
                         if (!entries.contains(jar)) {
                             entries.add(jar);
                         }
@@ -3134,7 +1996,7 @@ public final class IncrementalBuildService implements Disposable {
                 try {
                     Path classFile = binDir.resolve(typeKey.replace('/', File.separatorChar) + ".class")
                             .toAbsolutePath().normalize();
-                    ownClassHashes.put(classFile.toString(), CompiledHashStore.hash(bytes));
+                    classOutputs.recordOwnClass(classFile, bytes);
                 } catch (RuntimeException unreadable) {
                     // A class whose identity cannot be recorded is simply not part of the verified set.
                 }
@@ -3145,7 +2007,7 @@ public final class IncrementalBuildService implements Disposable {
     }
 
     /** Source folders that share one module compiler output, in source-root order. */
-    private List<List<SourceRoot>> sourceGroups() {
+    List<List<SourceRoot>> sourceGroups() {
         Map<String, List<SourceRoot>> groups = new LinkedHashMap<>();
         for (SourceRoot root : sourceRoots) {
             String key = root.module().getName() + "|" + root.output();
@@ -3154,142 +2016,16 @@ public final class IncrementalBuildService implements Disposable {
         return List.copyOf(groups.values());
     }
 
-    /**
-     * The JUnit 5 jars of the local Maven repository, for a test root.
-     *
-     * <p>This IDE model reports a module's production dependencies only — the union classpath contains JUnit 4 and
-     * no {@code junit-jupiter} — so a test root cannot resolve {@code Test} and every test file fails. The test-scope
-     * artifacts are therefore read from {@code ~/.m2}, newest version per artifact: api, engine, params, platform and
-     * the two small API dependencies they need.</p>
-     */
-    private List<String> testScopedJars() {
-        if (cachedTestJars != null) {
-            return cachedTestJars;
-        }
-        List<String> jars = new ArrayList<>();
-        String home = System.getProperty("user.home", "");
-        if (home.isEmpty()) {
-            cachedTestJars = List.of();
-            return cachedTestJars;
-        }
-        Path repository = Path.of(home, ".m2", "repository");
-        for (String group : List.of("org/junit/jupiter", "org/junit/platform", "org/opentest4j", "org/apiguardian")) {
-            Path groupPath = repository.resolve(group);
-            if (!Files.isDirectory(groupPath)) {
-                continue;
-            }
-            List<Path> artifacts;
-            try (var walk = Files.walk(groupPath, 2)) {
-                artifacts = walk.filter(Files::isDirectory).toList();
-            } catch (IOException unreadable) {
-                continue;
-            }
-            for (Path artifact : artifacts) {
-                List<Path> versions;
-                try (var walk = Files.list(artifact)) {
-                    versions = new ArrayList<>(walk.filter(Files::isDirectory).toList());
-                } catch (IOException unreadable) {
-                    continue;
-                }
-                versions.sort(java.util.Comparator.comparing((Path version) -> version.getFileName().toString())
-                        .reversed());
-                for (Path version : versions) {
-                    Path chosen = null;
-                    try (var walk = Files.list(version)) {
-                        for (Path candidate : walk.toList()) {
-                            String name = candidate.getFileName().toString();
-                            if (name.endsWith(".jar") && !name.contains("-sources") && !name.contains("-javadoc")) {
-                                chosen = candidate;
-                                break;
-                            }
-                        }
-                    } catch (IOException unreadable) {
-                        continue;
-                    }
-                    if (chosen != null) {
-                        jars.add(chosen.toString());
-                        break;
-                    }
-                }
-            }
-        }
-        cachedTestJars = List.copyOf(jars);
-        return cachedTestJars;
-    }
-
-    /** The JUnit 5 jars, resolved once per build. */
-    private List<String> cachedTestJars;
-
+    /** The module's classpath from the IDE model; see {@link ModuleModelReader#classpathFor(Module)}. */
     private Set<String> classpathFor(Module module) {
-        Set<String> entries = new LinkedHashSet<>();
-        OrderEnumerator.orderEntries(module).recursively().forEach(entry -> {
-            for (VirtualFile file : entry.getFiles(OrderRootType.CLASSES)) {
-                entries.add(physicalPath(file));
-            }
-            return true;
-        });
-        return entries;
+        return model.classpathFor(module);
     }
 
     /**
-     * The directory that holds a source root's module POM: the nearest ancestor with a {@code pom.xml}, never
-     * above the project root. That directory is where the module's classpath lock belongs.
+     * The directory that holds a source root's module POM; see {@link ModuleModelReader#moduleDirectory(Path)}.
      */
-    private Path moduleDirectory(Path sourceRoot) {
-        if (projectRoot == null) {
-            return null;
-        }
-        Path directory = sourceRoot.toAbsolutePath().normalize();
-        while (directory != null && directory.startsWith(projectRoot)) {
-            if (Files.isRegularFile(directory.resolve("pom.xml"))) {
-                return directory;
-            }
-            directory = directory.getParent();
-        }
-        return null;
-    }
-
-    /**
-     * Writes the exact classpath this build hands ECJ, so a CLI bench can replay the same environment:
-     * <pre>
-     * bun scripts/compile-bench.js --source-root ... --classpath-file .../compile-classpath.txt
-     * </pre>
-     * It is a diagnostic aid, never build input, and a failure to write it is ignored.
-     */
-    private void writeClasspathDump(List<String> classpath) {
-        if (projectRoot == null) {
-            return;
-        }
-        try {
-            Path dir = projectRoot.resolve(".jcodebuddy").resolve("cache").resolve("incremental-build");
-            Files.createDirectories(dir);
-            Files.write(dir.resolve("compile-classpath.txt"), classpath,
-                    java.nio.charset.StandardCharsets.UTF_8);
-        } catch (java.io.IOException ignored) {
-            // Diagnostic aid only: a missing dump must not affect a build.
-        }
-    }
-
-    /**
-     * IntelliJ represents a JAR root as {@code .../foo.jar!/}; the compiler and {@link java.io.File}
-     * need the physical {@code .../foo.jar} path. Passing the virtual path made every Maven JAR look
-     * missing and kept it out of the ECJ index.
-     */
-    private static String physicalPath(VirtualFile file) {
-        String path = file.getPath();
-        int jarRoot = path.indexOf("!/");
-        return jarRoot >= 0 ? path.substring(0, jarRoot) : path;
-    }
-
-    /**
-     * Default logging is deliberately compact: a per-module count only. The full entry list is available
-     * on demand through the <b>Detailed Classpath</b> toolbar action.
-     */
-    private void logClasspathSummary(Module module, Set<String> entries) {
-        Counts counts = classpathCounts(entries);
-        log("Classpath [" + module.getName() + "]: entries=" + entries.size()
-                + ", jars=" + counts.jars + ", dirs=" + counts.directories
-                + ", missing=" + counts.missing);
+    Path moduleDirectory(Path sourceRoot) {
+        return model.moduleDirectory(sourceRoot);
     }
 
     /** Explicit user action: write every classpath entry for every module into the log. */
@@ -3320,107 +2056,17 @@ public final class IncrementalBuildService implements Disposable {
             }
             log("Detailed classpath requested for " + modules.size() + " module(s)");
             for (Module module : modules) {
-                logDetailedClasspath(module, classpathFor(module));
+                model.logDetailedClasspath(module, model.classpathFor(module));
             }
         });
     }
 
-    private void logDetailedClasspath(Module module, Set<String> entries) {
-        Counts counts = new Counts();
-        log("Classpath [" + module.getName() + "] " + entries.size() + " entries:");
-        for (String entry : entries) {
-            log("  " + classpathKind(entry, counts) + " " + entry);
-        }
-        log("Classpath summary [" + module.getName() + "]: jars=" + counts.jars
-                + ", dirs=" + counts.directories + ", missing=" + counts.missing);
-    }
-
-    private Counts classpathCounts(Set<String> entries) {
-        Counts counts = new Counts();
-        for (String entry : entries) {
-            classpathKind(entry, counts);
-        }
-        return counts;
-    }
-
-    private static String classpathKind(String entry, Counts counts) {
-        Path path;
-        try {
-            path = Path.of(entry);
-        } catch (RuntimeException malformed) {
-            counts.missing++;
-            return "MISSING";
-        }
-        if (Files.isDirectory(path)) {
-            counts.directories++;
-            return "DIR";
-        }
-        if (Files.isRegularFile(path)) {
-            counts.jars++;
-            return "JAR";
-        }
-        counts.missing++;
-        return "MISSING";
-    }
-
-    private static final class Counts {
-        private int jars;
-        private int directories;
-        private int missing;
-    }
 
 
 
-
-    /**
-     * The compiler's problems as diagnostics, positions included.
-     *
-     * <p>No text is parsed: ECJ reports a file, a line, a message and a severity for every problem it finds, and that
-     * is what the annotator, the Problems view and List Failed all read.</p>
-     */
-    private static List<Diagnostic> toDiagnostics(List<hr.hrg.jcodebuddy.compile.CompileProblem> problems,
-                                                 Path fallbackRoot) {
-        List<Diagnostic> converted = new ArrayList<>(problems.size());
-        for (hr.hrg.jcodebuddy.compile.CompileProblem problem : problems) {
-            if (!problem.error()) {
-                continue;
-            }
-            Path file = problem.file();
-            if (!Files.isRegularFile(file)) {
-                file = fallbackRoot;
-            }
-            converted.add(new Diagnostic(file, problem.line(), problem.column(), problem.message()));
-        }
-        return converted;
-    }
-
+    /** Publishes one group's compiler output; see {@link DiagnosticsPublisher#publishGroup}. */
     private void publishGroup(List<SourceRoot> group, EcjIncrementalCompiler compiler) {
-        List<Diagnostic> parsed = compiler.lastProblems().isEmpty()
-                ? List.of()
-                : toDiagnostics(compiler.lastProblems(), group.get(0).root());
-        int total = parsed.size();
-        // A broken classpath can produce tens of thousands of diagnostics (measured: 55,967). Storing all of them
-        // costs memory and a large save while the compiler is still working; the first thousand localise the
-        // problem just as well. The count in the log stays the real total.
-        if (total > 1000) {
-            parsed = new ArrayList<>(parsed.subList(0, 1000));
-        }
-        for (SourceRoot root : group) {
-            diagnostics.replaceRoot(root.root(), List.of());
-        }
-        diagnostics.replaceRoot(group.get(0).root(), parsed);
-        saveDiagnostics();
-        String modules = group.stream().map(root -> root.module().getName()).distinct()
-                .collect(java.util.stream.Collectors.joining(", "));
-        int warnings = (int) compiler.lastProblems().stream().filter(problem -> !problem.error()).count();
-        if (parsed.isEmpty()) {
-            log("Compile OK [" + modules + "] " + group.get(0).root()
-                    + (warnings == 0 ? "" : " (" + warnings + " warning(s))"));
-        } else {
-            log("Compile FAILED [" + modules + "] " + total
-                    + " diagnostic(s)" + (warnings == 0 ? "" : ", " + warnings + " warning(s)")
-                    + "; first: " + parsed.getFirst().message());
-        }
+        publisher.publishGroup(group, compiler);
     }
 
     /** Where a parallel group compile lands: its own phases, I/O and write stats, plus how many chunks ran. */
@@ -3633,34 +2279,17 @@ public final class IncrementalBuildService implements Disposable {
     }
 
     /**
-     * Rebuilds the compilers and regenerates the lock when the reactor's POMs changed since it was written.
-     * A dependency added to any POM in the multi-module tree changes one line of the companion, and the module
-     * classpaths must be re-derived before the next compile.
+     * Rebuilds the compilers when the reactor's POMs changed since their classpath lock was written. A
+     * dependency added to any POM in the multi-module tree changes one line of the companion, and the module
+     * classpaths must be re-derived before the next compile; the POM-versus-lock check itself lives in
+     * {@link MavenReloadCoordinator#pomsChanged()}.
      */
     private void refreshCompilersIfPomsChanged() {
         if (projectRoot == null || compilers.isEmpty()) {
             return;
         }
-        for (List<SourceRoot> group : sourceGroups()) {
-            Path directory = moduleDirectory(group.get(0).root());
-            if (directory == null) {
-                continue;
-            }
-            Path hashesFile = ClasspathLock.hashFile(directory);
-            if (!Files.isRegularFile(hashesFile)) {
-                continue;
-            }
-            String previous;
-            try {
-                previous = Files.readString(hashesFile, java.nio.charset.StandardCharsets.UTF_8);
-            } catch (IOException unreadable) {
-                continue;
-            }
-            if (!ClasspathLock.pomHashes(directory).equals(previous)) {
-                log("Module POM chain changed since its classpath lock was written: rebuilding compilers and locks");
-                compilers = createCompilers(sourceRoots);
-                return;
-            }
+        if (reloader.pomsChanged()) {
+            compilers = createCompilers(sourceRoots);
         }
     }
 
@@ -3913,178 +2542,6 @@ public final class IncrementalBuildService implements Disposable {
                 + "MB/" + (runtime.maxMemory() / (1024 * 1024)) + "MB");
     }
 
-    /**
-     * Keeps the subscription alive: reports a reader that stopped, logs each reconnect, and restarts the watch.
-     *
-     * <p>The daemon can go away for reasons the caller did not choose — an upgrade, a restart, a root that sleeps and
-     * wakes. The client's own reconnect covers a connection that drops while the process is up; this covers the reader
-     * thread itself ending, which otherwise left the tool silently disconnected from the daemon's point of view.</p>
-     */
-    private void checkWatchHealth() {
-        if (!started.get() || watchPaused.get()) {
-            return;
-        }
-        FsMetaDaemonWatch current = watch;
-        if (current == null) {
-            scheduleWatchRetry();
-            return;
-        }
-        long reconnects = current.reconnects();
-        if (reconnects != seenReconnects) {
-            log("fs-meta subscription reconnected (" + reconnects + " time(s) since start)");
-            seenReconnects = reconnects;
-        }
-        if (!current.isRunning()) {
-            String reason = current.lastError().isEmpty() ? "no error reported" : current.lastError();
-            log("fs-meta subscription stopped (" + reason + "); resubscribing");
-            ExecutorService currentWorker = worker;
-            if (currentWorker != null) {
-                // On the worker, under the same lock every other lifecycle change takes.
-                currentWorker.submit(() -> {
-                    synchronized (watchLock) {
-                        if (watch == current) {
-                            stopWatch();
-                        }
-                        if (!watchPaused.get() && started.get()) {
-                            startWatchLocked();
-                        }
-                    }
-                });
-            }
-            return;
-        }
-        // The reader can fall back to the head after a replay refusal; the marker must follow it, or the next restart
-        // asks for a batch the daemon has already rotated away and the refusal repeats.
-        long applied = current.lastAppliedBatch();
-        if (applied > lastAppliedBatch) {
-            lastAppliedBatch = applied;
-            saveMarker(applied);
-        }
-    }
-
-    private void startWatch() {
-        synchronized (watchLock) {
-            startWatchLocked();
-        }
-    }
-
-    private void startWatchLocked() {
-        FsMetaDaemonWatch existing = watch;
-        if (existing != null && existing.isRunning()) {
-            // A duplicate start would open a second socket that nothing closes; one subscription per project.
-            log("fs-meta is already subscribed; ignoring a duplicate start");
-            return;
-        }
-        if (watchPaused.get()) {
-            log("Watch is paused; fs-meta is not subscribed. Press Start Watch to resume");
-            return;
-        }
-        FsMetaDaemonDiscovery.Attach attach = discover();
-        if (attach == null || !attach.attached()) {
-            scheduleWatchRetry();
-            return;
-        }
-        startWatch(attach, lastAppliedBatch >= 0 ? lastAppliedBatch : FsMetaClient.LATEST);
-    }
-
-    private void startWatch(FsMetaDaemonDiscovery.Attach attach, long fromBatch) {
-        synchronized (watchLock) {
-            startWatchAttached(attach, fromBatch);
-        }
-    }
-
-    private void startWatchAttached(FsMetaDaemonDiscovery.Attach attach, long fromBatch) {
-        stopWatch();
-        if (watchPaused.get()) {
-            // Stop Watch must also survive a subscription attempt that a startup, a roots refresh or an
-            // automatic retry happens to make after the user paused.
-            log("Watch is paused; fs-meta is not subscribed. Press Start Watch to resume");
-            return;
-        }
-        if (!started.get() || attach == null || !attach.attached()) {
-            return;
-        }
-        daemonRoot = attach.location().root();
-        daemonSocket = attach.location().socket();
-        PathFilter filter = filterFor(daemonRoot);
-        log("fs-meta daemon root: " + daemonRoot);
-        log("fs-meta socket: " + attach.location().socket());
-        log("fs-meta filter: " + filter);
-        log("Subscribing to fs-meta from batch " + fromBatch);
-        // The reader reports a batch on its own thread, and it keeps reading ahead while the worker compiles.
-        // This holder lets the listener read the generation of the subscription it belongs to, even when the
-        // service has already replaced the field with a newer one.
-        FsMetaDaemonWatch[] reader = new FsMetaDaemonWatch[1];
-        watch = new FsMetaDaemonWatch(filter, attach.location().socket(), fromBatch, batch -> {
-            for (java.util.function.Consumer<WatchBatch> consumer : batchConsumers) {
-                try {
-                    consumer.accept(batch);
-                } catch (RuntimeException failed) {
-                    log("A batch consumer failed: " + failed);
-                }
-            }
-            FsMetaDaemonWatch subscription = reader[0];
-            long generation = subscription == null ? -1 : subscription.lastAppliedBatch();
-            ExecutorService current = worker;
-            if (current != null) {
-                current.submit(() -> applyBatch(batch, generation));
-            }
-        });
-        reader[0] = watch;
-        try {
-            watch.start();
-            seenReconnects = 0;
-            watchFailureNotified.set(false);
-            fsMetaSetupNotified.set(false);
-            watchRetrySeconds.set(2);
-            long subscribedAt = watch.lastAppliedBatch();
-            if (daemonRoot != null) {
-                ACTIVE.put(daemonRoot, this);
-                // The platform's file watcher starts before the project; it hands its own socket over so the daemon
-                // sees one client, not two.
-                FsMetaVfsWatcher.adoptSharedSubscription(daemonRoot);
-            }
-            lastAppliedBatch = subscribedAt;
-            saveMarker(subscribedAt);
-            log("Subscribed to fs-meta at generation " + subscribedAt);
-        } catch (IOException failed) {
-            LOG.warn("Cannot start the fs-meta subscription; will rediscover and retry", failed);
-            log("fs-meta subscription failed: " + failed + "; retrying in "
-                    + watchRetrySeconds.get() + "s");
-            FsMetaDaemonWatch failedWatch = watch;
-            watch = null;
-            if (failedWatch != null) {
-                failedWatch.stop();
-            }
-            if (watchFailureNotified.compareAndSet(false, true)) {
-                notify("Cannot start the fs-meta subscription: " + failed
-                        + ". The plugin will keep retrying; use Reconnect fs-meta to force a rediscovery.",
-                        NotificationType.WARNING);
-            }
-            scheduleWatchRetry();
-        }
-    }
-
-    private void scheduleWatchRetry() {
-        if (watchPaused.get() || !started.get() || !watchRetryPending.compareAndSet(false, true)) {
-            return;
-        }
-        int delay = watchRetrySeconds.get();
-        watchRetry.schedule(() -> {
-            watchRetryPending.set(false);
-            ExecutorService current = worker;
-            if (watchPaused.get() || !started.get() || current == null) {
-                return;
-            }
-            current.submit(() -> {
-                if (watchPaused.get() || (watch != null && watch.isRunning())) {
-                    return;
-                }
-                watchRetrySeconds.set(Math.min(30, Math.max(2, watchRetrySeconds.get() * 2)));
-                startWatch();
-            });
-        }, delay, TimeUnit.SECONDS);
-    }
 
     /**
      * Applies one delivered batch.
@@ -4092,15 +2549,15 @@ public final class IncrementalBuildService implements Disposable {
      * @param generation the generation this batch carries, read on the reader thread; it is the only safe
      *                   batch marker, because the reader may already be ahead of this worker
      */
-    private void applyBatch(WatchBatch batch, long generation) {
+    void applyBatch(WatchBatch batch, long generation) {
         if (!started.get()) {
             return;
         }
-        if (watchPaused.get()) {
+        if (coordinator.isPaused()) {
             // Stop Watch was pressed: a batch that was already queued is not compiled, because Maven may start
             // rewriting its files at any moment. The marker still names the last applied generation, so
             // Start Watch replays this one.
-            if (pausedSkipLogged.compareAndSet(false, true)) {
+            if (coordinator.logPausedSkipOnce()) {
                 log("Watch is paused; a batch that had not been applied yet is replayed after Start Watch");
             }
             return;
@@ -4113,103 +2570,11 @@ public final class IncrementalBuildService implements Disposable {
             }
             return;
         }
-        requestVfsRefresh(batch);
+        coordinator.requestVfsRefresh(batch);
         Tally tally = apply(batch);
         if (tally.ok && failedFiles.isEmpty()) {
-            saveMarker(generation);
+            coordinator.saveMarker(generation);
         }
-    }
-
-    /**
-     * Asks IntelliJ's own VFS to refresh the paths of a batch.
-     *
-     * <p>Granular by construction: the set is exactly this batch's changed and deleted paths, filtered to the
-     * project, and the refresh is non-recursive — no source root, directory or project-wide refresh. One default
-     * call refreshes each file in the set. With the native VFS watcher disabled
-     * ({@code -Didea.filewatcher.disabled=true}) the plugin's {@link FsMetaVfsWatcher} is the only bridge, and it
-     * reports through the file-watcher sink; this is the compiler-side safety net for the same batch, so a file
-     * created by a generator or Maven, or a source root the VFS bridge did not register, appears in the editor
-     * and the project view without a manual "Reload from Disk".</p>
-     */
-    private void requestVfsRefresh(WatchBatch batch) {
-        if (!Boolean.getBoolean("idea.filewatcher.disabled") || daemonRoot == null || projectRoot == null) {
-            return;
-        }
-        Set<File> files = new LinkedHashSet<>();
-        for (String name : batch.changed()) {
-            addForRefresh(files, name, false);
-        }
-        for (String name : batch.deleted()) {
-            addForRefresh(files, name, true);
-        }
-        if (files.isEmpty()) {
-            return;
-        }
-        ApplicationManager.getApplication().invokeLater(() -> {
-            LocalFileSystem fileSystem = LocalFileSystem.getInstance();
-            Set<File> refresh = new LinkedHashSet<>(files);
-            for (File file : files) {
-                // A new file is not a VFS child yet; refreshing only the file can leave the parent's children
-                // list stale. The parent refresh is non-recursive and stays inside the project. Deleted paths
-                // already contributed their parent above.
-                if (fileSystem.findFileByNioFile(file.toPath()) == null) {
-                    addParent(refresh, file);
-                }
-            }
-            fileSystem.refreshIoFiles(refresh, true, false, null);
-        });
-    }
-
-    /** Adds one daemon-relative batch path, when it belongs to this project, to the refresh set. */
-    private void addForRefresh(Set<File> files, String name, boolean deleted) {
-        Path path = daemonRoot.resolve(name).toAbsolutePath().normalize();
-        if (!path.startsWith(projectRoot)) {
-            return;
-        }
-        File file = path.toFile();
-        files.add(file);
-        if (deleted) {
-            addParent(files, file);
-        }
-    }
-
-    /** The file's parent, when it is still inside the project; a new/deleted child needs its parent refreshed. */
-    private void addParent(Set<File> files, File file) {
-        File parent = file.getParentFile();
-        if (parent != null && parent.toPath().startsWith(projectRoot)) {
-            files.add(parent);
-        }
-    }
-
-    private PathFilter filterFor(Path daemonRoot) {
-        List<String> includes = new ArrayList<>();
-        List<Path> uncovered = new ArrayList<>();
-        for (SourceRoot sourceRoot : sourceRoots) {
-            if (!sourceRoot.root().startsWith(daemonRoot)) {
-                // The compiler attaches one root (the project root). A source root outside it is not a second
-                // subscription, so say what the watch cannot see instead of silently dropping it. Per-root
-                // subscriptions are the alternative; see doc/architecture/fs-meta-roots.md.
-                uncovered.add(sourceRoot.root());
-                continue;
-            }
-            String relative = daemonRoot.relativize(sourceRoot.root()).toString().replace('\\', '/');
-            includes.add(relative.isEmpty() ? "**" : relative + "/**");
-        }
-        if (!uncovered.isEmpty()) {
-            log("fs-meta root " + daemonRoot + " does not cover source root(s) " + uncovered
-                    + "; the watch cannot deliver their changes. Register one root for the project, or a root"
-                    + " that contains every source root (per-module roots need one subscription each).");
-        }
-        if (includes.isEmpty()) {
-            includes.add("**");
-        }
-        // `target/` is NOT excluded: several source roots live under it (target/generated-sources/annotations), and a
-        // blanket target exclusion meant Maven-regenerated sources were never delivered — they only appeared after a
-        // manual Rebuild All. Non-source output is filtered where it belongs: apply() ignores every file that is not
-        // under a source root.
-        // One stream per daemon root is shared with the VFS watcher, so it must carry resource changes as well; the
-        // compiler ignores every path that is not under a source root.
-        return PathFilter.of(List.of(), List.of("**/out/**", "**/.jcodebuddy/**"));
     }
 
     private Tally apply(WatchBatch batch) {
@@ -4229,7 +2594,7 @@ public final class IncrementalBuildService implements Disposable {
         // for a handful of edits and useless for thousands, so a large batch keeps only the count.
         boolean verboseFalsePositives = batch.changed().size() + batch.deleted().size() <= 50;
         for (String name : batch.changed()) {
-            Path file = daemonRoot.resolve(name).toAbsolutePath().normalize();
+            Path file = coordinator.daemonRoot().resolve(name).toAbsolutePath().normalize();
             SourceRoot root = rootFor(file);
             if (root == null || !file.toString().endsWith(".java")) {
                 continue;
@@ -4281,7 +2646,7 @@ public final class IncrementalBuildService implements Disposable {
         }
         int deletedJava = 0;
         for (String name : batch.deleted()) {
-            Path file = daemonRoot.resolve(name).toAbsolutePath().normalize();
+            Path file = coordinator.daemonRoot().resolve(name).toAbsolutePath().normalize();
             SourceRoot root = rootFor(file);
             if (root != null) {
                 if (Files.isRegularFile(file)) {
@@ -4352,146 +2717,24 @@ public final class IncrementalBuildService implements Disposable {
     }
 
     /** The files named by ECJ diagnostics, not the whole batch that happened to contain them. */
-    /**
-     * The files a failed compile blames, each guaranteed a diagnostic.
-     *
-     * <p>Both ECJ formats are read. A failure whose message names no file keeps the compiled set as the fallback, and
-     * every file in it receives the best message available, because a file recorded as failed with no diagnostic is
-     * invisible in the Problems view and a placeholder in List Failed.</p>
-     */
+    /** The files a failed compile blames, each guaranteed a diagnostic; see {@link DiagnosticsPublisher}. */
     private Set<Path> errorFiles(EcjIncrementalCompiler compiler, Set<Path> fallback, Path sourceRoot) {
-        List<String> errors = compiler.lastErrors();
-        Set<Path> files = new LinkedHashSet<>();
-        for (Diagnostic diagnostic : toDiagnostics(compiler.lastProblems(), sourceRoot)) {
-            Path file = diagnostic.file();
-            if (Files.isRegularFile(file)) {
-                files.add(file);
-            }
-        }
-        if (files.isEmpty()) {
-            files.addAll(fallback);
-        }
-        List<Diagnostic> missing = new ArrayList<>();
-        for (Path file : files) {
-            if (!diagnostics.forFile(file.toString()).isEmpty()) {
-                continue;
-            }
-            missing.add(new Diagnostic(file, 0, 0, messageFor(file, errors, sourceRoot)));
-        }
-        if (!missing.isEmpty()) {
-            diagnostics.addDiagnostics(missing);
-        }
-        return files;
+        return publisher.errorFiles(compiler, fallback, sourceRoot);
     }
 
-    /** The message for a file no diagnostic named: the first error that mentions it, else the first error. */
-    private static String messageFor(Path file, List<String> errors, Path sourceRoot) {
-        String name = file.getFileName() == null ? file.toString() : file.getFileName().toString();
-        for (String error : errors) {
-            if (error.contains(name)) {
-                return error.trim();
-            }
-        }
-        for (String error : errors) {
-            String trimmed = error.trim();
-            if (!trimmed.isEmpty()) {
-                return trimmed;
-            }
-        }
-        return "compile failed (no message reported)";
-    }
-
-    /**
-     * Gives every failed file a diagnostic if the compiler's problems did not name it.
-     *
-     * <p>A unit can fail because of another unit (a generated class that calls a method the hand-written type lacks),
-     * and ECJ then reports the problem against the file it read. The failed file still has to be visible, so it gets the
-     * best message available: a problem that mentions it, else the first problem of the pass.</p>
-     */
+    /** Gives every failed file a diagnostic the compiler's problems did not name; see {@link DiagnosticsPublisher}. */
     private void ensureDiagnosticsForFailures() {
-        if (failedFiles.isEmpty()) {
-            return;
-        }
-        String fallbackMessage = null;
-        for (List<Diagnostic> diagnosticsForFile : snapshotDiagnosticsByFile().values()) {
-            for (Diagnostic diagnostic : diagnosticsForFile) {
-                if (fallbackMessage == null && !diagnostic.message().isBlank()) {
-                    fallbackMessage = diagnostic.message();
-                }
-            }
-        }
-        if (fallbackMessage == null && !lastCompileErrors.isEmpty()) {
-            // A file ECJ never parsed (a path it refused before the batch) leaves no IProblem at all; its raw message
-            // is the only explanation, and without it the Problems view shows a generic entry.
-            fallbackMessage = lastCompileErrors.get(0);
-        }
-        List<Diagnostic> added = new ArrayList<>();
-        for (Path failed : failedFiles) {
-            if (!diagnostics.forFile(failed.toString()).isEmpty()) {
-                continue;
-            }
-            String message = failureMessage(failed);
-            if (message == null) {
-                message = fallbackMessage == null ? "compile failed" : fallbackMessage;
-            }
-            added.add(new Diagnostic(failed, 0, 0, message));
-        }
-        if (!added.isEmpty()) {
-            diagnostics.addDiagnostics(added);
-            saveDiagnostics();
-        }
+        publisher.ensureDiagnosticsForFailures();
     }
 
-    /** A diagnostic message that names this file, from the persisted set, or {@code null}. */
-    private String failureMessage(Path file) {
-        String name = file.getFileName() == null ? file.toString() : file.getFileName().toString();
-        for (List<Diagnostic> diagnosticsForFile : snapshotDiagnosticsByFile().values()) {
-            for (Diagnostic diagnostic : diagnosticsForFile) {
-                if (diagnostic.message().contains(name)) {
-                    return diagnostic.message();
-                }
-            }
-        }
-        return null;
-    }
-
-    private Map<Path, List<Diagnostic>> snapshotDiagnosticsByFile() {
-        Map<Path, List<Diagnostic>> byFile = new LinkedHashMap<>();
-        for (Diagnostic diagnostic : diagnostics.snapshot()) {
-            byFile.computeIfAbsent(diagnostic.file().toAbsolutePath().normalize(),
-                    ignored -> new ArrayList<>()).add(diagnostic);
-        }
-        return byFile;
-    }
-
-    /**
-     * The diagnostics currently held, for the tool window's Errors tab. The platform's Project Errors panel is not
-     * writable by third-party plugins on 2026.3 (its collector is an internal module), so the plugin shows the same
-     * entries where it can: here, in the editor and in the Project view.
-     */
+    /** The diagnostics currently held, for the tool window's Errors tab; see {@link DiagnosticsPublisher}. */
     public List<Diagnostic> currentDiagnostics() {
-        List<Diagnostic> all = new ArrayList<>(diagnostics.snapshot());
-        all.sort(java.util.Comparator.comparing((Diagnostic diagnostic) -> diagnostic.file().toString())
-                .thenComparingInt(Diagnostic::line)
-                .thenComparingInt(Diagnostic::column));
-        return all;
+        return publisher.currentDiagnostics();
     }
 
-    /**
-     * A cheap fingerprint of the diagnostics currently held, so a viewer can notice a change without polling the
-     * sorted list. The Errors tab compares this every half second; it reloads only when a pass actually changed
-     * something, and needs no log line as its trigger (startup restore, suppression and annotation updates all
-     * change the store without a compile line being the last thing logged).
-     */
+    /** A cheap fingerprint of the held diagnostics; see {@link DiagnosticsPublisher}. */
     public long diagnosticsRevision() {
-        long revision = 17;
-        for (Diagnostic diagnostic : diagnostics.snapshot()) {
-            revision = revision * 31 + diagnostic.file().hashCode();
-            revision = revision * 31 + diagnostic.line();
-            revision = revision * 31 + diagnostic.column();
-            revision = revision * 31 + diagnostic.message().hashCode();
-        }
-        return revision;
+        return publisher.diagnosticsRevision();
     }
 
     private void removeHashAndClasses(SourceRoot root, Path file) {
@@ -4501,7 +2744,7 @@ public final class IncrementalBuildService implements Disposable {
         deleteCompiledClasses(root, file);
     }
 
-    private SourceRoot rootFor(Path file) {
+    SourceRoot rootFor(Path file) {
         for (SourceRoot root : sourceRoots) {
             if (file.startsWith(root.root())) {
                 return root;
@@ -4510,7 +2753,7 @@ public final class IncrementalBuildService implements Disposable {
         return null;
     }
 
-    private void saveDiagnostics() {
+    void saveDiagnostics() {
         if (diagnosticState == null) {
             return;
         }
@@ -4522,286 +2765,26 @@ public final class IncrementalBuildService implements Disposable {
         }
     }
 
+    /** Publishes one root's compiler output; see {@link DiagnosticsPublisher}. */
     private void publish(SourceRoot root, EcjIncrementalCompiler compiler) {
-        List<Diagnostic> structuredDiagnostics = toDiagnostics(compiler.lastProblems(), root.root());
-        if (!structuredDiagnostics.isEmpty() || compiler.lastProblems().isEmpty()) {
-            // A file that failed keeps its own errors; every other file that merely *uses* a type from it gets a
-            // follow-on diagnostic ("refers to the missing type", "cannot be resolved"). Those are consequences, not
-            // independent mistakes: the declaring file is the one to edit. Publishing them puts the same root cause
-            // under hundreds of squiggles, which is what makes a broken generated class look like a project-wide
-            // failure. Suppress only when the declaring file is itself failing — a genuinely deleted type has no
-            // declaring file in the project, so that case still reports in every user.
-            int suppressed = 0;
-            if (!structuredDiagnostics.isEmpty()) {
-                Map<String, Path> types = projectTypes();
-                List<Diagnostic> independent = new ArrayList<>();
-                Set<Path> consequences = new LinkedHashSet<>();
-                for (Diagnostic diagnostic : structuredDiagnostics) {
-                    Path declaredIn = DiagnosticTriage.declaringFile(diagnostic.message(), types);
-                    Path reporting = diagnostic.file().toAbsolutePath().normalize();
-                    boolean consequence = declaredIn != null && !declaredIn.equals(reporting)
-                            && (failedFiles.contains(declaredIn)
-                                    || !diagnostics.forFile(declaredIn.toString()).isEmpty());
-                    if (consequence) {
-                        suppressed++;
-                        consequences.add(reporting);
-                        continue;
-                    }
-                    independent.add(diagnostic);
-                }
-                if (suppressed > 0) {
-                    // A file whose only diagnostics were consequences did compile against a broken class; leaving it in
-                    // the failed set would produce a generic fallback diagnostic for it in ensureDiagnosticsForFailures.
-                    for (Path file : consequences) {
-                        if (independent.stream().noneMatch(
-                                diagnostic -> diagnostic.file().toAbsolutePath().normalize().equals(file))) {
-                            failedFiles.remove(file);
-                        }
-                    }
-                    structuredDiagnostics = independent;
-                }
-            }
-            diagnostics.replaceRoot(root.root(), structuredDiagnostics);
-            saveDiagnostics();
-            int warnings = (int) compiler.lastProblems().stream().filter(problem -> !problem.error()).count();
-            if (structuredDiagnostics.isEmpty()) {
-                if (suppressed == 0) {
-                    log("Compile OK [" + root.module().getName() + "] " + root.root()
-                            + (warnings == 0 ? "" : " (" + warnings + " warning(s))"));
-                } else {
-                    log("Compile [" + root.module().getName() + "] " + suppressed + " cascade diagnostic(s) suppressed: "
-                            + "the types they name are declared by files that failed in this pass");
-                }
-            } else {
-                log("Compile FAILED [" + root.module().getName() + "] "
-                        + structuredDiagnostics.size() + " diagnostic(s)"
-                        + (suppressed == 0 ? "" : ", " + suppressed + " cascade suppressed")
-                        + (warnings == 0 ? "" : ", " + warnings + " warning(s)")
-                        + "; first: " + structuredDiagnostics.getFirst().message());
-                for (Diagnostic diagnostic : structuredDiagnostics) {
-                    log("  " + diagnostic.file() + ":" + diagnostic.line() + ":" + diagnostic.column()
-                            + "  " + diagnostic.message());
-                }
-            }
-            return;
-        }
-        List<Diagnostic> parsed = new ArrayList<>();
-        for (String error : compiler.lastErrors()) {
-            Matcher matcher = DIAGNOSTIC.matcher(error);
-            if (matcher.matches()) {
-                parsed.add(new Diagnostic(
-                        Path.of(matcher.group(1)).toAbsolutePath().normalize(),
-                        Integer.parseInt(matcher.group(2)),
-                        0,
-                        matcher.group(3)));
-            } else {
-                // A rendered compiler message that names no file stays on the root; structured problems never arrive
-                // here, so this is the only remaining case.
-                parsed.add(new Diagnostic(root.root(), 0, 0, error));
-            }
-        }
-        diagnostics.replaceRoot(root.root(), parsed);
-        saveDiagnostics();
-        if (parsed.isEmpty()) {
-            log("Compile OK [" + root.module().getName() + "] " + root.root());
-        } else {
-            log("Compile FAILED [" + root.module().getName() + "] " + parsed.size()
-                    + " diagnostic(s); first: " + parsed.getFirst().message());
-            for (Diagnostic diagnostic : parsed) {
-                log("  " + diagnostic.file() + ":" + diagnostic.line() + ":" + diagnostic.column()
-                        + "  " + diagnostic.message());
-            }
-        }
+        publisher.publish(root, compiler);
     }
 
-    /**
-     * Clears the Project-view problem marks (the red wavy underlines under a file, package or module name) for
-     * Java files this loop compiles.
-     *
-     * <p>Those marks are not editor highlighting: IntelliJ keeps them in {@link WolfTheProblemSolver}, the
-     * Project view renders them, and they survive a successful compile, an editor restart of the daemon and
-     * {@link #refreshHighlighting()} — which is why a build can be clean while the tree still looks broken.
-     * They are normally written by the IDE's own build, which this plugin replaces, so nothing else clears
-     * them. Only files under this plugin's source roots are touched: a problem reported for a file this loop
-     * does not compile is left alone.</p>
-     *
-     * @param only files to check, or {@code null} to clear every marked Java file under the project's sources
-     */
-    /**
-     * Publishes the compiler's diagnostics to IntelliJ's Problems view.
-     *
-     * <p>The Project view's red underlines and the Problems view read {@code WolfTheProblemSolver}; an editor's
-     * squiggles come from the external annotator. Only clearing problems was implemented, so a compile failure was
-     * visible in the log and in the editor but absent from the Problems view. Files that are clean are cleared, so the
-     * two views cannot drift apart.</p>
-     */
+    /** Publishes this pass's diagnostics to the Problems view; see {@link DiagnosticsPublisher}. */
     private void reportProjectViewProblems() {
-        WolfTheProblemSolver solver = WolfTheProblemSolver.getInstanceIfCreated(project);
-        if (solver == null || project.isDisposed()) {
-            return;
-        }
-        Map<Path, List<Diagnostic>> byFile = new LinkedHashMap<>();
-        for (Diagnostic diagnostic : diagnostics.snapshot()) {
-            Path path = diagnostic.file().toAbsolutePath().normalize();
-            byFile.computeIfAbsent(path, ignored -> new ArrayList<>()).add(diagnostic);
-        }
-        // The platform's Project Errors tab can still hold javac errors from an earlier IDE build, even when this
-        // compiler has just built the same files cleanly. Withdraw those entries for the files of the last pass.
-        IdeProblemsCleaner.clearObsolete(project, List.copyOf(lastCompiledFiles), byFile.keySet(), this::log);
-        // Clear what the IDE still marks but this compiler no longer reports. Diagnostics only name problem files,
-        // so a clean file can only be found by asking the solver which files it holds markers for: deriving it from
-        // the diagnostics left every repaired file marked forever.
-        List<VirtualFile> stillMarked = ApplicationManager.getApplication().runReadAction(
-                (Computable<List<VirtualFile>>) () -> problemMarkedFiles(solver, null));
-        List<VirtualFile> stale = new ArrayList<>();
-        for (VirtualFile marked : stillMarked) {
-            Path path = Path.of(marked.getPath()).toAbsolutePath().normalize();
-            if (!byFile.containsKey(path)) {
-                stale.add(marked);
-            }
-        }
-        if (byFile.isEmpty() && stale.isEmpty()) {
-            problemsView.publish(Map.of());
-            return;
-        }
-        // A pooled thread, not the EDT: reportProblems and clearProblems both require a background thread, and the
-        // write action goes inside it. Calling this from invokeLater threw "Access from EDT is not allowed" and left
-        // the Problems view empty.
-        ApplicationManager.getApplication().executeOnPooledThread(() -> {
-            if (project.isDisposed()) {
-                return;
-            }
-            LocalFileSystem files = LocalFileSystem.getInstance();
-            for (VirtualFile file : stale) {
-                com.intellij.openapi.application.WriteAction.run(() -> {
-                    if (!project.isDisposed()) {
-                        solver.clearProblems(file);
-                    }
-                });
-            }
-            for (Map.Entry<Path, List<Diagnostic>> entry : byFile.entrySet()) {
-                // findFileByPath takes a system-independent path; Path.toString() on Windows is not one, and a null
-                // result here silently skipped every file, which is why the Project view stayed clean after a failed
-                // compile. The NIO lookup takes the Path exactly as the compiler stored it.
-                VirtualFile file = files.findFileByNioFile(entry.getKey());
-                if (file == null) {
-                    continue;
-                }
-                List<com.intellij.problems.Problem> problems = new ArrayList<>();
-                for (Diagnostic diagnostic : entry.getValue()) {
-                    com.intellij.codeInsight.daemon.impl.HighlightInfo info = highlightInfo(file, diagnostic);
-                    if (info != null) {
-                        problems.add(new com.intellij.codeInsight.problems.ProblemImpl(file, info, true));
-                    }
-                }
-                com.intellij.openapi.application.WriteAction.run(() -> {
-                    if (project.isDisposed()) {
-                        return;
-                    }
-                    if (problems.isEmpty()) {
-                        solver.clearProblems(file);
-                    } else {
-                        solver.reportProblems(file, problems);
-                    }
-                });
-            }
-            problemsView.publish(byFile);
-        });
-    }
-
-    /** The highlight a problem entry needs: the diagnostic's line, with the whole line as its range. */
-    private com.intellij.codeInsight.daemon.impl.HighlightInfo highlightInfo(VirtualFile file,
-                                                                           Diagnostic diagnostic) {
-        try {
-            String text = VfsUtilCore.loadText(file);
-            int start = 0;
-            for (int line = 1; line < Math.max(1, diagnostic.line()); line++) {
-                int next = text.indexOf('\n', start);
-                if (next < 0) {
-                    break;
-                }
-                start = next + 1;
-            }
-            int end = text.indexOf('\n', start);
-            if (end < 0) {
-                end = text.length();
-            }
-            return com.intellij.codeInsight.daemon.impl.HighlightInfo
-                    .newHighlightInfo(com.intellij.codeInsight.daemon.impl.HighlightInfoType.ERROR)
-                    .range(start, Math.max(start, end))
-                    .description(diagnostic.message())
-                    .create();
-        } catch (IOException | RuntimeException unreadable) {
-            return null;
-        }
+        publisher.reportProjectViewProblems();
     }
 
     private void clearProjectViewProblems(Collection<Path> only) {
-        WolfTheProblemSolver solver = WolfTheProblemSolver.getInstanceIfCreated(project);
-        if (solver == null || project.isDisposed()) {
-            return;
-        }
-        List<VirtualFile> marked = ApplicationManager.getApplication().runReadAction(
-                (Computable<List<VirtualFile>>) () -> problemMarkedFiles(solver, only));
-        List<VirtualFile> stale = new ArrayList<>();
-        for (VirtualFile file : marked) {
-            Path path = Path.of(file.getPath()).toAbsolutePath().normalize();
-            if (diagnostics.forFile(path.toString()).isEmpty()) {
-                stale.add(file);
-            }
-        }
-        if (stale.isEmpty()) {
-            return;
-        }
-        log("Clearing " + stale.size() + " stale Project-view problem marker(s)");
-        // Background thread plus a write action, like reporting: clearProblems refuses the EDT as well.
-        ApplicationManager.getApplication().executeOnPooledThread(() -> {
-            if (project.isDisposed()) {
-                return;
-            }
-            for (VirtualFile file : stale) {
-                com.intellij.openapi.application.WriteAction.run(() -> {
-                    if (!project.isDisposed()) {
-                        solver.clearProblems(file);
-                    }
-                });
-            }
-        });
+        publisher.clearProjectViewProblems(only);
     }
 
-    /** The read-action half of {@link #clearProjectViewProblems(Collection)}. */
-    private List<VirtualFile> problemMarkedFiles(WolfTheProblemSolver solver, Collection<Path> only) {
-        List<VirtualFile> marked = new ArrayList<>();
-        LocalFileSystem files = LocalFileSystem.getInstance();
-        if (only != null) {
-            for (Path path : only) {
-                VirtualFile file = files.findFileByNioFile(path);
-                if (file != null && solver.isProblemFile(file)) {
-                    marked.add(file);
-                }
-            }
-            return marked;
-        }
-        for (SourceRoot root : sourceRoots) {
-            VirtualFile dir = files.findFileByNioFile(root.root());
-            if (dir == null) {
-                continue;
-            }
-            VfsUtilCore.iterateChildrenRecursively(dir, VirtualFileFilter.ALL, file -> {
-                if (!file.isDirectory()
-                        && file.getName().endsWith(".java")
-                        && solver.isProblemFile(file)) {
-                    marked.add(file);
-                }
-                return true;
-            });
-        }
-        return marked;
+    List<VirtualFile> problemMarkedFiles(WolfTheProblemSolver solver, Collection<Path> only) {
+        return publisher.problemMarkedFiles(solver, only);
     }
 
     private void refreshHighlighting() {
-        ApplicationManager.getApplication().invokeLater(
-                () -> DaemonCodeAnalyzer.getInstance(project).restart());
+        publisher.refreshHighlighting();
     }
 
     /**
@@ -4831,65 +2814,15 @@ public final class IncrementalBuildService implements Disposable {
             log("Dump changed: no compile has recorded files yet; press Rebuild or Start Watch first");
             return;
         }
-        submitToWorker(() -> writeDump(pass));
+        submitToWorker(() -> pass.writeDump(dumpFile(), this::log));
     }
 
-    private void writeDump(PassReport pass) {
+    /** The file the remembered pass's full lists are written to, next to the build log. */
+    private Path dumpFile() {
         Path parent = logService.file().getParent();
-        Path file = parent == null
+        return parent == null
                 ? logService.file().resolveSibling("last-pass.txt")
                 : parent.resolve("last-pass.txt");
-        StringBuilder text = new StringBuilder(64 * 1024);
-        text.append("# ").append(pass.header()).append('\n');
-        bucket(text, "changed files", pass.changedFiles(), pass.changedFilePaths());
-        bucket(text, "deleted files", pass.deletedFiles(), pass.deletedFilePaths());
-        bucket(text, "changed outputs", pass.changedOutputs(), pass.changedOutputPaths());
-        bucket(text, "unchanged outputs", pass.unchangedOutputs(), pass.unchangedOutputPaths());
-        try {
-            Files.createDirectories(file.getParent());
-            Files.writeString(file, text.toString(), StandardCharsets.UTF_8);
-        } catch (IOException failed) {
-            log("Dump changed: cannot write " + file + ": " + failed);
-            return;
-        }
-        log("Dump changed: " + pass.header());
-        log("Dump changed: full list -> " + file);
-        logBucket("changed file", pass.changedFilePaths(), pass.changedFiles());
-        logBucket("deleted file", pass.deletedFilePaths(), pass.deletedFiles());
-        logBucket("changed output", pass.changedOutputPaths(), pass.changedOutputs());
-        logBucket("unchanged output", pass.unchangedOutputPaths(), pass.unchangedOutputs());
-    }
-
-    /** One section of the dump file: every remembered path, and how many the cap left out. */
-    private static void bucket(StringBuilder text, String name, int count, List<String> paths) {
-        text.append("\n## ").append(name).append(" (").append(count).append(")\n");
-        if (paths.isEmpty() && count == 0) {
-            text.append("(none)\n");
-        }
-        for (String path : paths) {
-            text.append(path).append('\n');
-        }
-        if (paths.size() < count) {
-            text.append("... ").append(count - paths.size())
-                    .append(" more not remembered (list capped)\n");
-        }
-    }
-
-    /** One bucket in the log: the first lines, then a pointer to the file for the rest. */
-    private void logBucket(String label, List<String> paths, int count) {
-        if (count == 0) {
-            return;
-        }
-        log("Dump changed: " + count + " " + label + (count == 1 ? "" : "s"));
-        int limit = Math.min(paths.size(), DUMP_LOG_LINES);
-        for (int i = 0; i < limit; i++) {
-            log("  " + paths.get(i));
-        }
-        if (count > paths.size()) {
-            log("  ... " + (count - paths.size()) + " more not remembered (list capped)");
-        } else if (count > limit) {
-            log("  ... " + (count - limit) + " more in the file");
-        }
     }
 
     void log(String message) {
@@ -4897,7 +2830,7 @@ public final class IncrementalBuildService implements Disposable {
         logService.add(message);
     }
 
-    private void notify(String message, NotificationType type) {
+    void notify(String message, NotificationType type) {
         log(type + ": " + message);
         NotificationGroupManager.getInstance()
                 .getNotificationGroup("JCodeBuddy Incremental Build")
@@ -4905,7 +2838,7 @@ public final class IncrementalBuildService implements Disposable {
                 .notify(project);
     }
 
-    private static Set<Path> javaFiles(Path root) {
+    static Set<Path> javaFiles(Path root) {
         if (!Files.isDirectory(root)) {
             return Set.of();
         }
@@ -4924,120 +2857,17 @@ public final class IncrementalBuildService implements Disposable {
     public void dispose() {
         toolSocket.stop();
         busConnection.disconnect();
-        watchRetry.shutdownNow();
-        watchHealth.shutdownNow();
-        stopWatch();
+        coordinator.shutdown();
         stop();
         compilers = Map.of();
         sourceRoots = List.of();
         compiledHashes = Map.of();
         diagnosticState = null;
-        batchState = null;
+        coordinator.clearBatchState();
         hashStore = null;
     }
 
-    private record SourceRoot(Module module, Path root, Path output, boolean test) {
+    record SourceRoot(Module module, Path root, Path output, boolean test) {
     }
 
-    /**
-     * One compile pass as the build log reports it: the source files it covered and what happened to the
-     * class files ECJ produced for them.
-     *
-     * <p>{@code changedOutputs} are class files that are new or whose bytes differ; {@code unchangedOutputs}
-     * were produced byte-identical to the file on disk. An incremental pass writes only the changed ones, a
-     * rebuild rewrites all of them and still reports the split — which is what makes "the source changed" and
-     * "the output changed" two different numbers a reader can compare.</p>
-     *
-     * <p>The paths behind those numbers are remembered here, not logged: a dump of a 3,000-file rebuild is
-     * not a report to print on every compile, it is something a reader asks for. Counts stay exact; the lists
-     * stop at {@link #MAX_REMEMBERED}, so a very large project cannot grow the heap through this.</p>
-     */
-    private static final class Tally {
-        static final int MAX_REMEMBERED = 20_000;
-
-        boolean ok = true;
-        int changedFiles;
-        int deletedFiles;
-        int classes;
-        int changedOutputs;
-        int unchangedOutputs;
-        boolean truncated;
-        final List<String> changedFilePaths = new ArrayList<>();
-        final List<String> deletedFilePaths = new ArrayList<>();
-        final List<String> changedOutputPaths = new ArrayList<>();
-        final List<String> unchangedOutputPaths = new ArrayList<>();
-
-        void add(EcjIncrementalCompiler.WriteStats stats) {
-            classes += stats.classes();
-            changedOutputs += stats.changed();
-            unchangedOutputs += stats.unchanged();
-            for (String path : stats.changedFiles()) {
-                if (changedOutputPaths.size() < MAX_REMEMBERED) {
-                    changedOutputPaths.add(path);
-                } else {
-                    truncated = true;
-                }
-            }
-            for (String path : stats.unchangedFiles()) {
-                if (unchangedOutputPaths.size() < MAX_REMEMBERED) {
-                    unchangedOutputPaths.add(path);
-                } else {
-                    truncated = true;
-                }
-            }
-        }
-
-        void addChangedFile(Path file) {
-            if (changedFilePaths.size() < MAX_REMEMBERED) {
-                changedFilePaths.add(file.toString());
-            } else {
-                truncated = true;
-            }
-        }
-
-        void addDeletedFile(Path file) {
-            if (deletedFilePaths.size() < MAX_REMEMBERED) {
-                deletedFilePaths.add(file.toString());
-            } else {
-                truncated = true;
-            }
-        }
-
-        boolean hasWork() {
-            return changedFiles + deletedFiles + classes > 0;
-        }
-
-        String outputs() {
-            return changedOutputs + " changed output(s), " + unchangedOutputs + " unchanged";
-        }
-
-        String summary() {
-            return changedFiles + " changed file(s), " + deletedFiles + " deleted -> " + outputs()
-                    + " (" + classes + " class file(s))";
-        }
-    }
-
-    /** An immutable snapshot of one pass: the label a dump prints, and the files behind its counts. */
-    private record PassReport(String label, String at,
-                              int changedFiles, int deletedFiles,
-                              int changedOutputs, int unchangedOutputs, int classes,
-                              boolean truncated,
-                              List<String> changedFilePaths, List<String> deletedFilePaths,
-                              List<String> changedOutputPaths, List<String> unchangedOutputPaths) {
-
-        static PassReport of(String label, Tally tally) {
-            return new PassReport(label, PASS_TIME.format(LocalDateTime.now()),
-                    tally.changedFiles, tally.deletedFiles, tally.changedOutputs, tally.unchangedOutputs,
-                    tally.classes, tally.truncated,
-                    List.copyOf(tally.changedFilePaths), List.copyOf(tally.deletedFilePaths),
-                    List.copyOf(tally.changedOutputPaths), List.copyOf(tally.unchangedOutputPaths));
-        }
-
-        String header() {
-            return label + " at " + at + " — " + changedFiles + " changed file(s), " + deletedFiles
-                    + " deleted -> " + changedOutputs + " changed output(s), " + unchangedOutputs
-                    + " unchanged (" + classes + " class file(s))"
-                    + (truncated ? " (lists capped)" : "");
-        }
-    }
 }

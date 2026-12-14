@@ -53,6 +53,9 @@ These do not block the first pass but should be resolved before scaling implemen
 - Does the pass only maintain a marker it finds, or also insert one where a delegation is detected?
 - What happens when the pass cannot decide which entry a workhorse serves: report, or trust a human-written label?
 - Which relations beyond entry → work are worth adopting first: config keys, emitted names, tested-by, helper → entry?
+- Should the pass verify IntelliJ's `@Contract` (the mechanically checkable subset), and use contracts as input to the navigation matcher?
+- Should JCodeBuddy adopt JSpecify (`@NullMarked` packages, `@Nullable` at use sites) for its own code and generated APIs, and is NullAway or the IDE the checker that gates it?
+- Which derived typed annotations (`@Workhorse`, `@ConfigKey`, `@Emits`, `@TestedBy`, `@PartOf`) are adopted first, and in which module?
 
 ## Suggested decision cadence
 

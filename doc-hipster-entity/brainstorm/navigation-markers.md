@@ -16,7 +16,9 @@
 > current (§ 7).
 >
 > **Scope:** the workhorse is the driving case. § 13 generalises the same pass to other Java relations —
-> config keys, emitted names, tests, private helpers — and gives the filter for choosing one.
+> config keys, emitted names, tests, private helpers — and gives the filter for choosing one. § 14 adds the
+> other direction: declared contracts (IntelliJ's `@Contract`) that the pass verifies rather than derives,
+> and fixes JSpecify as the nullness vocabulary to adopt.
 >
 > **One-line thesis:** the path from an entry point to the work already exists in this repository and is
 > already navigable; a marker's job is to be a **signpost when you enter from the middle**, and a signpost
@@ -945,6 +947,321 @@ Once a project has that pass, a new relation is configuration; and the rules tha
 change — derive or check, never free-hand; report, never guess; one job per marker; mark the declaration,
 not the line.
 
+## 14. Contracts: the other half of the idea
+
+`@Contract` is the closest established thing to the markers in this document, and it is worth separating
+what it is from what it is not.
+
+### 14.1 What IntelliJ's `@Contract` is
+
+`org.jetbrains.annotations.Contract` (in JetBrains' `annotations` jar) is a **declared behavioural
+contract** on a method or constructor, read by IntelliJ's data-flow analysis:
+
+```java
+@Contract("null -> fail; _ -> param1")
+public static <T> T requireNonNull(T value) { ... }
+
+@Contract("_, null -> null; _, !null -> !null")
+public String orDefault(String value, String fallback) { ... }
+
+@Contract("_ -> this")
+public Builder with(String name) { ... }
+
+@Contract(pure = true)
+public int length() { ... }
+```
+
+The grammar, from the annotation's own Javadoc:
+
+```text
+contract ::= (clause ';')* clause
+clause   ::= args '->' effect
+arg      ::= '_' | 'null' | '!null' | 'false' | 'true'
+effect   ::= value-constraint | 'fail' | 'this' | 'new' | 'param<N>'
+```
+
+`_` is any value, `fail` means the method throws when the arguments match, `new` means a fresh non-null
+object, `this` the receiver, `paramN` a parameter. Two more elements sit beside the string: `pure()` ("no
+visible side effects") and `mutates()` (experimental: which receiver or parameters are mutated, or `io`).
+
+Three facts matter for this document:
+
+- **`@Retention(CLASS)`, `@Target({METHOD, CONSTRUCTOR})`.** It lives in the class file, is read by the IDE
+  from compiled libraries as well as source, and is not available through reflection. It is not wiring.
+  The annotation's Javadoc says it "just describes how the code works and doesn't add any functionality by
+  means of code generation" — the same legal status as the navigation markers in § 2.
+- **It is a declaration, not a derivation.** The developer writes it (IntelliJ's bundled *external
+  annotations* supply the same contracts for JDK and library methods not annotated in their source). A
+  wrong clause misleads the analysis; the program is unaffected.
+- **It is part of a family.** `@Range`, `@CheckReturnValue`, `@Blocking`/`@NonBlocking`, `@Unmodifiable`,
+  `@MustBeInvokedByOverriders`, `@VisibleForTesting`, `@ApiStatus.*` — each is a claim a tool can read, none
+  is a framework. The same idea exists outside IntelliJ (Checker Framework's `@Pure`, Kotlin's
+  compiler-checked `contract { }`). Nullness specifically now has its own cross-tool standard, which replaces
+  JetBrains' `@NotNull`/`@Nullable` for new code: § 14.7.
+
+### 14.2 The difference: derived vs declared
+
+The markers in § 3–§ 13 are **derived**: the pass reads the call graph and writes the label. `@Contract`
+is **declared**: the developer states the behaviour. Both are annotations a tool reads, both are
+non-runtime and non-wiring; they differ in who writes them and in what "wrong" means.
+
+|                          | Navigation marker (§ 3–§ 13)      | `@Contract`                                    |
+| ------------------------ | --------------------------------- | ---------------------------------------------- |
+| What it asserts          | a structural relation             | a behavioural relation                         |
+| Who writes it            | the matching pass (opt-in)        | the developer                                  |
+| Source of truth          | the call graph                    | the intended behaviour; the body is evidence   |
+| How it goes wrong        | a stale copy                      | a promise the code does not keep               |
+| What a tool can do       | derive, rewrite, report drift     | verify a subset, report mismatch, suggest      |
+
+They are complementary: the pass makes structural facts durable, and can make behavioural claims
+trustworthy by checking them.
+
+### 14.3 What codebuddy can do with `@Contract`
+
+Three things, in increasing ambition.
+
+**1. Use contracts as an input to the matching pass.** § 7.2 has to tell the workhorse call from the
+wrapper calls. `@Contract` supplies exactly that knowledge:
+
+```java
+// the library's declarations
+@Contract("null -> fail; _ -> param1")
+public static <T> T requireNonNull(T value) { ... }
+
+@Contract("_ -> this")
+public Builder with(String name) { ... }
+
+@Contract("_ -> new")
+public Thing allocate() { ... }
+
+// so at a call site the matcher may look through these:
+T x = requireNonNull(input);    // pass-through: go through it, not to it
+Builder b = builder.with(y);    // fluent: not the work
+Thing t = allocate();            // allocation: not the work
+```
+
+A matcher that understands `param1`, `this` and `new` can look through a pass-through call instead of
+reporting it as `ambiguous_delegation`. This is the most immediately useful integration, and it needs no
+new annotation — only reading the ones libraries already carry.
+
+**2. Verify the mechanically checkable subset.** A devrig pass can read `@Contract` and the method body and
+report:
+
+- a `paramN` / `this` / `new` effect the return statement does not satisfy;
+- a `fail` clause with no throw under that argument condition;
+- a `null` / `!null` effect on a branch that returns the opposite;
+- `pure = true` on a method that writes a field, mutates a parameter, or calls a non-pure method;
+- a `mutates` element naming something the body does not mutate, or omitting something it does;
+- a null-marked (`@NullMarked` / `@NonNull`) return on a path that returns null, as far as a shallow walk
+  can see.
+
+Full data-flow inference is the IDE's job; a pass that claims more than it can prove is worse than none.
+The output is DEC-022's format, and the repair is in the source or the annotation — never in a generated
+file.
+
+**3. Suggest the clauses the body makes obvious.** For a body that is a single return or a
+null-check-and-return, the pass can report `suggested-contract: "null -> null"` and let a human add it.
+Writing it automatically would be the tier-3 problem of § 8 again: a behavioural claim the pass cannot
+fully prove, written into a developer-owned declaration. Suggest, do not write.
+
+### 14.4 Expanding the concept
+
+The expansion is not a longer `@Contract` string. It is to treat "an annotation a tool reads" as one
+category with two halves:
+
+- **Derived contracts** — the pass is the author; the source of truth is the code's structure. The § 13
+  catalogue: `@Workhorse`, `@ConfigKey`, `@Emits`, `@TestedBy`, `@PartOf`.
+- **Declared contracts** — the developer is the author; the pass is the verifier. `@Contract`, `@NotNull`,
+  `@Blocking`, and any project annotation whose meaning a check can test.
+
+The useful additions are the checkable ones:
+
+| Claim                          | Existing carrier                    | Checkable from source?                             |
+| ------------------------------ | ----------------------------------- | -------------------------------------------------- |
+| no visible side effects        | `@Contract(pure = true)`            | yes, conservatively (writes, non-pure calls)       |
+| which argument is mutated      | `@Contract(mutates = "...")`        | yes, conservatively                                |
+| returns an argument or `this`  | `@Contract("... -> paramN")`        | yes                                                |
+| throws on null                 | `@Contract("null -> fail")`         | yes                                                |
+| non-null return                | JSpecify `@NullMarked` / `@NonNull` | partially (shallow paths)                          |
+| value range                    | `@Range`                            | partially (literal returns)                        |
+| blocks the calling thread      | `@Blocking` / `@NonBlocking`        | yes, as propagation over the call graph            |
+| return value must be used      | `@CheckReturnValue`                 | yes (ignored return sites)                         |
+| thread safety                  | JSR-305 `@ThreadSafe` (dormant)     | no, not from source alone                          |
+| idempotence                    | none standard                       | not in general                                     |
+| performance / complexity       | none                                | no                                                 |
+
+Two rules for the expansion:
+
+1. **Do not extend JetBrains' string grammar.** A clause IntelliJ does not parse is ignored or makes the
+   IDE's analysis wrong, and a string cannot be type-checked. New claims get new annotation types with
+   Java-typed elements.
+2. **Only accept claims a pass can hold the code to.** A declared annotation no tool verifies is a comment
+   that looks like a contract; a wrong one is worse than none (§ 9.1 rule 7).
+
+### 14.5 Incorporating it into JCodeBuddy itself
+
+There are two concrete places the idea lands, beyond the pass:
+
+- **Generated builders and accessors.** A generator that emits `withX(...) { return this; }` can annotate
+  it `@Contract("_ -> this")`, and a generated getter that never returns null can carry `@NotNull`.
+  Committed generated source is source like any other, and the `CLASS` retention means an IDE reading the
+  consuming project's classes gets the same analysis it would from hand-written code. The generator is
+  another author of declared contracts, and its output is visible to the same tools.
+- **The metadata and the call graph.** A contract is a fact about a method the call graph already
+  records. Recording `pure`, `null` handling and `fail` alongside it turns "is this safe to move out of a
+  loop?" and "can this be called without a transaction?" into queries over metadata rather than reading
+  each body.
+
+### 14.6 The unified picture
+
+One pass, two verbs:
+
+- **derive** (structural): the pass writes the annotation; the developer opts in by its presence.
+- **verify** (behavioural): the developer writes the annotation; the pass checks it and reports.
+
+Both use the same report format, the same "report, never guess", and the same rule that a claim must be
+true in the source rather than only in the annotation. That is the general form of the idea this document
+started with: **the annotation is the signpost; the pass is what makes the signpost mean something.**
+
+### 14.7 Nullability: JSpecify is the current default
+
+Nullness is the one contract question that has stopped being a per-project choice. Since JSpecify 1.0
+(July 2024; 1.0.1 is the current release) there is a vendor-neutral annotation set in
+`org.jspecify.annotations`:
+
+| Annotation      | Where                                                    | Meaning                                               |
+| --------------- | -------------------------------------------------------- | ----------------------------------------------------- |
+| `@Nullable`     | any type use                                             | this usage may be null                                |
+| `@NonNull`      | any type use                                             | this usage is not null (rare inside a marked scope)   |
+| `@NullMarked`   | package, type, method, constructor, module               | unannotated type uses are non-null by default         |
+| `@NullUnmarked` | package, type, method, constructor                       | the escape hatch for legacy code                      |
+
+```java
+// package-info.java
+@NullMarked
+package com.example.user;
+
+// UserService.java
+@Nullable User findUser(UserId id) { ... }
+void rename(User user, @Nullable String reason) { ... }
+```
+
+Why this is the default to adopt:
+
+- **It is the cross-tool standard, not an IDE feature.** The four annotations are finalized; the project's
+  members include Google, JetBrains, Oracle, Meta, Microsoft, Uber, Sonar, Broadcom (Spring), Square, PMD
+  and EISOP. Spring Framework 7 / Spring Boot 4, Guava 33.4.4, Truth, Log4j, Caffeine and Gradle 9 APIs
+  use it; IntelliJ IDEA 2025.2 reads JSpecify as a first-class framework; Kotlin reads it when analyzing
+  Java; NullAway/Error Prone and the Checker Framework understand it.
+- **It retires the older choices for new code.** JSR-305 is dormant; JetBrains' `@NotNull`/`@Nullable` are
+  IDE annotations with no cross-tool specification; Checker Framework annotations remain for richer
+  checker-specific contracts. Adding a second nullness vocabulary is the problem JSpecify exists to end.
+- **It is type-use.** `List<@Nullable String>`, `Map.@Nullable Entry`, `String @Nullable []` — the placement
+  says which type, not just which declaration, may be null.
+- **`@NullMarked` makes the quiet case the default.** Mark the package (or class) once; leave non-null
+  unannotated; write `@Nullable` only at the exceptions. `@NullUnmarked` wraps legacy code you have not
+  converted. A module-level `@NullMarked` only helps users on the module path — jar consumers on the class
+  path need package or class marking.
+- **Retention is `RUNTIME` and the jar is tiny.** JSpecify recommends keeping it on the runtime classpath
+  rather than `provided` or `optional`. It is a declaration, not wiring.
+
+What this changes in this document:
+
+- **The pass reads JSpecify; it never derives it.** Whether a return may be null is an API decision,
+  checked by dataflow tools. The pass uses `@Nullable` / `@NonNull` / `@NullMarked` as inputs to the
+  contract checks (§ 14.3) and to the matcher: a method with a `@Nullable` return cannot satisfy a
+  `"!null"` effect, and a pass-through's nullness must agree with its contract.
+- **`@Contract` and JSpecify answer different questions.** JSpecify says what the signature allows;
+  `@Contract` says what happens for each input (`null -> fail`, `null -> null`). Both are declared; both are
+  verified where a pass can.
+- **Generated code should speak JSpecify.** A generated accessor that can return null carries `@Nullable`;
+  generated types are covered by the project's `@NullMarked` packages. Do not emit JetBrains
+  `@NotNull`/`@Nullable` next to it, and do not let a generator infer nullness — it can annotate what it
+  knows (a builder returning `this` is non-null), not what dataflow knows.
+- **Adopt incrementally.** Add the dependency, mark new packages `@NullMarked`, wrap legacy with
+  `@NullUnmarked`, and let NullAway (or the IDE) fail the build on new violations. A big-bang migration is
+  the one way to make the adoption die.
+
+For JCodeBuddy itself the recommendation is the same: depend on `org.jspecify:jspecify:1.0.1` normally,
+mark packages `@NullMarked` as they are touched, and have the index read the annotations. The tree already
+has one JSpecify import (`TreeQueries`, through OpenRewrite's transitive dependency); making the dependency
+direct and adding `@NullMarked` package-info files is the first step. The alternative is to keep writing
+IDE-specific nullness annotations and remain the one project an analyzer cannot check.
+
+### 14.8 The typed annotations to add
+
+The typed-annotation idea is not "one annotation with a kind enum" (§ 13.4). It is one annotation per
+claim, with elements whose Java types carry the facts, so the compiler helps and the reader sees the word.
+
+- **Derived markers** (the pass writes, the developer opts in by presence): `SOURCE` retention. They are
+  not in the class file, so no framework can scan them (DEC-019), and the committed source is the artifact.
+- **Declared contracts** (the developer writes, the pass verifies): whatever the standard uses — JSpecify is
+  `RUNTIME` and should ship; JetBrains `@Contract` is `CLASS`.
+- **No annotation for a claim the pass cannot check** (§ 14.4 rule 2).
+
+The derived prototypes, in a leaf module (no dependencies; the home is open question 2 in § 11):
+
+```java
+// jcodebuddy-annotations: derived markers, SOURCE retention
+@Documented @Retention(RetentionPolicy.SOURCE) @Target(ElementType.METHOD)
+public @interface Workhorse {
+    /** The entry label; maintained by the pass. Empty means "derive it". */
+    String value() default "";
+
+    /** Optional entry class; maintained when present. */
+    Class<?> entry() default Object.class;
+}
+
+@Documented @Retention(RetentionPolicy.SOURCE) @Target(ElementType.FIELD)
+public @interface ConfigKey {
+    /** The property key; maintained by the pass. */
+    String value() default "";
+}
+
+@Documented @Retention(RetentionPolicy.SOURCE) @Target(ElementType.METHOD)
+public @interface Emits {
+    /** Event, metric and audit names; maintained by the pass. */
+    String[] value() default {};
+}
+
+@Documented @Retention(RetentionPolicy.SOURCE) @Target(ElementType.METHOD)
+public @interface TestedBy {
+    /** Test classes that call this method; maintained by the pass. */
+    Class<?>[] value() default {};
+}
+
+@Documented @Retention(RetentionPolicy.SOURCE) @Target(ElementType.METHOD)
+public @interface PartOf {
+    /** The public entry this helper belongs to; maintained by the pass. */
+    String value() default "";
+}
+```
+
+Element-type rules:
+
+- the element's Java type is the fact — a `String` key, a `String[]` of names, a `Class<?>[]` of tests, an
+  optional `Class<?>` anchor. No `Object`, no `Map`, no free-form text;
+- the default makes the bare annotation the opt-in (`@Workhorse`), and the value is what the pass fills;
+- one-to-many facts (`@Emits`, `@TestedBy`) use an array element rather than a repeatable annotation — one
+  line in source, and the pass has one declaration to edit;
+- `SOURCE` for the derived side; moving one to `CLASS` so jars can carry it is a deliberate decision, not a
+  convenience.
+
+Declared contracts should reuse what exists instead of growing the set: JSpecify for nullness, JetBrains
+`@Contract`, `@Blocking`/`@NonBlocking`, `@CheckReturnValue`, `@Range`. A new declared annotation is worth
+adding only when no standard carries the claim and the pass can verify it — for example a project
+precondition:
+
+```java
+@RequiresRight("users.read")     // the method performs this check itself
+public User loadUser(UserId id) { ... }
+```
+
+The pass verifies that the body calls the configured rights check for that right; if it does not, that is a
+contract violation, not a stale marker. That is the same shape as `@Contract("null -> fail")`, for a
+condition the JVM does not type. It is also the one place the boundary between the two halves is thin: the
+annotation is declared, but the evidence is structural.
+
 ## See also
 
 - [`AGENTS.md` § 1](../../AGENTS.md) — source-visible, IDE-navigable wiring, the rule this document
@@ -966,3 +1283,14 @@ not the line.
   practical reference for the rules § 8.1 applies.
 - [Refactor-sensitivity — proposals](dec-022-refactor-sensitivity.md) — the executive summary behind
   DEC-022.
+- [JetBrains annotations](https://github.com/JetBrains/java-annotations) — `@Contract`, `@NotNull`, `@Blocking`
+  and the family § 14 reads.
+- [JSpecify](https://jspecify.dev/) — the nullness standard § 14.7 adopts: `@Nullable`, `@NonNull`,
+  `@NullMarked`, `@NullUnmarked`.
+- [JSpecify 1.0.0 release](https://jspecify.dev/blog/release-1.0.0/) — the four annotations are finalized.
+- [Null-safe applications with Spring Boot 4](https://spring.io/blog/2025/11/12/null-safe-applications-with-spring-boot-4)
+  — the 2025 adoption by Spring Framework 7 / Spring Boot 4.
+- [IntelliJ IDEA 2025.2 — JSpecify](https://www.jetbrains.com/idea/whatsnew/2025-2/) — JSpecify as a
+  first-class nullability framework.
+- [NullAway](https://github.com/uber/NullAway) — the Error Prone–based nullness checker that enforces the
+  annotations at build time.

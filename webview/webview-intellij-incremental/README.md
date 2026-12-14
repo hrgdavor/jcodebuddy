@@ -496,7 +496,8 @@ The authoritative state is:
 <project>/.jcodebuddy/cache/incremental-build/compiled-hashes.tsv
 ```
 
-It stores a SHA-256 of every successfully compiled `.java` file, plus a layout/classpath signature. Startup
+It stores a WyHash64 of every successfully compiled `.java` file (16 lowercase hex characters, CRLF normalised
+to LF — the repository's one content hash, AGENTS.md § 0.1), plus a layout/classpath signature. Startup
 compiles only files whose hash differs from this map (or whose primary `.class` is missing), and removes
 classes for deleted sources. If the hash state is absent but existing class outputs are present, those hashes
 are seeded first, so an upgrade does not rewrite every identical class. The fs-meta batch marker only
