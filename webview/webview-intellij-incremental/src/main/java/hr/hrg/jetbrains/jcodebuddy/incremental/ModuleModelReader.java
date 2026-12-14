@@ -154,6 +154,24 @@ final class ModuleModelReader {
     }
 
     /**
+     * The cross-module dependency graph, read from the same {@code ModuleRootManager} dependencies the
+     * topological order above walks: for every module, the modules that (transitively) depend on it.
+     * Built on demand — only the API-change path asks — so a roots refresh is reflected without any
+     * cache to invalidate. Non-module dependencies (libraries) contribute no edges: nothing in the
+     * reactor can change them.
+     */
+    ModuleDependencyGraph moduleDependencyGraph() {
+        Map<String, Set<String>> direct = new LinkedHashMap<>();
+        for (Module module : ModuleManager.getInstance(service.project).getModules()) {
+            for (Module dependency : ModuleRootManager.getInstance(module).getDependencies()) {
+                direct.computeIfAbsent(dependency.getName(), ignored -> new LinkedHashSet<>())
+                        .add(module.getName());
+            }
+        }
+        return ModuleDependencyGraph.fromDirectDependents(direct);
+    }
+
+    /**
      * A module's compiler output, read from the IntelliJ module model instead of from the file system.
      *
      * <p>{@link CompilerModuleExtension#getCompilerOutputPath()} answers with a {@link VirtualFile}, and the

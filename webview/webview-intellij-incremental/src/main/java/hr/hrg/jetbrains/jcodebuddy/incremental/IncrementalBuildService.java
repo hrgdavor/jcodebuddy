@@ -1457,8 +1457,9 @@ public final class IncrementalBuildService implements Disposable {
         // A changed declaration invalidates the sources that use it, and they are not in `changed` because their own
         // bytes did not move. Removing an interface from a larger interface is the measured case: the edited file
         // compiled fine and every unchanged user kept a class that still saw the removed methods, so no error
-        // appeared. Recompile the users of the changed types now and let their errors surface.
-        Set<String> apiChanged = new LinkedHashSet<>();
+        // appeared. Recompile the users of the changed types now and let their errors surface — grouped by the
+        // module that declares them, because the module dependency graph decides whose sources are scanned.
+        Map<String, Set<String>> apiChangedByModule = new LinkedHashMap<>();
         for (Map.Entry<Path, String> entry : apiBefore.entrySet()) {
             SourceRoot root = rootFor(entry.getKey());
             if (root == null) {
@@ -1466,15 +1467,25 @@ public final class IncrementalBuildService implements Disposable {
             }
             String after = apiSignature(primaryClassPath(root, entry.getKey()));
             if (after != null && !after.equals(entry.getValue())) {
-                apiChanged.addAll(declaredTypeNames(entry.getKey()));
+                apiChangedByModule.computeIfAbsent(root.module().getName(), ignored -> new LinkedHashSet<>())
+                        .addAll(declaredTypeNames(entry.getKey()));
             }
         }
         // A deleted source removes a type entirely: every mention of it is stale, and the compile reports it.
+        // A deleted file outside every current source root has no declaring module to anchor the graph query, and
+        // the next full pass recompiles what it broke.
         for (Path file : deleted) {
-            apiChanged.addAll(declaredTypeNames(file));
+            SourceRoot root = rootFor(file);
+            if (root == null) {
+                continue;
+            }
+            apiChangedByModule.computeIfAbsent(root.module().getName(), ignored -> new LinkedHashSet<>())
+                    .addAll(declaredTypeNames(file));
         }
-        if (!apiChanged.isEmpty()) {
-            Map<SourceRoot, Set<Path>> dependents = dependentsOf(apiChanged, lastCompiledFiles);
+        if (!apiChangedByModule.isEmpty()) {
+            Set<String> changedTypes = new LinkedHashSet<>();
+            apiChangedByModule.values().forEach(changedTypes::addAll);
+            Map<SourceRoot, Set<Path>> dependents = dependentsOf(apiChangedByModule, lastCompiledFiles);
             for (Map.Entry<SourceRoot, Set<Path>> entry : dependents.entrySet()) {
                 SourceRoot root = entry.getKey();
                 Set<Path> files = entry.getValue();
@@ -1483,7 +1494,7 @@ public final class IncrementalBuildService implements Disposable {
                     continue;
                 }
                 log("API change [" + root.module().getName() + "] recompiling " + files.size()
-                        + " dependent file(s) referencing " + apiChanged);
+                        + " dependent file(s) referencing " + changedTypes);
                 lastCompiledFiles.addAll(files);
                 boolean dependentsOk = compileRoot(compiler, files, forceWriteAll);
                 tally.add(compiler.lastWriteStats());
@@ -1649,17 +1660,34 @@ public final class IncrementalBuildService implements Disposable {
     }
 
     /**
-     * Unchanged sources that name one of {@code typeNames}, grouped by source root and excluding files this pass
-     * already compiled. A word-boundary match on the simple name is deliberately generous: a false positive costs one
-     * file recompile, while a miss leaves an error invisible.
+     * Unchanged sources that may be stale after an API change, scoped by the module dependency graph.
+     *
+     * <p>For every module whose declarations changed, the scan covers that module's own roots — unchanged
+     * siblings in the same module can still name the changed type — and the roots of every module that
+     * transitively depends on it, read from the IDE's module model ({@link ModuleDependencyGraph}). A module
+     * outside that set cannot resolve the changed type at all, so scanning it would only cost recompiles.
+     * Within the scanned roots a word-boundary match on the simple name is deliberately generous: a false
+     * positive costs one file recompile, while a miss leaves an error invisible.</p>
      */
-    private Map<SourceRoot, Set<Path>> dependentsOf(Set<String> typeNames, Set<Path> alreadyCompiled) {
+    private Map<SourceRoot, Set<Path>> dependentsOf(Map<String, Set<String>> apiChangedByModule,
+                                                    Set<Path> alreadyCompiled) {
+        ModuleDependencyGraph graph = model.moduleDependencyGraph();
+        Set<String> scanModules = new LinkedHashSet<>();
+        Set<String> typeNames = new LinkedHashSet<>();
+        for (Map.Entry<String, Set<String>> entry : apiChangedByModule.entrySet()) {
+            scanModules.add(entry.getKey());
+            scanModules.addAll(graph.dependentsOf(entry.getKey()));
+            typeNames.addAll(entry.getValue());
+        }
         List<Pattern> mentions = new ArrayList<>();
         for (String name : typeNames) {
             mentions.add(Pattern.compile("\\b" + Pattern.quote(name) + "\\b"));
         }
         Map<SourceRoot, Set<Path>> dependents = new LinkedHashMap<>();
         for (SourceRoot root : sourceRoots) {
+            if (!scanModules.contains(root.module().getName())) {
+                continue;
+            }
             for (Path file : javaFiles(root.root())) {
                 if (alreadyCompiled.contains(file)) {
                     continue;

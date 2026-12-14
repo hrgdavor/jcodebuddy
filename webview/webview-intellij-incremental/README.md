@@ -540,9 +540,13 @@ that is not itself a root has no stream of its own. The compiler needs one subsc
 that layout works; the audit and the fix are in
 [`doc/architecture/fs-meta-roots.md`](../../doc/architecture/fs-meta-roots.md).
 
-A batch that changes several modules is compiled in module dependency order. A change in module B does
-not automatically recompile an unchanged dependent module A; that is the same no-dependency-graph
-limitation as the standalone example.
+A batch that changes several modules is compiled in module dependency order. A change in module B that
+alters a **declaration** also recompiles the unchanged users of that type: after the pass, each changed
+file's API signature (kind, supertypes, non-synthetic members) is compared against its pre-compile shape,
+and every source naming the changed type is recompiled — in module B's own roots, and in every module
+that transitively depends on B, read from the IDE's module model (`ModuleRootManager` dependencies).
+A module outside that graph cannot resolve the changed type at all, so it is never recompiled for the
+change.
 
 ## Configuration limits
 
@@ -558,8 +562,11 @@ limitation as the standalone example.
   `jcodebuddy-compile`.
 - **No classloader reload**: unlike `examples/fsmeta-reload`, the plugin has no project-only classloader;
   IntelliJ loads the compiled classes when the project's run configuration starts.
-- **No dependency recompilation**: only files in the fs-meta batch are compiled. A changed signature that
-  requires recompiling an unchanged dependent is outside this plugin's scope.
+- **Dependency recompilation**: files in the fs-meta batch are compiled, plus — when a compiled file's API
+  signature changed or a source was deleted — the unchanged files naming the affected types, scoped by the
+  module dependency graph to the changed module and its transitive dependents. The file-level match is a
+  word-boundary match on the simple type name: generous by design (a false positive costs one recompile,
+  a miss hides an error), so a reference that only appears through a wildcard import is not detected.
 - **Generated sources** are compiled only if their source root is part of the IntelliJ module.
 - **Automatic daemon retry**: if the daemon is started after the project is opened, the plugin retries
   discovery/subscription with backoff (2s up to 30s). **Reconnect fs-meta** forces an immediate rediscovery.

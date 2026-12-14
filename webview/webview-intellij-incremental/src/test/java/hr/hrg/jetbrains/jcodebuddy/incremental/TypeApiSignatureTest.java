@@ -11,8 +11,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
@@ -67,6 +69,34 @@ public class TypeApiSignatureTest {
         Files.writeString(source, "package p; public interface Big { }\nclass Helper { }");
         assertTrue(IncrementalBuildService.declaredTypeNames(source).contains("Big"));
         assertTrue(IncrementalBuildService.declaredTypeNames(source).contains("Helper"));
+    }
+
+    @Test
+    public void declaredTypeNamesCoversEveryTopLevelKindAtColumnZero() throws Exception {
+        Path file = temporary.newFolder("kinds").toPath().resolve("Kinds.java");
+        Files.writeString(file, """
+                package p;
+                public final class Outer {
+                    class Nested {}
+                }
+                interface Plain {}
+                enum Kind { A }
+                record Point(int x) {}
+                @interface Marker {}
+                public sealed interface Shape permits Circle {}
+                """);
+        Set<String> names = IncrementalBuildService.declaredTypeNames(file);
+        assertTrue(names.containsAll(Set.of("Kinds", "Outer", "Plain", "Kind", "Point", "Marker", "Shape")));
+        // An indented nested type is reachable through its outer name and must not be listed separately.
+        assertFalse(names.contains("Nested"));
+        // The permits clause names a type the file does not declare.
+        assertFalse(names.contains("Circle"));
+    }
+
+    @Test
+    public void declaredTypeNamesFallsBackToTheFileNameWhenTheSourceCannotBeRead() {
+        Path missing = temporary.getRoot().toPath().resolve("Gone.java");
+        assertEquals(Set.of("Gone"), IncrementalBuildService.declaredTypeNames(missing));
     }
 
     private static boolean compile(Path output, Path... files) {
