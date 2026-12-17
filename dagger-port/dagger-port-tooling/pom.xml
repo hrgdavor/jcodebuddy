@@ -1,0 +1,76 @@
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>hr.hrg.jcodebuddy</groupId>
+        <artifactId>jcodebuddy-parent</artifactId>
+        <version>1.0-SNAPSHOT</version>
+        <relativePath>../../pom.xml</relativePath>
+    </parent>
+
+    <artifactId>dagger-port-tooling</artifactId>
+    <packaging>jar</packaging>
+
+    <name>dagger-port-tooling</name>
+    <description>
+        Dev-time source generator replacing dagger-compiler: reads Dagger-annotated sources and writes
+        the Dagger-compatible generated code (Dagger&lt;X&gt;, &lt;Type&gt;_Factory,
+        &lt;Module&gt;_&lt;Method&gt;Factory) for the feature subset actually used. The
+        com.google.dagger:dagger runtime of consuming projects is a fixed dependency and is not
+        modified here; unsupported features are refused with a divergence report, never guessed.
+    </description>
+
+    <dependencies>
+        <dependency>
+            <groupId>hr.hrg.jcodebuddy</groupId>
+            <artifactId>jcodebuddy-core</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.openrewrite</groupId>
+            <artifactId>rewrite-java</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.openrewrite</groupId>
+            <artifactId>rewrite-java-25</artifactId>
+            <version>${openrewrite.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter-api</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter-engine</artifactId>
+            <scope>test</scope>
+        </dependency>
+
+        <!-- The emitted code is only proven when it compiles and runs against the real Dagger
+             runtime, so the compile-and-run fixture step builds the generated sources with javac
+             against these jars. Test scope only — the generator itself reads and writes text.
+             Versions mirror the consuming project: Dagger 2.55 and its Guava 31.1-jre; the
+             component implementations aggregate with guava's ImmutableSet, and dagger's own
+             class files reference jspecify (a dagger transitive, anchored by the test). -->
+        <dependency>
+            <groupId>com.google.dagger</groupId>
+            <artifactId>dagger</artifactId>
+            <version>2.55</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>javax.inject</groupId>
+            <artifactId>javax.inject</artifactId>
+            <version>1</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.google.guava</groupId>
+            <artifactId>guava</artifactId>
+            <version>31.1-jre</version>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+</project>
