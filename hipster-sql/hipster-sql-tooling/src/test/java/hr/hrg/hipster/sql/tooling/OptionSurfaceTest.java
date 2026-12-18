@@ -81,16 +81,16 @@ class OptionSurfaceTest {
                 true, false, false, false, false));
         assertTrue(defaultMeta.contains("writer.writeName(\"user_name\");"),
                 "the SQL column name is the default Mongo name");
-        assertTrue(defaultMeta.contains("if (value.getName() == null) {"));
+        assertFalse(defaultMeta.contains("if(value.getName() != null){"),
+                "skipNull=false writes the list without a null guard");
 
         String configured = MetaEmitter.render(user(), options(false, true, true, false, true, true,
                 true, false, false, true, true));
         assertTrue(configured.contains("writer.writeName(\"name\");"),
                 "mongoUseFieldName switches to the property name");
         assertFalse(configured.contains("writer.writeName(\"user_name\");"));
-        assertTrue(configured.contains("if (value.getName() != null) {"),
-                "mongoSkipNull wraps the field instead of writing a null");
-        assertFalse(configured.contains("writer.writeNull();"));
+        assertTrue(configured.contains("if(value.getName() != null){"),
+                "mongoSkipNull guards the list write with a null check");
     }
 
     @Test

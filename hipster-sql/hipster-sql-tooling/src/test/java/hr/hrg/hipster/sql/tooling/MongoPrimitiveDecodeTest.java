@@ -11,11 +11,12 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Mongo readers return int/double, so byte/short/float locals need an explicit cast. */
+/** Mongo primitive decode delegates to {@code MongoDecode.decodeX}, which reads the BSON
+ *  int/double representation into the narrow primitive — no explicit cast in the generated code. */
 class MongoPrimitiveDecodeTest {
 
     @Test
-    void narrowPrimitiveMongoValuesAreCast() {
+    void narrowPrimitiveMongoValuesUseMongoDecode() {
         PropertyModel shortValue = property(0, "shortValue", "getShortValue", "short");
         PropertyModel floatValue = property(1, "floatValue", "getFloatValue", "float");
         EntityModel entity = new EntityModel("demo", "Thing", "Thing", "demo/Thing.java",
@@ -24,8 +25,8 @@ class MongoPrimitiveDecodeTest {
                 true, false, false, false, false, GenerationOptions.DEFAULT_COLUMN_META_CLASS);
 
         String meta = MetaEmitter.render(entity, options);
-        assertTrue(meta.contains("v_shortValue = (short) reader.readInt32();"), meta);
-        assertTrue(meta.contains("v_floatValue = (float) reader.readDouble();"), meta);
+        assertTrue(meta.contains("shortValue = MongoDecode.decodeShort(reader)"), meta);
+        assertTrue(meta.contains("floatValue = MongoDecode.decodeFloat(reader)"), meta);
         assertTrue(meta.contains("public final Class<Thing> getEncoderClass()"), meta);
     }
 

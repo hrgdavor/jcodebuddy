@@ -9,6 +9,7 @@ import hr.hrg.jcodebuddy.engine.source.TreeQueries;
 import hr.hrg.jcodebuddy.generator.SourceLister;
 import org.openrewrite.java.tree.Expression;
 import org.openrewrite.java.tree.J;
+import org.openrewrite.java.tree.Statement;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -328,12 +329,16 @@ public final class EntityDiscovery {
                         mergedFiles, visiting, wildcardImports, defaultRequired, divergences);
             }
 
+            Set<String> nestedTypeNames = nestedTypeNamesOf(type.declaration());
+            String outerSimpleName = type.declaration().getSimpleName();
             for (J.MethodDeclaration method : TreeQueries.methodsOf(type.declaration())) {
                 if (!isGetter(method)) {
                     continue;
                 }
                 String getterName = method.getName().getSimpleName();
-                String typeText = TreeQueries.typeText(method.getReturnTypeExpression());
+                String typeText = qualifyNestedType(
+                        TreeQueries.typeText(method.getReturnTypeExpression()),
+                        nestedTypeNames, outerSimpleName);
                 List<AnnotationModel> annotations = annotationsOf(method);
                 AnnotationResolver resolver = AnnotationResolver.of(type.compilation().packageName(),
                         type.compilation().imports(), type.compilation().wildcardPackages());
@@ -374,6 +379,38 @@ public final class EntityDiscovery {
             visiting.remove(type.fqn());
         }
         return valid;
+    }
+
+    /** The simple names of the types {@code declaration} declares directly inside its own body. */
+    private static Set<String> nestedTypeNamesOf(J.ClassDeclaration declaration) {
+        Set<String> names = new LinkedHashSet<>();
+        if (declaration == null || declaration.getBody() == null) {
+            return names;
+        }
+        for (Statement statement : declaration.getBody().getStatements()) {
+            if (statement instanceof J.ClassDeclaration nested) {
+                names.add(nested.getSimpleName());
+            }
+        }
+        return names;
+    }
+
+    /**
+     * Qualify a property type whose leading simple name is a type declared inside the entity itself
+     * (a nested enum, class or interface), matching the legacy processor's {@code Outer.Nested}
+     * rendering. Only the leading identifier is considered; type arguments are left as written.
+     */
+    private static String qualifyNestedType(String typeText, Set<String> nestedNames, String outerName) {
+        if (nestedNames.isEmpty() || typeText == null || typeText.isEmpty() || outerName == null
+                || outerName.isEmpty()) {
+            return typeText;
+        }
+        int end = 0;
+        while (end < typeText.length() && Character.isJavaIdentifierPart(typeText.charAt(end))) {
+            end++;
+        }
+        String leading = typeText.substring(0, end);
+        return nestedNames.contains(leading) ? outerName + "." + typeText : typeText;
     }
 
     /** Resolve one written {@code extends} type against the source index. */

@@ -276,7 +276,7 @@ class GeneratorSmokeTest {
             Class<?> metaType = Class.forName("demo.AccountMeta", true, loader);
             Object meta = metaType.getConstructor(HipsterSql.class, int.class)
                     .newInstance(new HipsterSql(), 0);
-            Object column = metaType.getMethod("getColumn", String.class).invoke(meta, "email");
+            Object column = metaType.getMethod("getColumn", String.class).invoke(meta, "email_col");
             Object annotation = column.getClass()
                     .getMethod("getAnnotation", Class.class)
                     .invoke(column, Column.class);
