@@ -1024,11 +1024,11 @@ public class ConflictDetectionService {
      * the same block (note 2 of the quality plan).
      *
      * <p>The shape question is {@link TryCatchWrapConflictResolver#tryCatchWrap} — the same one the
-+     * resolver asks — so detection cannot name a shape the resolver would decline as something
-+     * else. What was wrapped, what the catch does and what changed inside travel in the
-+     * description; whether the result composes or is handed to a human is the resolver's call,
-+     * under the inherited boundary.
-+     */
+     * resolver asks — so detection cannot name a shape the resolver would decline as something
+     * else. What was wrapped, what the catch does and what changed inside travel in the
+     * description; whether the result composes or is handed to a human is the resolver's call,
+     * under the inherited boundary.
+     */
     public List<Conflict> detectTryCatchWrapConflicts(String filePath, String baseCode,
                                                      String branch1Code, String branch2Code) {
         List<Conflict> conflicts = new ArrayList<>();
