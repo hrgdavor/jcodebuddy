@@ -13,18 +13,23 @@ Status legend: **[done]**, **[partial]**, **[todo]**.
 > **Done** (step 1 `DeclarationScanner`, step 2 `ResolvedTypeReader` + `TypeContext`
 > comparing resolved types — Phase 9 below), and the token comparison is gone.
 >
-> The one item genuinely open in this module is:
->
-> 1. **Phase 13 — analysis display and UI helper** (`[todo]` below): the per-conflict
->    review render, the action display that writes back to `BranchConflictStore`, and
->    the LLM-as-proposer step.
+> **Status corrected 2026-12-20.** This banner used to say that the one item
+> genuinely open in this module is Phase 13. That is **stale**: all three steps of
+> Phase 13 shipped — step 1 (the read-only per-conflict review render) and step 2
+> (the action display that writes back to `BranchConflictStore`) as unified-plan
+> steps 4.2/4.3 on 2026-10-03, and step 3 (the LLM as proposer, never applier) as
+> step 4.4 on 2026-10-04 — with the suggestion channel (4.14–4.17) and the report
+> state, position model and splice (4.20–4.22) landing 2026-10-07/08. The record
+> is [`archive/plans/unified-plan-2026-10.md`](../archive/plans/unified-plan-2026-10.md).
+> Forward work is tracked in the merge-java quality directions plan (working copy
+> `plan/plan.md` at the repository root): indent-tolerant merge, try-catch wrap
+> recognition, method-rename recognition, condition-level structure, and the
+> per-line viewer on the shipped review page.
 >
 > Phase 9's residue is **done**: `TypeChangeConflictResolver`'s hardcoded
 > `WIDENING_CHAINS` JDK name table is gone, replaced by resolution through the type
 > context the other resolvers already use. See the status note in the Phase 9 section
 > below for what it cost and what it corrected.
->
-> Phase 13 is tracked as a step in [`plans/unified-plan.md`](../plans/unified-plan.md).
 
 ## Goal
 
@@ -229,7 +234,12 @@ the output is self-contained.
 - **Type resolver gaps**: JDK supertype chains, varargs/array equivalence, generic
   canonicalisation.
 
-## Phase 13 — Analysis display and UI helper [todo]
+## Phase 13 — Analysis display and UI helper [done]
+
+> **Done 2026-10-03/04** — step 1 and step 2 shipped as unified-plan steps 4.2/4.3
+> (2026-10-03), step 3 as step 4.4 (2026-10-04); the record is
+> [`archive/plans/unified-plan-2026-10.md`](../archive/plans/unified-plan-2026-10.md).
+> The section below is what was planned, kept as the plan of record.
 
 > **Why this phase exists: the registry is never complete.** There will always be
 > conflict shapes no automatic resolver solves. Three types are manual by design
