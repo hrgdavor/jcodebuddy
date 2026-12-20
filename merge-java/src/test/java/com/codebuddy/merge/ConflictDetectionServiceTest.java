@@ -291,6 +291,46 @@ class ConflictDetectionServiceTest {
     }
 
     @Test
+    @DisplayName("finds a try/catch wrap when one side wraps and the other edits inside")
+    void detectsTryCatchWrap() {
+        List<Conflict> conflicts = detector.detect(FILE,
+            ConflictFixtures.baseCode(ConflictType.TRY_CATCH_WRAP),
+            ConflictFixtures.branch1Code(ConflictType.TRY_CATCH_WRAP),
+            ConflictFixtures.branch2Code(ConflictType.TRY_CATCH_WRAP));
+
+        assertTrue(conflicts.stream().anyMatch(conflict ->
+                conflict.getType() == ConflictType.TRY_CATCH_WRAP),
+            "the wrap must be recognised, not left to the catch-all: " + conflicts);
+        String description = conflicts.stream()
+            .filter(conflict -> conflict.getType() == ConflictType.TRY_CATCH_WRAP)
+            .map(Conflict::getDescription)
+            .findFirst()
+            .orElseThrow();
+        assertTrue(description.contains("catch (RuntimeException e)"),
+            "the catch clause must be named: " + description);
+        assertTrue(description.contains("total += 1;"),
+            "the inner edit must be named: " + description);
+        // The scaffold lines are structure, not statements: the body detector must not read
+        // "try {" and "} catch (...)" as additions to combine.
+        assertTrue(conflicts.stream().noneMatch(conflict ->
+                conflict.getType() == ConflictType.METHOD_BODY_CHANGE),
+            "try/catch scaffolding is not a body addition: " + conflicts);
+    }
+
+    @Test
+    @DisplayName("a one-sided try/catch wrap is an ordinary merge, not a wrap conflict")
+    void oneSidedTryCatchWrapIsOrdinaryMerge() {
+        List<Conflict> conflicts = detector.detect(FILE,
+            ConflictFixtures.baseCode(ConflictType.TRY_CATCH_WRAP),
+            ConflictFixtures.branch1Code(ConflictType.TRY_CATCH_WRAP),
+            ConflictFixtures.baseCode(ConflictType.TRY_CATCH_WRAP));
+
+        assertTrue(conflicts.stream().noneMatch(conflict ->
+                conflict.getType() == ConflictType.TRY_CATCH_WRAP),
+            "only one side wrapped, so the wrapped side simply applies: " + conflicts);
+    }
+
+    @Test
     @DisplayName("a removed condition term is described precisely")
     void conditionTermRemovalIsDescribed() {
         List<Conflict> conflicts = detector.detectConditionConflicts(FILE,

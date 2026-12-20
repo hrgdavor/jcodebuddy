@@ -19,6 +19,7 @@ in registration order:
 | `OverloadAddConflictResolver`        | `OVERLOAD_ADD`        | AUTO              | PROJECT_TYPES  | no     | [overload-add-conflict-resolver](overload-add-conflict-resolver/README.md)               |
 | `MethodBodyChangeConflictResolver`   | `METHOD_BODY_CHANGE`  | REVIEW            | TEXT_INTRALINE | no     | [method-body-change-conflict-resolver](method-body-change-conflict-resolver/README.md)   |
 | `ConditionChangeConflictResolver`    | `CONDITION_CHANGE`    | MANUAL            | TEXT_LOCAL     | no     | [condition-change-conflict-resolver](condition-change-conflict-resolver/README.md)       |
+| `TryCatchWrapConflictResolver`       | `TRY_CATCH_WRAP`      | REVIEW            | TEXT_LOCAL     | no     | [try-catch-wrap-conflict-resolver](try-catch-wrap-conflict-resolver/README.md)           |
 | `TypeChangeConflictResolver`         | `TYPE_CHANGE`         | REVIEW            | PROJECT_TYPES  | no     | [type-change-conflict-resolver](type-change-conflict-resolver/README.md)                 |
 | `RenameConflictResolver`             | `VARIABLE_RENAME`     | STICKY            | TEXT_LOCAL     | yes    | [rename-conflict-resolver](rename-conflict-resolver/README.md)                           |
 | `MethodRenameConflictResolver`       | `METHOD_RENAME`       | STICKY            | TEXT_LOCAL     | yes    | [method-rename-conflict-resolver](method-rename-conflict-resolver/README.md)             |
@@ -93,9 +94,11 @@ every README here, materialized from the canonical `IMPORT_ADD` sample:
 
 [../../src/test/java/com/codebuddy/merge/ConflictFixtures.java](../../src/test/java/com/codebuddy/merge/ConflictFixtures.java#import-add-sample)
 ```java
+    //#region import-add-sample
     static final String IMPORT_ADD_BASE = "import java.util.List;";
     static final String IMPORT_ADD_BRANCH1 = "import java.util.List;\nimport java.math.BigDecimal;";
     static final String IMPORT_ADD_BRANCH2 = "import java.util.List;\nimport java.time.Instant;";
+    //#endregion
 ```
 
 A region is a named block inside the source file, delimited by markers the

@@ -63,6 +63,18 @@ public enum ConflictType {
     CONDITION_CHANGE(Handling.MANUAL),
 
     /**
+     * One branch wrapped a block in {@code try}/{@code catch} while the other branch edited inside
+     * the same block. The wrap changes what happens to an exception thrown inside, so the merged
+     * answer is never mechanical: when the inner edit is disjoint from the wrap and the catch only
+     * rethrows, the composition (the wrap with the inner change applied) is a function of its
+     * inputs and is offered as {@link Handling#REVIEW} — a human confirming; overlapping edits, or
+     * a catch that handles the exception, are a behaviour change and are described precisely and
+     * handed to a human, never merged silently (the inherited boundary,
+     * {@code DESIGN_NEVER_AUTO_RESOLVED.md}, and note 2 of the quality plan).
+     */
+    TRY_CATCH_WRAP(Handling.REVIEW),
+
+    /**
      * The same declaration was renamed differently on each branch. A choice,
      * not a fact, so it needs a decision - and is worth remembering.
      */

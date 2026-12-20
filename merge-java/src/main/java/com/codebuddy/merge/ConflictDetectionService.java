@@ -113,6 +113,7 @@ public class ConflictDetectionService {
         add(conflicts, detectApiConflicts(filePath, baseCode, branch1Code, branch2Code));
         add(conflicts, detectMethodBodyConflicts(filePath, baseCode, branch1Code, branch2Code));
         add(conflicts, detectConditionConflicts(filePath, baseCode, branch1Code, branch2Code));
+        add(conflicts, detectTryCatchWrapConflicts(filePath, baseCode, branch1Code, branch2Code));
         add(conflicts, detectMemberAddConflicts(filePath, baseCode, branch1Code, branch2Code,
             baseKnown));
 
@@ -418,6 +419,7 @@ public class ConflictDetectionService {
         if (conflict.getType() == ConflictType.STRUCTURAL_CHANGE
             || conflict.getType() == ConflictType.METHOD_BODY_CHANGE
             || conflict.getType() == ConflictType.CONDITION_CHANGE
+            || conflict.getType() == ConflictType.TRY_CATCH_WRAP
             || conflict.getType() == ConflictType.API_INCOMPATIBILITY) {
             // These types have no single anchor declaration: what changed is the
             // content of a member — or, for a condition, a statement inside one — so
@@ -516,9 +518,9 @@ public class ConflictDetectionService {
                 return parsed == null ? null : parsed.name();
             }
             default -> {
-                // METHOD_BODY_CHANGE, CONDITION_CHANGE, API_INCOMPATIBILITY and
-                // STRUCTURAL_CHANGE are resolved to a span by regionFor, not to a
-                // single anchor.
+                // METHOD_BODY_CHANGE, CONDITION_CHANGE, TRY_CATCH_WRAP,
+                // API_INCOMPATIBILITY and STRUCTURAL_CHANGE are resolved to a span
+                // by regionFor, not to a single anchor.
                 return null;
             }
         }
@@ -953,6 +955,17 @@ public class ConflictDetectionService {
         Set<String> statements2 = new LinkedHashSet<>(
             MethodBodyChangeConflictResolver.statementsIn(branch2Code));
 
+        if (containsTryCatchStructure(MethodBodyChangeConflictResolver.statementsIn(branch1Code))
+            || containsTryCatchStructure(MethodBodyChangeConflictResolver.statementsIn(branch2Code))) {
+            // A side carrying try/catch scaffolding is a wrap, not a set of added statements: the
+            // scaffold lines are structure, and interleaving them with the other side's statements
+            // would propose code no author wrote. The wrap shape is TRY_CATCH_WRAP's to name and
+            // decide (quality plan Phase 3), and whatever is left of the block stays with the
+            // structural residual. Measured before this guard: on the wrap fixture this detector
+            // read "try {" and "} catch (...)" as additions and offered a union that lost the wrap.
+            return conflicts;
+        }
+
         if (baseStatements.isEmpty()) {
             return conflicts;
         }
@@ -1001,6 +1014,30 @@ public class ConflictDetectionService {
         if (!changes.isEmpty()) {
             conflicts.add(new Conflict(ConflictType.CONDITION_CHANGE, filePath,
                 ConditionChangeConflictResolver.describe(changes),
+                baseCode, branch1Code, branch2Code));
+        }
+        return conflicts;
+    }
+
+    /**
+     * One branch wrapped a block in {@code try}/{@code catch} while the other branch edited inside
+     * the same block (note 2 of the quality plan).
+     *
+     * <p>The shape question is {@link TryCatchWrapConflictResolver#tryCatchWrap} — the same one the
++     * resolver asks — so detection cannot name a shape the resolver would decline as something
++     * else. What was wrapped, what the catch does and what changed inside travel in the
++     * description; whether the result composes or is handed to a human is the resolver's call,
++     * under the inherited boundary.
++     */
+    public List<Conflict> detectTryCatchWrapConflicts(String filePath, String baseCode,
+                                                     String branch1Code, String branch2Code) {
+        List<Conflict> conflicts = new ArrayList<>();
+
+        Optional<TryCatchWrapConflictResolver.TryCatchWrap> wrap =
+            TryCatchWrapConflictResolver.tryCatchWrap(baseCode, branch1Code, branch2Code);
+        if (wrap.isPresent()) {
+            conflicts.add(new Conflict(ConflictType.TRY_CATCH_WRAP, filePath,
+                TryCatchWrapConflictResolver.describe(wrap.get()),
                 baseCode, branch1Code, branch2Code));
         }
         return conflicts;
@@ -1109,6 +1146,23 @@ public class ConflictDetectionService {
      */
     private static boolean isAdditive(Set<String> addedByBranch1, Set<String> addedByBranch2) {
         return !addedByBranch1.isEmpty() && !addedByBranch2.isEmpty();
+    }
+
+    /**
+     * True when any statement line is try/catch scaffolding rather than a statement: a line that
+     * opens a {@code try} block or carries a {@code catch} clause. Deliberately coarse — matching
+     * too much only hands the block to the wrap detector or the residual, both human paths, while
+     * matching too little would let scaffold lines be read as added statements.
+     */
+    private static boolean containsTryCatchStructure(List<String> statements) {
+        for (String statement : statements) {
+            if (statement.startsWith("try ") || statement.startsWith("try{")
+                || statement.startsWith("} catch") || statement.startsWith("catch ")
+                || statement.startsWith("catch(")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static Set<String> intersection(Set<String> left, Set<String> right) {

@@ -45,6 +45,7 @@ public final class ConflictResolvers {
             new OverloadAddConflictResolver(),
             new MethodBodyChangeConflictResolver(),
             new ConditionChangeConflictResolver(),
+            new TryCatchWrapConflictResolver(),
             new TypeChangeConflictResolver(),
             new RenameConflictResolver(),
             new MethodRenameConflictResolver(),

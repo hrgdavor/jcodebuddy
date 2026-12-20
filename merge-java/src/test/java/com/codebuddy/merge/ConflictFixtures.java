@@ -57,6 +57,12 @@ final class ConflictFixtures {
     static final String CONDITION_CHANGE_BRANCH2 = "if (amount > 0 && amount < LIMIT && !refunded) { charge(); }";
     //#endregion
 
+    //#region try-catch-wrap-sample
+    static final String TRY_CATCH_WRAP_BASE = "int total = 0;\nreturn total;";
+    static final String TRY_CATCH_WRAP_BRANCH1 = "try {\n    int total = 0;\n    return total;\n} catch (RuntimeException e) {\n    throw e;\n}";
+    static final String TRY_CATCH_WRAP_BRANCH2 = "int total = 0;\ntotal += 1;\nreturn total;";
+    //#endregion
+
     //#region variable-rename-sample
     static final String VARIABLE_RENAME_BASE = "int order = 1;";
     static final String VARIABLE_RENAME_BRANCH1 = "int purchase = 1;";
@@ -126,6 +132,7 @@ final class ConflictFixtures {
             case CONSTANT_ADD -> "both branches added constants";
             case METHOD_BODY_CHANGE -> "both branches edited the same method";
             case CONDITION_CHANGE -> "both branches changed an if condition differently";
+            case TRY_CATCH_WRAP -> "one branch wrapped the block in try/catch while the other changed inside it";
             case VARIABLE_RENAME -> "the same declaration was renamed differently";
             case METHOD_RENAME -> "the same method was renamed differently";
             case TYPE_CHANGE -> "the declared type differs between branches";
@@ -153,6 +160,7 @@ final class ConflictFixtures {
             case CONSTANT_ADD -> CONSTANT_ADD_BASE;
             case METHOD_BODY_CHANGE -> METHOD_BODY_CHANGE_BASE;
             case CONDITION_CHANGE -> CONDITION_CHANGE_BASE;
+            case TRY_CATCH_WRAP -> TRY_CATCH_WRAP_BASE;
             case VARIABLE_RENAME -> VARIABLE_RENAME_BASE;
             case METHOD_RENAME -> METHOD_RENAME_BASE;
             case TYPE_CHANGE -> TYPE_CHANGE_BASE;
@@ -174,6 +182,7 @@ final class ConflictFixtures {
             case CONSTANT_ADD -> CONSTANT_ADD_BRANCH1;
             case METHOD_BODY_CHANGE -> METHOD_BODY_CHANGE_BRANCH1;
             case CONDITION_CHANGE -> CONDITION_CHANGE_BRANCH1;
+            case TRY_CATCH_WRAP -> TRY_CATCH_WRAP_BRANCH1;
             case VARIABLE_RENAME -> VARIABLE_RENAME_BRANCH1;
             case METHOD_RENAME -> METHOD_RENAME_BRANCH1;
             case TYPE_CHANGE -> TYPE_CHANGE_BRANCH1;
@@ -195,6 +204,7 @@ final class ConflictFixtures {
             case CONSTANT_ADD -> CONSTANT_ADD_BRANCH2;
             case METHOD_BODY_CHANGE -> METHOD_BODY_CHANGE_BRANCH2;
             case CONDITION_CHANGE -> CONDITION_CHANGE_BRANCH2;
+            case TRY_CATCH_WRAP -> TRY_CATCH_WRAP_BRANCH2;
             case VARIABLE_RENAME -> VARIABLE_RENAME_BRANCH2;
             case METHOD_RENAME -> METHOD_RENAME_BRANCH2;
             case TYPE_CHANGE -> TYPE_CHANGE_BRANCH2;
