@@ -389,11 +389,6 @@ final class ClassFileWriter implements ICompilerRequestor {
 
     /** Writes one queued class file on a writer thread, updating that writer's counters. */
     private void writeQueued(PendingWrite pending, Slice slice) {
-        if (writtenListener != null) {
-            String relative = pending.relative();
-            writtenListener.written(binDir, relative.substring(0, relative.length() - ".class".length()),
-                    pending.bytes());
-        }
         try {
             byte[] bytes = pending.bytes();
             slice.bytes += bytes.length;
@@ -418,6 +413,13 @@ final class ClassFileWriter implements ICompilerRequestor {
             } else {
                 log.log(Level.DEBUG, "unchanged " + pending.relative());
             }
+            // After the file's state is settled, exactly as in writeClassFile: the WriteRegistry bump must not
+            // precede the bytes reaching the disk a sibling module's index may re-read.
+            if (writtenListener != null) {
+                String relative = pending.relative();
+                writtenListener.written(binDir, relative.substring(0, relative.length() - ".class".length()),
+                        bytes);
+            }
         } catch (IOException failed) {
             hasErrors = true;
             errors.add("I/O error writing " + pending.out() + ": " + failed.getMessage());
@@ -437,6 +439,11 @@ final class ClassFileWriter implements ICompilerRequestor {
      * <p>The name environment caches the parsed reader from those bytes, so a class this build produced is answered
      * from memory: no stat, no read, no second parse. A lookup must never go back to the disk for a file the
      * compiler has just written.</p>
+     *
+     * <p>Fires AFTER the file's state is settled — the bytes written, or the existing file proven identical — and
+     * never after a failed write. The name environment records this as the moment the on-disk state changed
+     * ({@link WriteRegistry}), and a sibling module's index re-reads a class on seeing that bump: it must never
+     * find the old bytes behind the new sequence number.</p>
      */
     private WrittenListener writtenListener;
 
@@ -495,9 +502,6 @@ final class ClassFileWriter implements ICompilerRequestor {
                 return;
             }
             classBytes += bytes.length;
-            if (writtenListener != null) {
-                writtenListener.written(binDir, relative.substring(0, relative.length() - ".class".length()), bytes);
-            }
             // Compute "identical" even when writeIdentical is true: a rebuild still rewrites the file, but the
             // caller's report must be able to say how much of the output actually changed.
             long compareStart = System.nanoTime();
@@ -529,6 +533,13 @@ final class ClassFileWriter implements ICompilerRequestor {
                 }
             } finally {
                 writeNanos += System.nanoTime() - writeStart;
+            }
+            // The listener fires once the file's state is settled — written, or proven identical to what is already
+            // on disk — never before and never after a failed write: the name environment's WriteRegistry bump is
+            // the moment the on-disk state changed, and a sibling module's index that re-reads on seeing it must
+            // never find the old bytes. A write failure leaves the previous content on disk and reports nothing.
+            if (writtenListener != null) {
+                writtenListener.written(binDir, relative.substring(0, relative.length() - ".class".length()), bytes);
             }
         } catch (IOException e) {
             hasErrors = true;

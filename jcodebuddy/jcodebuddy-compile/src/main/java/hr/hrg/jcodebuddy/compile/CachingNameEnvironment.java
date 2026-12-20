@@ -45,8 +45,8 @@ import java.util.regex.Pattern;
  *   <li>{@link #setSourceUnits(SourceUnit[]) Source units} currently being compiled
  *       (so units in one batch can resolve each other).</li>
  *   <li>The bin directory — classes written by earlier compiles of this project.
- *       Read from the filesystem on every lookup, so a class replaced by the
- *       previous compile is the one that is seen.</li>
+ *       Their parsed readers are cached across compiles and invalidated when a pass writes
+ *       the class, so a class replaced by the previous compile is the one that is seen.</li>
  *   <li>The JAR type index — entry locations; class bytes are read on demand from the JAR and cached
  *       only in a bounded hot set.</li>
  *   <li>JDK class files, read on demand through the {@link Module} that owns the
@@ -120,17 +120,40 @@ final class CachingNameEnvironment implements INameEnvironment, AutoCloseable {
          * answering a lookup — it decodes the constant pool and the whole class structure — and on a large module
          * the same ~1,500 types are resolved by every build, so the readers are kept with the environment instead
          * of being rebuilt for each compile. Capped so an unusual classpath cannot grow without limit.
+         *
+         * <p>Only the IMMUTABLE sources land here: {@code toAnswer} serves JAR entries, nested-type spellings of
+         * them, JDK module classes and loader-fallback classes — none of which can change under a build. The
+         * mutable output-directory classes live in {@link #outputReaders} instead, with the write-registry
+         * staleness check that comes with them; the two caches never meet, so this one needs no check.</p>
          */
         private final java.util.Map<String, ClassFileReader> readers = new java.util.concurrent.ConcurrentHashMap<>();
         /**
-         * Parsed class files from the output directories, cleared every compile.
+         * Parsed class files from the output directories. They survive across compiles: an incremental edit
+         * rewrites only a handful of classes, and re-reading every referenced class for each edit was the measured
+         * cost of the resolve phase.
          *
-         * <p>These are the mutable classes: recompiling one replaces its bytes, so a reader cached across builds is
-         * exactly how a caller ends up told a method is missing after it was added. They are cached within one compile
-         * (a class may be resolved more than once) and never across compiles, which is what the jar cache is for.</p>
+         * <p>These are the mutable classes: recompiling one replaces its bytes. Two invariants keep a cached reader
+         * correct. At the write of this module's own classes, {@link #markWritten} replaces the entry of every class
+         * a pass writes with a reader parsed from the bytes just written. Across modules — a module's classpath
+         * carries its siblings' output directories, whose files this index never sees written — the lookup checks
+         * the entry against the build-wide {@link WriteRegistry} before serving it (see {@link #readerSeq}): if any
+         * module recorded a write for the type since this index last observed its on-disk state, the entry is
+         * dropped and the class file is re-read. A class whose source did not change keeps its valid reader: within
+         * the incremental model a class file changes only when its source is recompiled.</p>
          */
         private final java.util.Map<String, ClassFileReader> outputReaders =
                 new java.util.concurrent.ConcurrentHashMap<>();
+        /**
+         * Per-type write-sequence observations for {@link #outputReaders}: the {@link WriteRegistry#lastWrittenSeq}
+         * value as of when this index LAST observed the type's state — by reading its class file from disk (the miss
+         * path of {@code readClassFile}) or by writing it itself ({@link #markWritten}). A lookup serves the cached
+         * reader only while the registry holds no higher sequence number for the type; a higher number means some
+         * module wrote the type since this observation, and the entry is stale.
+         *
+         * <p>An entry exists only for a type this index has actually cached, and leaves with the reader when the
+         * entry is invalidated or the cache is reset ({@link CachingNameEnvironment#setOutputDirectories}).</p>
+         */
+        private final java.util.Map<String, Long> readerSeq = new java.util.concurrent.ConcurrentHashMap<>();
         private static final int MAX_READERS = 8_000;
         /**
          * Each classpath directory's type keys, listed once per compile and cleared by {@link #cleanup()}.
@@ -152,6 +175,11 @@ final class CachingNameEnvironment implements INameEnvironment, AutoCloseable {
         /** Probes per call site. */
         private long probesBin;
         private long probesDirs;
+        /** Stat probes the declared-output fallback makes per lookup — filesystem calls {@code diskProbes} never sees. */
+        private long dirStats;
+        /** Listings built for non-declared classpath directories, and the time those walks took. */
+        private long dirListings;
+        private long dirListNanos;
         /** Classpath directories this build writes to; never served from a cached listing. */
         private final java.util.Set<Path> outputDirectories = java.util.concurrent.ConcurrentHashMap.newKeySet();
         /**
@@ -240,7 +268,55 @@ final class CachingNameEnvironment implements INameEnvironment, AutoCloseable {
     private record JarLocation(File jar, String entryName) {
     }
 
+    /**
+     * A snapshot of the shared counters taken at {@link #beginCompile()}. {@link #lookupProfile()} reports the
+     * difference from it, so the profile line describes the compile that just ran instead of the whole life of
+     * the index. The counters themselves stay cumulative — {@link #lookupProbes()}, {@link #readerHitCount()}
+     * and friends read them as they are, and their tests assert cumulative values.
+     */
+    private record CounterBaseline(long[] stepReached, long[] stepAnswered, long diskProbes, long readerHits,
+                                   long writtenCalls, long probesBin, long probesDirs, long parseNanos,
+                                   long nestedNanos, long nestedRescued, long dirStats, long dirListings,
+                                   long dirListNanos) {
+
+        static final CounterBaseline EMPTY =
+                new CounterBaseline(new long[6], new long[6], 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+
+        static CounterBaseline capture(SharedIndex s) {
+            return new CounterBaseline(s.stepReached.clone(), s.stepAnswered.clone(), s.diskProbes,
+                    s.readerHits, s.writtenCalls, s.probesBin, s.probesDirs, s.parseNanos, s.nestedNanos,
+                    s.nestedRescued, s.dirStats, s.dirListings, s.dirListNanos);
+        }
+    }
+
+    private volatile CounterBaseline counterBaseline = CounterBaseline.EMPTY;
+
+    /** Difference from the {@link #counterBaseline} snapshot, clamped: a full reset may overtake the snapshot. */
+    private static long since(long base, long current) {
+        return Math.max(0L, current - base);
+    }
+
     private final SharedIndex shared;
+
+    /**
+     * The build-wide write registry this environment records its writes in and checks its cached readers against.
+     * Defaults to a private registry — correct within one environment, but blind to the writes of every other
+     * module — so a multi-module build must hand every environment of the build the SAME instance via
+     * {@link #setWriteRegistry}; the plugin creates one per project and passes it to every compiler it makes.
+     */
+    private volatile WriteRegistry registry = new WriteRegistry();
+
+    /**
+     * Hands this environment the build-wide {@link WriteRegistry}: one instance per project, shared by every
+     * module's environment, so a class file one module writes invalidates the cached readers of its siblings
+     * instead of only the writer's own index.
+     *
+     * <p>Set before the first lookup or write: replacing the registry after writes have been recorded severs this
+     * environment's observations from the ones that made them, and a stale reader could be served.</p>
+     */
+    void setWriteRegistry(WriteRegistry registry) {
+        this.registry = Objects.requireNonNull(registry, "registry");
+    }
 
     /** The output directory of the project; also a source of already-compiled types. */
     private final Path binDir;
@@ -451,6 +527,19 @@ final class CachingNameEnvironment implements INameEnvironment, AutoCloseable {
      * <p>Both the bytes and the parsed reader are cached, so a later lookup for this type is answered from memory —
      * no stat, no read, no re-parse. This is the difference between "the file is where we put it" and "we already
      * know what is in it".</p>
+     *
+     * <p>This is also the reader cache's invalidation point for this module's own classes: the entry for this type
+     * is replaced by a reader parsed from the bytes just written, or removed when parsing fails, so the next lookup
+     * either answers with the new structure or re-reads the file from disk. That is what lets {@link #beginCompile}
+     * keep the cache across compiles without ever serving a rewritten class stale.</p>
+     *
+     * <p>The write is additionally recorded in the build-wide {@link WriteRegistry} ({@link #setWriteRegistry}),
+     * and this index's {@code readerSeq} observation for the type is stamped with the same sequence number: the
+     * writer's own next lookup is never invalidated by its own write, while every other module's environment —
+     * sharing the registry — sees the bump, refuses its stale cached reader for the type, and re-reads the class
+     * file from disk. The registry bump is what makes the write visible beyond this index; it is safe to fire it
+     * from the writer only once the bytes are on disk, so {@link ClassFileWriter} reports a written class after
+     * the file write, not before.</p>
      */
     void markWritten(Path directory, String typeKey, byte[] bytes) {
         shared.writtenCalls++;
@@ -462,13 +551,24 @@ final class CachingNameEnvironment implements INameEnvironment, AutoCloseable {
             listed.add(typeKey);
         }
         {
+            // Remove before parsing: the old entry describes bytes that no longer exist on disk, and a failed parse
+            // must not leave it behind to serve. The next lookup then re-reads the written file from disk.
+            shared.outputReaders.remove(typeKey);
             try {
-                shared.outputReaders.put(typeKey, new ClassFileReader(bytes, typeKey.toCharArray(), false));
+                ClassFileReader reader = new ClassFileReader(bytes, typeKey.toCharArray(), false);
+                if (shared.outputReaders.size() < SharedIndex.MAX_READERS) {
+                    shared.outputReaders.put(typeKey, reader);
+                }
             } catch (ClassFormatException unexpected) {
                 // A class file this compiler produced is well formed; a failure here is a bug worth seeing, not a
                 // reason to lose the file. The lookup falls back to reading it from disk.
                 log.log(Level.WARNING, "could not parse the class file just written for " + typeKey, unexpected);
             }
+            // The registry bump is what makes the write visible to every other module's index; stamping this
+            // index's observation with the same number keeps the writer's own cached reader from self-invalidating.
+            // The directory attribution rides the same call: the registry is also where the directories step
+            // asks "is this type in this output?" instead of probing the disk.
+            shared.readerSeq.put(typeKey, registry.recordWrite(normalized, typeKey));
         }
     }
 
@@ -477,52 +577,48 @@ final class CachingNameEnvironment implements INameEnvironment, AutoCloseable {
     }
 
     /**
-     * Declares the output directories and whether they were empty when the build started.
+     * Declares the directories this build writes to. Presence in one is answered from the build's knowledge —
+     * the written set and the registry's attribution — never from a listing or a probe.
      *
-     * @param emptyAtStart true for a clean rebuild: every output was deleted first, so there is nothing to list
+     * @param emptyAtStart kept for the callers' clean-build flag; presence no longer depends on it, because
+     *                     nothing lists the outputs any more
      */
     void setOutputDirectories(java.util.Collection<Path> directories, boolean emptyAtStart) {
         shared.writtenOutputs.clear();
-        // A warm build starts with the outputs populated: list each once now. A clean build deleted them, so there is
-        // nothing to list; a class written later by another compiler of this build is found by the disk probe in
-        // lookupInDirectory, because the written set is per compiler and cannot describe a sibling's output.
-        for (Path directory : directories) {
-            Path normalized = directory.toAbsolutePath().normalize();
-            if (emptyAtStart || shared.directoryTypes.containsKey(normalized)) {
-                continue;
-            }
-            java.util.Set<String> keys = java.util.concurrent.ConcurrentHashMap.newKeySet();
-            if (Files.isDirectory(normalized)) {
-                try (java.util.stream.Stream<Path> walk = Files.walk(normalized)) {
-                    for (Path file : walk.toList()) {
-                        if (file.toString().endsWith(".class")) {
-                            String name = normalized.relativize(file).toString().replace('\\', '/');
-                            keys.add(name.substring(0, name.length() - ".class".length()));
-                        }
-                    }
-                } catch (IOException unreadable) {
-                    // An unreadable directory answers nothing; the jar and JDK steps still run.
-                }
-            }
-            shared.directoryTypes.putIfAbsent(normalized, keys);
-        }
-        // A listing taken before this declaration may be of one of these directories; it is dropped.
+        // A listing taken before this declaration may be of one of these directories; it is dropped. The walk
+        // that used to stand here was dead code — this method cleared directoryTypes right after building it —
+        // and presence is knowledge-answered now, so there is nothing to list.
         shared.directoryTypes.clear();
         shared.outputReaders.clear();
+        // The write-sequence observations leave with the readers they describe: an entry without a cached reader
+        // describes nothing this index would serve.
+        shared.readerSeq.clear();
         shared.outputDirectories.clear();
         for (Path directory : directories) {
             shared.outputDirectories.add(directory.toAbsolutePath().normalize());
         }
     }
 
+    /** The packages the source units of the compile in progress declare; refreshed by {@link #setSourceUnits}. */
+    private final java.util.Set<String> sourcePackages = new java.util.HashSet<>();
+
     void setSourceUnits(SourceUnit[] units) {
+        sourcePackages.clear();
         if (units == null || units.length == 0) {
             sourceUnits = Collections.emptyMap();
             return;
         }
         Map<String, SourceUnit> byTypeName = new HashMap<>(units.length * 2);
         for (SourceUnit unit : units) {
-            byTypeName.put(unit.getInternalTypeName(), unit);
+            String internalName = unit.getInternalTypeName();
+            byTypeName.put(internalName, unit);
+            // ECJ asks isPackage for a unit's package before it asks findType for its types; a package only
+            // this compile's sources declare would otherwise read as absent.
+            int slash = internalName.indexOf('/');
+            while (slash > 0) {
+                sourcePackages.add(internalName.substring(0, slash));
+                slash = internalName.indexOf('/', slash + 1);
+            }
         }
         sourceUnits = byTypeName;
     }
@@ -545,22 +641,15 @@ final class CachingNameEnvironment implements INameEnvironment, AutoCloseable {
         if (key.isEmpty()) {
             return false;
         }
-        if (shared.packageSet.contains(key)) {
-            return true;
-        }
-        // A package this project compiled itself lives under bin/, not in any JAR; the same is true of a
-        // sibling module's output. One stat per package per compile, not per isPackage call.
-        return shared.packageProbes.computeIfAbsent(key, probe -> {
-            if (Files.isDirectory(binDir.resolve(probe.replace('/', File.separatorChar)))) {
-                return true;
-            }
-            for (Path directory : classDirectories) {
-                if (Files.isDirectory(directory.resolve(probe.replace('/', File.separatorChar)))) {
-                    return true;
-                }
-            }
-            return false;
-        });
+        // Answered from the build's knowledge, never from the disk: the index's package set (JDK and jars),
+        // the packages the source units of this compile declare, and the registry's packages — every package
+        // any class the build knows about lives under. The stat probe this replaced cost ~0.6 ms per package
+        // per compile (79 calls ≈ 47 ms on nexios-server) and was invisible to dirStats, because it never ran
+        // through lookupInDirectory. Same tradeoff as the directories step: a package directory some other
+        // tool wrote, that this build never compiled and never seeded, reads as absent.
+        return shared.packageSet.contains(key)
+                || sourcePackages.contains(key)
+                || registry.isKnownPackage(key);
     }
 
     /** The type keys this environment has answered; the prefetch list for a later build. */
@@ -625,22 +714,35 @@ final class CachingNameEnvironment implements INameEnvironment, AutoCloseable {
     /**
      * Clears everything that is only valid for one compile.
      *
-     * <p>Called at the start of every compile. It cannot wait for {@code cleanup()}: a reader cached for a mutable
-     * class file must not survive into the next compile, or a caller is told a method is missing after it was added.
-     * The jar and JDK caches are untouched — those files cannot change under us.</p>
+     * <p>Called at the start of every compile. The jar and JDK caches are untouched — those files cannot change
+     * under us.</p>
      *
      * <p>The negatives for the immutable resolution steps survive too (latency plan, Phase 2 item 1): the JDK
      * modules and the fallback loaders do not change within an environment's life, so "this type is not in them"
      * stays true across compiles — a full compile measured 30,045 misses, and each one used to re-probe every
-     * compile. They are cleared when {@link #index()} rebuilds for a new classpath. The mutable
-     * output-directory negatives — {@code notInDirectories}, {@code directoryTypes}, {@code packageProbes},
-     * {@code outputReaders} — stay per-compile: this pass writes into them.</p>
+     * compile. They are cleared when {@link #index()} rebuilds for a new classpath.</p>
+     *
+     * <p>The mutable output-directory negatives — {@code notInDirectories}, {@code directoryTypes},
+     * {@code packageProbes} — stay per-compile: this pass writes into them. {@code outputReaders} no longer does:
+     * the reader cache survives across compiles, because an incremental edit rewrites only a handful of classes
+     * while every referenced class was being re-read for each one. Its staleness invariant lives at the write and
+     * at the lookup instead: {@link #markWritten} invalidates (and re-caches from the written bytes) the entry of
+     * every class a pass writes, and a lookup of a cached reader checks it against the build-wide {@link
+     * WriteRegistry} — a class another module has written since this index last observed it is re-read, never
+     * served stale, while an unchanged one keeps its valid reader. The full reset in {@link #setOutputDirectories}
+     * still wipes the cache: a rebuild that re-declares its outputs is entitled to start from nothing.</p>
+     *
+     * <p>It also snapshots the cumulative lookup counters ({@link CounterBaseline}): {@link #lookupProfile()}
+     * reports the difference from that snapshot, so the profile line describes this compile instead of the
+     * whole life of the index. The counters themselves are NOT reset — {@link #lookupProbes()},
+     * {@link #readerHitCount()} and friends are read as they are by callers and tests that track cache
+     * behaviour across compiles.</p>
      */
     void beginCompile() {
-        shared.outputReaders.clear();
         shared.directoryTypes.clear();
         shared.notInDirectories.clear();
         shared.packageProbes.clear();
+        counterBaseline = CounterBaseline.capture(shared);
     }
 
     /** How many class files the writer reported, i.e. how often {@link #markWritten} ran. */
@@ -653,34 +755,55 @@ final class CachingNameEnvironment implements INameEnvironment, AutoCloseable {
         return shared.diskProbes;
     }
 
-    /** Adds the measured lookup costs to the profile line. */
-    private void appendCosts(StringBuilder text) {
-        text.append(", probes=").append(shared.diskProbes).append(" (bin=").append(shared.probesBin)
-                .append(", dirs=").append(shared.probesDirs).append("), readerHits=").append(shared.readerHits)
-                .append(", written=").append(shared.writtenCalls);
-        text.append(", parse=").append(shared.parseNanos / 1_000_000).append("ms, nested=")
-                .append(shared.nestedNanos / 1_000_000).append("ms");
+    /** Lookups answered from a cached reader rather than the filesystem; see {@link #lookupProbes()}. */
+    long readerHitCount() {
+        return shared.readerHits;
     }
 
-    /** One line per step of the lookup path: reached and answered counts. */
+    /** Adds this compile's measured lookup costs — differences from the {@link #counterBaseline} snapshot. */
+    private void appendCosts(StringBuilder text, CounterBaseline base) {
+        text.append(", probes=").append(since(base.diskProbes, shared.diskProbes))
+                .append(" (bin=").append(since(base.probesBin, shared.probesBin))
+                .append(", dirs=").append(since(base.probesDirs, shared.probesDirs)).append(")")
+                .append(", dirStats=").append(since(base.dirStats, shared.dirStats))
+                .append(", dirListings=").append(since(base.dirListings, shared.dirListings))
+                .append("(").append(since(base.dirListNanos, shared.dirListNanos) / 1_000_000).append("ms)")
+                .append(", readerHits=").append(since(base.readerHits, shared.readerHits))
+                .append(", written=").append(since(base.writtenCalls, shared.writtenCalls));
+        text.append(", parse=").append(since(base.parseNanos, shared.parseNanos) / 1_000_000)
+                .append("ms, nested=").append(since(base.nestedNanos, shared.nestedNanos) / 1_000_000).append("ms");
+    }
+
+    /** One line per step of the lookup path: this compile's reached and answered counts, as deltas of the
+     *  {@link #counterBaseline} snapshot — a profile line read after pass N describes pass N, not every pass
+     *  the index ever ran. */
     String lookupProfile() {
+        CounterBaseline base = counterBaseline;
         String[] names = {"source", "bin", "directories", "jar", "jdk", "loader"};
         StringBuilder text = new StringBuilder();
+        // cold/warm: did the reader cache serve any hit during this pass — warm = at least one output-directory
+        // lookup answered from outputReaders; cold = every such lookup went to disk (or there were none).
+        text.append("cache=").append(since(base.readerHits, shared.readerHits) > 0 ? "warm" : "cold").append(", ");
         for (int step = 0; step < names.length; step++) {
             if (step > 0) {
                 text.append(", ");
             }
-            text.append(names[step]).append(" reached=").append(shared.stepReached[step])
-                    .append(" answered=").append(shared.stepAnswered[step]);
+            text.append(names[step]).append(" reached=").append(since(base.stepReached[step], shared.stepReached[step]))
+                    .append(" answered=").append(since(base.stepAnswered[step], shared.stepAnswered[step]));
         }
-        appendCosts(text);
-        return text.append(", nestedRescued=").append(shared.nestedRescued).toString();
+        appendCosts(text, base);
+        return text.append(", nestedRescued=").append(since(base.nestedRescued, shared.nestedRescued)).toString();
     }
 
     /**
-     * Called by ECJ after {@code Compiler.compile()} (in a {@code finally} block).
-     * Only the per-compile source-unit map is cleared; the JAR cache and the package
-     * set are persistent and must survive.
+     * Clears the per-compile source-unit map; the JAR cache and the package set are persistent and must
+     * survive.
+     *
+     * <p>Not called by ECJ itself: {@code Compiler.compile()} in 3.46.100 does not invoke
+     * {@code INameEnvironment.cleanup()} — the only upstream caller is the batch entry point,
+     * {@code org.eclipse.jdt.internal.compiler.batch.Main}. This driver calls it where it tears down or
+     * rebuilds an environment; the per-compile state that must not survive a compile is reset by
+     * {@link #beginCompile()} at the start of every compile instead.</p>
      */
     @Override
     public void cleanup() {
@@ -1007,8 +1130,15 @@ final class CachingNameEnvironment implements INameEnvironment, AutoCloseable {
     private NameEnvironmentAnswer readClassFile(Path classFile, String typeKey, String origin) {
         ClassFileReader cached = shared.outputReaders.get(typeKey);
         if (cached != null) {
-            shared.readerHits++;
-            return new NameEnvironmentAnswer(cached, null);
+            if (!staleSinceObserved(typeKey)) {
+                shared.readerHits++;
+                return new NameEnvironmentAnswer(cached, null);
+            }
+            // Another module wrote this type since this index last observed its on-disk state: the cached reader
+            // describes bytes that no longer exist. Drop it — and its observation with it — and fall through to
+            // the disk read, which re-caches from the current file and stamps a fresh observation.
+            shared.outputReaders.remove(typeKey);
+            shared.readerSeq.remove(typeKey);
         }
         shared.diskProbes++;
         if ("bin".equals(origin)) {
@@ -1020,6 +1150,10 @@ final class CachingNameEnvironment implements INameEnvironment, AutoCloseable {
             return null;
         }
         try {
+            // Captured BEFORE the read: a write recorded after this point must never be stamped onto the bytes
+            // read here, which may predate it. An older observation only costs a redundant re-read at the next
+            // lookup; a newer one would serve stale bytes as fresh.
+            long observedSeq = registry.lastWrittenSeq(typeKey);
             byte[] bytes = Files.readAllBytes(classFile);
             ClassFileReader reader = shared.outputReaders.get(typeKey);
             if (reader == null) {
@@ -1028,6 +1162,7 @@ final class CachingNameEnvironment implements INameEnvironment, AutoCloseable {
                 shared.parseNanos += System.nanoTime() - parseStart;
                 if (shared.outputReaders.size() < SharedIndex.MAX_READERS) {
                     shared.outputReaders.put(typeKey, reader);
+                    shared.readerSeq.put(typeKey, observedSeq);
                 }
             }
             return new NameEnvironmentAnswer(reader, null);
@@ -1035,6 +1170,17 @@ final class CachingNameEnvironment implements INameEnvironment, AutoCloseable {
             log.log(Level.DEBUG, "could not read " + classFile + ": " + e);
             return null;
         }
+    }
+
+    /**
+     * Whether the cached reader of {@code typeKey} predates a recorded write: the build-wide registry holds a
+     * higher sequence number for the type than this index observed when it last cached the reader or read its
+     * class file. The writer's own entry is never stale — {@link #markWritten} stamps the observation with the
+     * number of the write it made — so this fires only for a class another module wrote.
+     */
+    private boolean staleSinceObserved(String typeKey) {
+        Long observed = shared.readerSeq.get(typeKey);
+        return registry.lastWrittenSeq(typeKey) > (observed == null ? 0L : observed);
     }
 
     /** The lower-cased absolute key of a directory: the IDE and the classpath may spell the same path differently. */
@@ -1053,6 +1199,13 @@ final class CachingNameEnvironment implements INameEnvironment, AutoCloseable {
             }
         }
         return false;
+    }
+
+    /** Which probe counter a read from this directory belongs to: bin/ is its own step, every other declared
+     *  output or classpath directory is a directories probe. The bin step delegates here, so without this the
+     *  per-call-site counters stayed zero for every read the environment ever made. */
+    private String originOf(Path normalized) {
+        return dirKey(normalized).equals(dirKey(binDir)) ? "bin" : "dirs";
     }
 
     private java.util.Set<String> writtenOf(Path directory) {
@@ -1082,25 +1235,20 @@ final class CachingNameEnvironment implements INameEnvironment, AutoCloseable {
             // a sibling module's output safe to answer from it.
             java.util.Set<String> written = writtenOf(normalized);
             if (written != null && written.contains(typeKey)) {
-                return readClassFile(directory.resolve(typeKey.replace('/', File.separatorChar) + ".class"), typeKey);
+                return readClassFile(directory.resolve(typeKey.replace('/', File.separatorChar) + ".class"),
+                        typeKey, originOf(normalized));
             }
-            java.util.Set<String> listed = listedOf(normalized);
-            if (listed != null) {
-                // The listing is everything that was there when the build started plus everything the build wrote.
-                return listed.contains(typeKey)
-                        ? readClassFile(directory.resolve(typeKey.replace('/', File.separatorChar) + ".class"), typeKey)
-                        : null;
-            }
-            // The written set above is this compiler's own writes. In a clean build every module output is a declared
-            // output of every compiler, but the bytes in a sibling module's output were written by a *different*
-            // compiler, whose SharedIndex holds the record. Concluding "unwritten therefore absent" here made a clean
-            // build compile the project against empty sibling outputs: measured on nexios-server, `nexios-api` held
-            // its ten classes and the server still failed with "DedicatedAgent cannot be resolved". The disk is the
-            // only authority shared across the compilers of one build, so probe it — a stat for the few output
-            // directories, not a listing of everything.
-            Path classFile = directory.resolve(typeKey.replace('/', File.separatorChar) + ".class");
-            if (Files.isRegularFile(classFile)) {
-                return readClassFile(classFile, typeKey);
+            // Everything the written set did not answer comes from the build's own knowledge: the registry is
+            // build-wide (one per project), so it records every module's writes as they happen — and the plugin
+            // seeds it from the persisted class store for the sessions before. Presence is answered from that
+            // knowledge, never from the disk: measured on nexios-server, the per-lookup stat probe that used to
+            // stand here was 12,067 filesystem stats per pass — ~400 ms of a 464 ms single-file compile — for
+            // lookups that were almost all misses. A type the knowledge says is absent costs one set lookup and
+            // falls through to the jar and JDK steps; a type it says is present is read through, so a phantom
+            // entry (the file deleted behind the build's back) costs a bounded stat miss and falls through too.
+            if (registry.writtenTo(normalized, typeKey)) {
+                return readClassFile(directory.resolve(typeKey.replace('/', File.separatorChar) + ".class"),
+                        typeKey, originOf(normalized));
             }
             return null;
         }
@@ -1109,25 +1257,38 @@ final class CachingNameEnvironment implements INameEnvironment, AutoCloseable {
         // filesystem calls in the reference project.
         java.util.Set<String> listed = listedOf(directory);
         if (listed == null) {
-            java.util.Set<String> keys = java.util.concurrent.ConcurrentHashMap.newKeySet();
-            if (Files.isDirectory(directory)) {
-                try (java.util.stream.Stream<Path> walk = Files.walk(directory)) {
-                    for (Path file : walk.toList()) {
-                        if (file.toString().endsWith(".class")) {
-                            String name = directory.relativize(file).toString().replace('\\', '/');
-                            keys.add(name.substring(0, name.length() - ".class".length()));
-                        }
-                    }
-                } catch (IOException unreadable) {
-                    // An unreadable directory answers nothing; the jar and JDK steps still run.
-                }
-            }
-            java.util.Set<String> existing = shared.directoryTypes.putIfAbsent(directory.toAbsolutePath().normalize(), keys);
-            listed = existing == null ? keys : existing;
+            listed = listDirectory(directory);
         }
         return listed.contains(typeKey)
-                ? readClassFile(directory.resolve(typeKey.replace('/', File.separatorChar) + ".class"), typeKey)
+                ? readClassFile(directory.resolve(typeKey.replace('/', File.separatorChar) + ".class"),
+                        typeKey, "dirs")
                 : null;
+    }
+
+    /**
+     * Lists a directory's class files and caches the listing for this compile ({@code beginCompile} clears it —
+     * a listing is a snapshot of one compile's disk state and is never carried across compiles). Counted so the
+     * profile line attributes the walk: {@code dirListings} and its milliseconds.
+     */
+    private java.util.Set<String> listDirectory(Path directory) {
+        java.util.Set<String> keys = java.util.concurrent.ConcurrentHashMap.newKeySet();
+        long walkStart = System.nanoTime();
+        if (Files.isDirectory(directory)) {
+            try (java.util.stream.Stream<Path> walk = Files.walk(directory)) {
+                for (Path file : walk.toList()) {
+                    if (file.toString().endsWith(".class")) {
+                        String name = directory.relativize(file).toString().replace('\\', '/');
+                        keys.add(name.substring(0, name.length() - ".class".length()));
+                    }
+                }
+            } catch (IOException unreadable) {
+                // An unreadable directory answers nothing; the jar and JDK steps still run.
+            }
+        }
+        shared.dirListings++;
+        shared.dirListNanos += System.nanoTime() - walkStart;
+        java.util.Set<String> existing = shared.directoryTypes.putIfAbsent(directory.toAbsolutePath().normalize(), keys);
+        return existing == null ? keys : existing;
     }
 
     private NameEnvironmentAnswer toAnswer(byte[] bytes, String typeKey) {

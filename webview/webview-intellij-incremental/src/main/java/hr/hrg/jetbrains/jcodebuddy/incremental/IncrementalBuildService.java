@@ -16,6 +16,7 @@ import com.intellij.problems.WolfTheProblemSolver;
 import com.intellij.util.messages.MessageBusConnection;
 import hr.hrg.jcodebuddy.compile.CountingNameEnvironment;
 import hr.hrg.jcodebuddy.compile.EcjIncrementalCompiler;
+import hr.hrg.jcodebuddy.compile.WriteRegistry;
 import hr.hrg.jcodebuddy.watch.FsMetaDaemonDiscovery;
 import hr.hrg.jcodebuddy.watch.FsMetaDaemonWatch;
 import hr.hrg.jcodebuddy.watch.WatchBatch;
@@ -85,6 +86,15 @@ public final class IncrementalBuildService implements Disposable {
     private final WatchCoordinator coordinator = new WatchCoordinator(this);
     /** The identity of the class files this compiler wrote, and their lifecycle; see its class. */
     private final ClassOutputStore classOutputs = new ClassOutputStore(this);
+    /**
+     * The build-wide class-file write registry: ONE per project, handed to every compiler this service creates,
+     * whatever module or chunk it compiles for. Each module's compiler has its own reader cache (its SharedIndex
+     * is keyed by classpath), so a write recorded here is what tells a sibling module's cache that a class file
+     * it cached has been rewritten — see {@link WriteRegistry} and the staleness check in the compile module's
+     * name environment. Reused across passes: the sequence numbers only grow, and an observation stamped by an
+     * earlier pass compares correctly against the later ones.
+     */
+    private final WriteRegistry writeRegistry = new WriteRegistry();
     /**
      * Persists the authoritative stores — compiled source hashes, diagnostics, output stamps and the
      * class-hash identities — off the compile thread, debounced; see its class. The stores stay
@@ -2173,6 +2183,9 @@ public final class IncrementalBuildService implements Disposable {
                     sourceRoots, first.output(), rootClasspath, groupShared,
                     level != null ? level.source() : EcjIncrementalCompiler.DEFAULT_JAVA_FEATURE,
                     level != null ? level.target() : EcjIncrementalCompiler.DEFAULT_JAVA_FEATURE);
+            // One registry for the whole project: this module's cache must learn about the writes of the
+            // modules whose output directories it resolves from, and their caches about its writes.
+            compiler.setWriteRegistry(writeRegistry);
             compiler.useNameIndexCache(cacheDir().resolve("name-index-" + indexKey + ".txt"));
             // A file that fails still leaves the structure ECJ parsed, so its users compile against the members that
             // did resolve instead of all reporting "refers to the missing type". The pass remains failed and reports
@@ -2196,6 +2209,13 @@ public final class IncrementalBuildService implements Disposable {
             }
         }
         buildOutputs = Set.copyOf(outputs);
+        // The persisted class store is the inventory the name environment answers output-directory presence
+        // from: seed the build-wide registry with it, so a restart resolves siblings' classes from knowledge
+        // instead of probing the disk. Idempotent — the registry records knowledge, not events.
+        int seeded = classOutputs.seedWriteRegistry(writeRegistry, outputs);
+        if (seeded > 0) {
+            log("Output knowledge seeded: " + seeded + " class(es) from the persisted store");
+        }
         try {
             for (EcjIncrementalCompiler compiler : created.values()) {
                 compiler.setOutputDirectories(buildOutputs, coldBuild);
@@ -2439,6 +2459,9 @@ public final class IncrementalBuildService implements Disposable {
                 new EcjIncrementalCompiler.SharedIndex(),
                 level != null ? level.source() : EcjIncrementalCompiler.DEFAULT_JAVA_FEATURE,
                 level != null ? level.target() : EcjIncrementalCompiler.DEFAULT_JAVA_FEATURE);
+        // The pair compilers of one group and the repair pass are modules like any other: they share the
+        // project's write registry, so a class one chunk writes is re-read — never served stale — by another.
+        compiler.setWriteRegistry(writeRegistry);
         compiler.setUseSingleThread(true);
         compiler.setProceedOnError(true);
         // The pair writes its own bytes: no writer thread, no queue, no cross-core handoff.
@@ -2552,7 +2575,9 @@ public final class IncrementalBuildService implements Disposable {
         log("Full compile: " + sourceRoots.size() + " source root(s)");
         lastCompiledFiles.clear();
         projectTypeCache = null;
-        logCompilerMemory("before full compile");
+        // No single compiler describes the state before a multi-group rebuild — picking one from the map at
+        // random is what made the old profile lines lie. The per-module Group timing lines carry the data.
+        logCompilerMemory("before full compile", null);
         Tally tally = new Tally();
         // One entry per module output, overwritten by a retry: a deferred group's first attempt must not
         // double-count the class files its successful retry produces.
@@ -2724,7 +2749,8 @@ public final class IncrementalBuildService implements Disposable {
         long saveStart = System.nanoTime();
         saveHashes();
         hashNanos += System.nanoTime() - saveStart;
-        logCompilerMemory("after full compile");
+        // Same reason as "before full compile": the per-module Group timing lines carry the data.
+        logCompilerMemory("after full compile", null);
         log("Full compile timing: files=" + fileCount
                 + " groups=" + groups.size()
                 + " collectMs=" + millis(collectNanos)
@@ -2750,8 +2776,15 @@ public final class IncrementalBuildService implements Disposable {
         return nanos / 1_000_000;
     }
 
-    private void logCompilerMemory(String phase) {
-        EcjIncrementalCompiler compiler = compilers.values().stream().findFirst().orElse(null);
+    /**
+     * Logs the IDE heap and the index state of the compiler that RAN the pass, plus its lookup profile and
+     * name-lookup costs.
+     *
+     * @param compiler the compiler the pass just ran — its counters describe exactly that pass. {@code null}
+     *                 skips the line: a multi-group rebuild has no single compiler to describe, and picking
+     *                 an arbitrary one from the (unordered) map is what made the old profile lines lie.
+     */
+    private void logCompilerMemory(String phase, EcjIncrementalCompiler compiler) {
         if (compiler == null) {
             return;
         }
@@ -2759,6 +2792,14 @@ public final class IncrementalBuildService implements Disposable {
         log("Compiler memory " + phase + ": " + compiler.memoryStats().summary()
                 + "; IDE heap used=" + ((runtime.totalMemory() - runtime.freeMemory()) / (1024 * 1024))
                 + "MB/" + (runtime.maxMemory() / (1024 * 1024)) + "MB");
+        // Where resolve time goes + whether the reader cache served this pass: the cold/warm label, per-step
+        // reached/answered counts, and probes (disk reads) vs readerHits (cache hits) — see CachingNameEnvironment.
+        // findMs is the slice of resolve spent inside our name environment (jar/jdk reads and parses included);
+        // resolve − findMs is ECJ's own binding/inference work. pkg is the isPackage side-channel.
+        CountingNameEnvironment.FindStats finds = compiler.lastFindStats();
+        log("Lookup profile " + phase + ": " + compiler.lastLookupProfile()
+                + ", finds=" + finds.calls() + " miss=" + finds.misses() + " findMs=" + millis(finds.nanos())
+                + ", pkg=" + finds.packageCalls() + "/" + millis(finds.packageNanos()) + "ms");
     }
 
 
@@ -2822,10 +2863,13 @@ public final class IncrementalBuildService implements Disposable {
 
     /**
      * Applies one delivered batch with its stage breakdown armed; see {@link #applyBatchInternal(WatchBatch,
-     * PassBreakdown)} for the pass itself. The breakdown lives only for this batch: the ThreadLocal is removed
-     * here, whatever the batch did.
+     * PassBreakdown, long)} for the pass itself. The breakdown lives only for this batch: the ThreadLocal is
+     * removed here, whatever the batch did.
      */
     private Tally apply(WatchBatch batch) {
+        // The moment the change is known: the fs-meta batch is in hand. The change-to-disk line reports the
+        // latency from here to the pass's last disk write.
+        long knownAt = System.nanoTime();
         PassBreakdown timing = PassBreakdown.start("fs-meta batch");
         passTiming.set(timing);
         if (batch.changed().size() == 1 && batch.deleted().isEmpty() && !batch.overflow()
@@ -2837,14 +2881,14 @@ public final class IncrementalBuildService implements Disposable {
             passQuiet.set(new PassQuiet());
         }
         try {
-            return applyBatchInternal(batch, timing);
+            return applyBatchInternal(batch, timing, knownAt);
         } finally {
             passTiming.remove();
             passQuiet.remove();
         }
     }
 
-    private Tally applyBatchInternal(WatchBatch batch, PassBreakdown timing) {
+    private Tally applyBatchInternal(WatchBatch batch, PassBreakdown timing, long knownAt) {
         logQuiet("Batch: changed=" + batch.changed() + " deleted=" + batch.deleted()
                 + (batch.overflow() ? " overflow" : ""));
         if (batch.overflow()) {
@@ -2959,6 +3003,9 @@ public final class IncrementalBuildService implements Disposable {
             return tally;
         }
         boolean success = true;
+        // The compiler the batch's pass ran: its counters are what the profile line after the loop describes.
+        // A multi-root batch reports its last root — the single-file edit, the case this line exists for, has one.
+        EcjIncrementalCompiler ranCompiler = null;
         for (SourceRoot root : sourceRoots) {
             Set<Path> changed = changedByRoot.get(root.root());
             EcjIncrementalCompiler compiler = compilers.get(root.root());
@@ -2974,6 +3021,7 @@ public final class IncrementalBuildService implements Disposable {
             logQuiet("Compiling [" + root.module().getName() + "] " + changed.size() + " changed file(s)");
             long compileStart = System.nanoTime();
             boolean rootOk = compileRoot(compiler, changed, forceWriteAll);
+            ranCompiler = compiler;
             timing.recordCompile(System.nanoTime() - compileStart,
                     compiler.lastPhaseTimings(), compiler.lastIoStats());
             tally.add(compiler.lastWriteStats());
@@ -2998,13 +3046,19 @@ public final class IncrementalBuildService implements Disposable {
         long saveStart = System.nanoTime();
         saveHashes();
         timing.add(PassBreakdown.SAVE_HASHES, System.nanoTime() - saveStart);
-        logCompilerMemory("after batch compile");
+        logCompilerMemory("after batch compile", ranCompiler);
         long highlightStart = System.nanoTime();
         refreshHighlighting();
         timing.add(PassBreakdown.REFRESH_HIGHLIGHTING, System.nanoTime() - highlightStart);
         tally.ok = success;
         logQuiet("Batch compile: " + tally.summary());
         rememberPass("fs-meta batch", tally);
+        // The number the developer feels, on its own line: fs-meta delivered the change → the last byte this
+        // pass wrote to disk (classes, hashes, marker). The breakdown line below stays for diagnostics.
+        int classes = ranCompiler != null ? ranCompiler.lastWriteStats().classes() : 0;
+        log("Change-to-disk: " + String.format(java.util.Locale.ROOT, "%.2f",
+                (System.nanoTime() - knownAt) / 1_000_000.0) + "ms (known → saved: "
+                + tally.changedFiles + " file(s), " + classes + " class(es))");
         // The gate ends here: a successful small pass drops its held boilerplate and the breakdown below
         // is the pass's one line; a failure released already — or releases now — and keeps full detail.
         endQuietPass(tally.ok);

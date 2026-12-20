@@ -376,6 +376,21 @@ public final class EcjIncrementalCompiler {
     }
 
     /**
+     * Hands this compiler's name environment the build-wide {@link WriteRegistry}: one instance per project,
+     * shared by every module's compiler, so a class file one module writes invalidates the cached readers of its
+     * siblings instead of only the writer's own index. Each module of a multi-module build gets its own
+     * {@link SharedIndex} — and therefore its own reader cache — and the shared registry is what keeps a sibling's
+     * rewrite from being answered by a stale cached reader. Without it each compiler observes writes through a
+     * private registry: correct within one module, blind to the others.
+     *
+     * <p>Call before the first {@link #compile(Set)}: replacing the registry after writes have been recorded
+     * severs the observations from the writes that made them.</p>
+     */
+    public void setWriteRegistry(WriteRegistry registry) {
+        nameEnvironment.setWriteRegistry(registry);
+    }
+
+    /**
      * Declares the output directories and whether a clean rebuild emptied them.
      *
      * @param emptyAtStart true when the build deleted every output before compiling
@@ -656,7 +671,9 @@ public final class EcjIncrementalCompiler {
             try {
                 if (!captureRows) {
                     compiler.useSingleThread = useSingleThread;
-                    // Compiler.compile() calls nameEnvironment.cleanup() in a finally block.
+                    // ECJ 3.46.100's Compiler.compile() does NOT call nameEnvironment.cleanup() — the only
+                    // upstream caller is the batch entry point (batch/Main). The reset above (beginCompile) is
+                    // what makes a recompiled class look changed; do not rely on a finally block inside ECJ.
                     compiler.compile(units);
                 }
                 if (!captureRows) {

@@ -19,9 +19,11 @@ import org.eclipse.jdt.internal.compiler.env.NameEnvironmentAnswer;
  */
 public final class CountingNameEnvironment implements INameEnvironment {
 
-    /** What one batch's lookups cost. */
-    public record FindStats(long calls, long hits, long misses, long nanos) {
-        public static final FindStats NONE = new FindStats(0, 0, 0, 0);
+    /** What one batch's lookups cost: {@code findType} calls counted and timed together; {@code isPackage}
+     *  counted and timed separately — it answers from the package set, but it is still a synchronous per-import
+     *  cost ECJ pays inside resolve, and leaving it uncounted made the residual unattributable. */
+    public record FindStats(long calls, long hits, long misses, long nanos, long packageCalls, long packageNanos) {
+        public static final FindStats NONE = new FindStats(0, 0, 0, 0, 0, 0);
 
         /** Average microseconds a single lookup took. */
         public long averageNanos() {
@@ -34,6 +36,8 @@ public final class CountingNameEnvironment implements INameEnvironment {
     private long hits;
     private long misses;
     private long nanos;
+    private long packageCalls;
+    private long packageNanos;
 
     public CountingNameEnvironment(INameEnvironment delegate) {
         this.delegate = delegate;
@@ -51,7 +55,13 @@ public final class CountingNameEnvironment implements INameEnvironment {
 
     @Override
     public boolean isPackage(char[][] parentPackageName, char[] packageName) {
-        return delegate.isPackage(parentPackageName, packageName);
+        long startedAt = System.nanoTime();
+        try {
+            return delegate.isPackage(parentPackageName, packageName);
+        } finally {
+            packageCalls++;
+            packageNanos += System.nanoTime() - startedAt;
+        }
     }
 
     @Override
@@ -77,7 +87,7 @@ public final class CountingNameEnvironment implements INameEnvironment {
 
     /** The counters for the lookups since the last {@link #reset()}. */
     public FindStats stats() {
-        return new FindStats(calls, hits, misses, nanos);
+        return new FindStats(calls, hits, misses, nanos, packageCalls, packageNanos);
     }
 
     public void reset() {
@@ -85,5 +95,7 @@ public final class CountingNameEnvironment implements INameEnvironment {
         hits = 0;
         misses = 0;
         nanos = 0;
+        packageCalls = 0;
+        packageNanos = 0;
     }
 }

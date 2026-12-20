@@ -104,6 +104,38 @@ final class ClassOutputStore {
     }
 
     /**
+     * Seeds the build-wide write registry with every class the persisted store has on record — the inventory
+     * the name environment answers output-directory presence from, so a restart resolves a sibling's classes
+     * from knowledge instead of probing the disk. The store is exactly "the classes this compiler wrote"
+     * (class-hashes.tsv, fed by the writer, never by a walk); its keys are absolute class-file paths, so the
+     * output directory and the type key are derived by relativizing against the declared outputs. The prefix
+     * match is case-insensitive — the classpath and the IDE model may spell the same directory differently —
+     * while the type key keeps the file's own casing.
+     *
+     * @return how many entries were seeded
+     */
+    int seedWriteRegistry(hr.hrg.jcodebuddy.compile.WriteRegistry registry, java.util.Set<Path> outputs) {
+        int seeded = 0;
+        for (String classFile : ownClassHashes.keySet()) {
+            String loweredFile = classFile.toLowerCase(java.util.Locale.ROOT);
+            for (Path output : outputs) {
+                String loweredOut = output.toAbsolutePath().normalize().toString()
+                        .toLowerCase(java.util.Locale.ROOT);
+                if (loweredFile.startsWith(loweredOut + File.separator)) {
+                    String relative = classFile.substring(loweredOut.length() + 1);
+                    if (relative.endsWith(".class")) {
+                        registry.seed(output, relative.substring(0, relative.length() - ".class".length())
+                                .replace(File.separatorChar, '/'));
+                        seeded++;
+                    }
+                    break;
+                }
+            }
+        }
+        return seeded;
+    }
+
+    /**
      * Records the identity of one class file this compiler just wrote, from the bytes in hand, and keeps the
      * maintained class count in step: a class file that is new to the store adds one to its output's count.
      *

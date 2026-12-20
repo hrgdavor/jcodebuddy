@@ -156,16 +156,23 @@ class EcjIncrementalCompilerTest {
                 """);
         Path brokenClass = binDir.resolve("demo").resolve("Broken.class");
 
+        // One registry for the whole project, as the plugin wires it (setWriteRegistry on every compiler):
+        // the consumer answers Broken's presence from the shared build knowledge, not from a disk probe —
+        // the knowledge-only directories step is what replaced the per-lookup stat probe.
+        WriteRegistry registry = new WriteRegistry();
         EcjIncrementalCompiler strict = newCompiler();
+        strict.setWriteRegistry(registry);
         assertFalse(strict.compile(Set.of(broken)), "the unit has an unresolved type");
         assertFalse(Files.exists(brokenClass), "by default a failed unit leaves no class file");
 
         EcjIncrementalCompiler lenient = newCompiler();
+        lenient.setWriteRegistry(registry);
         lenient.setProceedOnError(true);
         assertFalse(lenient.compile(Set.of(broken)), "the compile is still reported as failed");
         assertTrue(Files.isRegularFile(brokenClass), "proceedOnError writes the structure ECJ parsed");
 
         EcjIncrementalCompiler consumer = newCompiler();
+        consumer.setWriteRegistry(registry);
         assertTrue(consumer.compile(Set.of(user)),
                 () -> "a user of the failed class must compile against the kept structure, got:\n"
                         + String.join("\n", consumer.lastErrors()));
@@ -286,8 +293,14 @@ class EcjIncrementalCompilerTest {
                     }
                 }
                 """, StandardCharsets.UTF_8);
+        // One registry for the whole project, as the plugin wires it: the dependency's write is recorded with
+        // its directory and its package prefixes, so the consumer answers dep/External's presence — and dep's
+        // package existence — from knowledge. The classpath directory is a build output there, exactly as in
+        // production; neither answer needs a disk probe.
+        WriteRegistry registry = new WriteRegistry();
         EcjIncrementalCompiler dependencyCompiler = new EcjIncrementalCompiler(
                 dependencySources, dependencyClasses, "");
+        dependencyCompiler.setWriteRegistry(registry);
         dependencyCompiler.index();
         assertCompiles(dependencyCompiler, dependencyFile);
 
@@ -300,6 +313,7 @@ class EcjIncrementalCompilerTest {
                 """);
         EcjIncrementalCompiler compiler = new EcjIncrementalCompiler(
                 sourceRoot, binDir, dependencyClasses.toString());
+        compiler.setWriteRegistry(registry);
         compiler.index();
 
         assertCompiles(compiler, usesExternal);
