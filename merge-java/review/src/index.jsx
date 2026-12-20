@@ -17,6 +17,7 @@ import {
   suggestionOf,
 } from './decisions.js'
 import { blockLabel, blockNote, blocksOf } from './blocks.js'
+import { lineRows } from './lineViewer.js'
 import { fileStatus, runStatus } from './status.js'
 import { isServed, saveDecisions } from './save.js'
 
@@ -254,6 +255,70 @@ function Sides({ resolution }) {
   )
 }
 
+/**
+ * The current-line viewer (quality plan Phase 5, note 3): the local / final / incoming
+ * three-row view of one line, navigated over the local side.
+ *
+ * <p>The rules — which segment a line belongs to, which rows show what, which degradations to
+ * say — live in `lineViewer.js` so they can be tested without a DOM; this component renders
+ * them (DEC-027: the page presents facts, it does not recompute them). The local row lists
+ * every local line so the changed stretch is visible in context, and the current line is
+ * clickable to move — "cursor or selection" in the plan's words.
+ *
+ * <p>A report that carries no composition, or a block with no base side, gets the note the
+ * rules say — never an empty column pretending a comparison happened.
+ */
+function LineViewer({ conflict, resolution }) {
+  const $line = signal(0)
+  const sides = conflict?.sides ?? resolution?.sides ?? null
+  // Without sides there is nothing to show per line; the Sides component above already says
+  // what is missing, so this viewer stays silent rather than repeating the note.
+  if (!sides) return null
+  const rows = lineRows({ sides, composition: conflict?.composition ?? null, resolution }, $line())
+  const inStretch = (index) =>
+    rows.changed && rows.segmentStart !== null
+      && index >= rows.segmentStart && index < rows.segmentEnd
+
+  return (
+    <div class="line-viewer">
+      <div class="line-viewer-head">
+        <b>current line</b>
+        <button onclick={() => $line(Math.max(0, rows.current - 1))}>prev</button>
+        <span>{rows.current + 1} / {rows.lineCount}</span>
+        <button onclick={() => $line(Math.min(rows.lineCount - 1, rows.current + 1))}>next</button>
+        {rows.changed ? <span class="badge changed">changed stretch</span> : null}
+      </div>
+      {rows.note ? <div class="note">{rows.note}</div> : null}
+      <div class="line-row">
+        <span class="row-label">local (branch 1)</span>
+        <div class="code">
+          {rows.localLines.map((line, index) => (
+            <div
+              class={`line ${index === rows.current ? 'current' : ''} ${inStretch(index) ? 'changed' : ''}`}
+              onclick={() => $line(index)}
+            >{line}</div>
+          ))}
+        </div>
+      </div>
+      <div class="line-row">
+        <span class="row-label">final</span>
+        <div class="code">
+          {rows.finalNote ? <div class="note">{rows.finalNote}</div> : null}
+          {rows.finalLines.map((line) => <div class="line">{line}</div>)}
+        </div>
+      </div>
+      <div class="line-row">
+        <span class="row-label">incoming (branch 2)</span>
+        <div class="code">
+          {rows.incomingLines.length
+            ? rows.incomingLines.map((line) => <div class="line">{line}</div>)
+            : <div class="note">(no incoming line here)</div>}
+        </div>
+      </div>
+    </div>
+  )
+}
+
 function FixPath({ fixPath }) {
   return (
     <div class="fixpath">
@@ -364,6 +429,7 @@ function Resolution({ resolution, filePath, conflict }) {
         </ul>
       ) : null}
       <Sides resolution={resolution} />
+      <LineViewer conflict={conflict} resolution={resolution} />
       {resolution.fixPaths?.length ? (
         <div>
           <h3 style="margin-top:12px">Fix paths</h3>

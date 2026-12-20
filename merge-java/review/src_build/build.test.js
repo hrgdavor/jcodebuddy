@@ -82,6 +82,13 @@ test('builds one self-contained page from a report', () => {
   assert.ok(html.includes('Accept this block'), 'the block action must be in the page')
   assert.ok(html.includes('in one action'), 'and the metric § 10.3 names must be labelled for the reviewer')
   assert.ok(html.includes('repoPath'), 'the export must carry the repository root (deliverable 2)')
+
+  // The current-line viewer is IN the bundle (quality plan Phase 5, note 3): the labels are strings a
+  // reviewer's controls come from, so a refactor that dropped the viewer would fail here rather than
+  // being noticed by whoever opened the page next.
+  assert.ok(html.includes('current line'), 'the viewer heading must be in the page')
+  assert.ok(html.includes('local (branch 1)'), 'and its three rows must be labelled')
+  assert.ok(html.includes('incoming (branch 2)'), 'local / final / incoming')
 })
 
 test('says where its data came from when a real report exists', () => {

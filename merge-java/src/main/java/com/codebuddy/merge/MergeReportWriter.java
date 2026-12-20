@@ -137,7 +137,13 @@ public final class MergeReportWriter {
                 .append(", \"shape\": ").append(quote(conflict.getShape().name()))
                 .append(", \"region\": ").append(regionJson(conflict.getRegion()))
                 .append(", \"signature\": ")
-                    .append(quote(ConflictSignature.of(conflict).toFileName()));
+                    .append(quote(ConflictSignature.of(conflict).toFileName()))
+                // Per-line composition (quality plan Phase 5, note 3): the segments that tile the
+                // block's lines in all three coordinate systems, so the review page can render a
+                // line's local / final / incoming view without recomputing positions. The page is a
+                // reader of facts (DEC-027), and positions computed by the ported range builder are
+                // exactly the facts it cannot have.
+                .append(", \"composition\": ").append(compositionJson(report, conflict, index));
             if (index < states.size()) {
                 // What became of this conflict. Written per conflict rather than per resolution because a
                 // conflict another claim settled has no resolution of its own, and this key is the only
@@ -155,6 +161,51 @@ public final class MergeReportWriter {
             }
         }
         return json.append(']').toString();
+    }
+
+    /**
+     * One conflict's per-line composition, as the page reads it (quality plan Phase 5, note 3).
+     *
+     * <p>The segments come from {@link BlockComposition#segments}, which is the module's one
+     * implementation of "which stretch of the block changed on which side" — the page must not
+     * carry a second spelling of it. The policy is the paired resolution's, falling back to the
+     * report's: the composition has to be computed under the comparison the answer was reached
+     * under, or the page would show a different segmentation from the one the decisions were made
+     * against.
+     *
+     * <p>{@code composable: false} with no segments is the no-base case: the ranges are built
+     * against a base, so a two-sided block has no coordinates to place an answer between — the
+     * same limit {@link BlockSplice} records. The page renders an explicit note for it rather
+     * than showing one column and pretending.
+     */
+    private static String compositionJson(MergeConflictResolver.MergeReport report,
+                                          Conflict conflict, int index) {
+        String base = conflict.getBaseCode();
+        if (base == null || base.isBlank()) {
+            return "{\"composable\": false, \"segments\": []}";
+        }
+        List<ConflictResolution> resolutions = report.getResolutions();
+        ComparisonPolicy policy = index < resolutions.size()
+            ? resolutions.get(index).getWhitespacePolicy()
+            : policyOf(report);
+        StringBuilder json = new StringBuilder("{\"composable\": true, \"segments\": [");
+        List<BlockComposition.Segment> segments = BlockComposition.segments(base,
+            conflict.getBranch1Code(), conflict.getBranch2Code(), policy);
+        for (int position = 0; position < segments.size(); position++) {
+            BlockComposition.Segment segment = segments.get(position);
+            if (position > 0) {
+                json.append(", ");
+            }
+            json.append("{\"kind\": ").append(quote(segment.kind().name()))
+                .append(", \"baseStart\": ").append(segment.baseStart())
+                .append(", \"baseEnd\": ").append(segment.baseEnd())
+                .append(", \"leftStart\": ").append(segment.leftStart())
+                .append(", \"leftEnd\": ").append(segment.leftEnd())
+                .append(", \"rightStart\": ").append(segment.rightStart())
+                .append(", \"rightEnd\": ").append(segment.rightEnd())
+                .append('}');
+        }
+        return json.append("]}").toString();
     }
 
     private static String resolutionsJson(MergeConflictResolver.MergeReport report) {

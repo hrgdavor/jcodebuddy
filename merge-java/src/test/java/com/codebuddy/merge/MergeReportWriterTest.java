@@ -110,6 +110,73 @@ class MergeReportWriterTest {
     }
 
     @Test
+    @DisplayName("every conflict carries its per-line composition (quality plan Phase 5, note 3)")
+    void compositionPerConflict() throws IOException {
+        Path target = MergeReportWriter.defaultTarget(tempDir);
+
+        MergeReportWriter.write(target, batch());
+
+        JsonNode root = new ObjectMapper()
+            .readTree(Files.readString(target, StandardCharsets.UTF_8));
+        JsonNode conflicts = root.get("files").get(0).get("conflicts");
+        assertTrue(conflicts.isArray() && !conflicts.isEmpty(), "the batch has a conflict: " + root);
+        for (JsonNode conflict : conflicts) {
+            JsonNode composition = conflict.get("composition");
+            assertTrue(composition != null,
+                "every conflict carries its composition, or the page cannot say why: " + root);
+            assertTrue(composition.get("composable").asBoolean(),
+                "the batch's conflicts have a base side: " + root);
+            JsonNode segments = composition.get("segments");
+            assertTrue(segments.isArray() && !segments.isEmpty(), root.toString());
+            for (JsonNode segment : segments) {
+                // The six coordinates and the kind are the whole payload the page reads —
+                // positions computed by the ported range builder are the fact the page cannot
+                // have itself (DEC-027).
+                assertTrue(segment.has("kind")
+                        && segment.has("baseStart") && segment.has("baseEnd")
+                        && segment.has("leftStart") && segment.has("leftEnd")
+                        && segment.has("rightStart") && segment.has("rightEnd"),
+                    segment.toString());
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("a conflict with no base side is not composable, and says so")
+    void noBaseIsNotComposable() throws IOException {
+        // The two-sided case: the ranges are built against a base, so a block git produced
+        // without one has no coordinates to place an answer between. The report must say
+        // `composable: false` rather than emit segments it cannot place.
+        Path target = MergeReportWriter.defaultTarget(tempDir);
+        MergeConflictResolver resolver = new MergeConflictResolver.Builder()
+            .setBranchName("feature")
+            .setHistoryPath(tempDir.resolve("history-no-base").resolve("feature"))
+            .setTypeContext(TestTypeContexts.jdk())
+            .build();
+
+        MergeReportWriter.write(target, MergeBatch.using(resolver)
+            .add("X.java", "", "import a.A;", "import b.B;"));
+
+        JsonNode root = new ObjectMapper()
+            .readTree(Files.readString(target, StandardCharsets.UTF_8));
+        JsonNode files = root.get("files");
+        JsonNode conflicts = null;
+        for (JsonNode file : files) {
+            if ("X.java".equals(file.get("filePath").asText())) {
+                conflicts = file.get("conflicts");
+            }
+        }
+        assertTrue(conflicts != null && !conflicts.isEmpty(),
+            "the two-sided insert must still be recognised: " + root);
+        for (JsonNode conflict : conflicts) {
+            JsonNode composition = conflict.get("composition");
+            assertEquals(false, composition.get("composable").asBoolean(),
+                "no base means no coordinates: " + root);
+            assertEquals(0, composition.get("segments").size(), root.toString());
+        }
+    }
+
+    @Test
     @DisplayName("escapes quotes, newlines and tabs so the JSON stays parseable")
     void escapesStrings() {
         assertEquals("\"a\\\"b\"", MergeReportWriter.quote("a\"b"));
