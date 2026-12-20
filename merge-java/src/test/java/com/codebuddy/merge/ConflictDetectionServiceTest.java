@@ -232,6 +232,133 @@ class ConflictDetectionServiceTest {
     }
 
     @Test
+    @DisplayName("finds a condition change when both branches add different terms")
+    void detectsConditionChangeWhenBothSidesAddDifferentTerms() {
+        List<Conflict> conflicts = detector.detect(FILE,
+            ConflictFixtures.baseCode(ConflictType.CONDITION_CHANGE),
+            ConflictFixtures.branch1Code(ConflictType.CONDITION_CHANGE),
+            ConflictFixtures.branch2Code(ConflictType.CONDITION_CHANGE));
+
+        assertTrue(conflicts.stream().anyMatch(conflict ->
+                conflict.getType() == ConflictType.CONDITION_CHANGE),
+            "the condition change must be recognised, not left to the catch-all: " + conflicts);
+        String description = conflicts.stream()
+            .filter(conflict -> conflict.getType() == ConflictType.CONDITION_CHANGE)
+            .map(Conflict::getDescription)
+            .findFirst()
+            .orElseThrow();
+        assertTrue(description.contains("!expired"),
+            "branch 1's added term must be named: " + description);
+        assertTrue(description.contains("!refunded"),
+            "branch 2's added term must be named: " + description);
+        assertTrue(description.contains("amount > 0 && amount < LIMIT"),
+            "the base condition must be named: " + description);
+        // The condition edit rewrote the if statement, so the body detector's pure-addition
+        // requirement declines it: the two shapes cannot claim the same divergence.
+        assertTrue(conflicts.stream().noneMatch(conflict ->
+                conflict.getType() == ConflictType.METHOD_BODY_CHANGE),
+            "a rewritten if statement is not a pure body addition: " + conflicts);
+    }
+
+    @Test
+    @DisplayName("a one-sided condition change is an ordinary merge, not a conflict")
+    void oneSidedConditionChangeIsOrdinaryMerge() {
+        List<Conflict> conflicts = detector.detect(FILE,
+            ConflictFixtures.baseCode(ConflictType.CONDITION_CHANGE),
+            ConflictFixtures.branch1Code(ConflictType.CONDITION_CHANGE),
+            ConflictFixtures.baseCode(ConflictType.CONDITION_CHANGE));
+
+        assertTrue(conflicts.isEmpty(),
+            "only one side changed the condition, so the changed side simply applies: " + conflicts);
+    }
+
+    @Test
+    @DisplayName("a condition wrapped in extra parentheses never fires a condition conflict")
+    void parenWrapOnlyIsNotAConflict() {
+        String base = "if (amount > 0 && amount < LIMIT) { charge(); }";
+        String wrappedOnce = "if ((amount > 0 && amount < LIMIT)) { charge(); }";
+        String wrappedTwice = "if (((amount > 0 && amount < LIMIT))) { charge(); }";
+
+        // Both sides wrapped, nested differently: normalization erases the wrap, so the two
+        // sides read as the same condition and no shape exists.
+        assertTrue(detector.detectConditionConflicts(FILE, base, wrappedOnce, wrappedTwice).isEmpty(),
+            "a paren wrap is formatting, not a condition change");
+
+        // One side wrapped, the other untouched: the detector stays silent and the file
+        // diverges on one side only, so nothing conflicts at all.
+        assertTrue(detector.detect(FILE, base, wrappedOnce, base).isEmpty(),
+            "a one-sided formatting change is an ordinary merge");
+    }
+
+    @Test
+    @DisplayName("a removed condition term is described precisely")
+    void conditionTermRemovalIsDescribed() {
+        List<Conflict> conflicts = detector.detectConditionConflicts(FILE,
+            "if (retries > 0 && verbose) { log(); }",
+            "if (retries > 0) { log(); }",
+            "if (retries > 0 && verbose && urgent) { log(); }");
+
+        assertEquals(1, conflicts.size(), "was " + conflicts);
+        assertEquals(ConflictType.CONDITION_CHANGE, conflicts.get(0).getType());
+        assertTrue(conflicts.get(0).getDescription().contains("verbose"),
+            "the removed term must be named: " + conflicts.get(0).getDescription());
+        assertTrue(conflicts.get(0).getDescription().contains("urgent"),
+            "the added term must be named: " + conflicts.get(0).getDescription());
+    }
+
+    @Test
+    @DisplayName("disjoint body additions are recognised, not left to the residual alone")
+    void disjointBodyAdditionsAreRecognised() {
+        // The contradiction fixture: the detector's gate used to read mutually exclusive
+        // clauses (bothEdited against oneSideIsPureExtension) and could never fire. Both sides
+        // adding different statements to one body is the shape it was built for.
+        List<Conflict> conflicts = detector.detect(FILE,
+            ConflictFixtures.baseCode(ConflictType.METHOD_BODY_CHANGE),
+            ConflictFixtures.branch1Code(ConflictType.METHOD_BODY_CHANGE),
+            ConflictFixtures.branch2Code(ConflictType.METHOD_BODY_CHANGE));
+
+        assertTrue(conflicts.stream().anyMatch(conflict ->
+                conflict.getType() == ConflictType.METHOD_BODY_CHANGE),
+            "disjoint additive body edits must be recognised: " + conflicts);
+        assertTrue(conflicts.stream().anyMatch(conflict ->
+                conflict.getType() == ConflictType.METHOD_BODY_CHANGE
+                    && conflict.getDescription().contains("total += 1;")),
+            "the description must name what each side added: " + conflicts);
+    }
+
+    @Test
+    @DisplayName("a one-sided body extension is an ordinary merge, not a conflict")
+    void oneSidedBodyExtensionIsOrdinaryMerge() {
+        List<Conflict> conflicts = detector.detect(FILE,
+            ConflictFixtures.baseCode(ConflictType.METHOD_BODY_CHANGE),
+            ConflictFixtures.branch1Code(ConflictType.METHOD_BODY_CHANGE),
+            ConflictFixtures.baseCode(ConflictType.METHOD_BODY_CHANGE));
+
+        assertTrue(conflicts.stream().noneMatch(conflict ->
+                conflict.getType() == ConflictType.METHOD_BODY_CHANGE),
+            "only one side extended the body, so the changed side simply applies: " + conflicts);
+    }
+
+    @Test
+    @DisplayName("a removed statement makes the body edit structural, not a body change")
+    void removedStatementsMakeABodyEditStructural() {
+        // Branch 1 removed a statement and added another; branch 2 added a different one.
+        // The removal defeats the body detector's pure-addition requirement, so the divergence
+        // stays where removals belong: the structural (manual) path.
+        List<Conflict> conflicts = detector.detect(FILE,
+            "int total = 0;\nlog(total);\nreturn total;",
+            "int total = 0;\nnote(total);\nreturn total;",
+            "int total = 0;\nlog(total);\naudit(total);\nreturn total;");
+
+        assertTrue(conflicts.stream().noneMatch(conflict ->
+                conflict.getType() == ConflictType.METHOD_BODY_CHANGE),
+            "a removal is structural, not a body edit: " + conflicts);
+        assertTrue(conflicts.stream().anyMatch(conflict ->
+                conflict.getType() == ConflictType.STRUCTURAL_CHANGE),
+            "the divergence must still reach a human: " + conflicts);
+    }
+
+    @Test
     @DisplayName("finds an API conflict when a public declaration differs")
     void detectsApiConflict() {
         List<Conflict> conflicts = detector.detectApiConflicts(FILE,

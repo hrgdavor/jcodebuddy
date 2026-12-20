@@ -42,10 +42,22 @@ class StructuralResidualTest {
             "both branches changed the same member, so a human must see it");
         assertTrue(conflicts.stream().anyMatch(c ->
                 c.getType() == ConflictType.STRUCTURAL_CHANGE),
-            "competing edits to one member are structural: " + conflicts);
+            "the residual keeps its claim alongside the recognised shape: " + conflicts);
+        // The contradiction fix (quality plan Phase 2, 2026-12-20): the body detector's gate used
+        // to be mutually exclusive against itself, so it never fired and every disjoint body edit
+        // fell here. It now names the shape it was built for — disjoint additions — and the
+        // residual still reports alongside it, because a recognised claim never suppresses the
+        // residual (see reviewConflictDoesNotSwallowResidual below).
+        assertTrue(conflicts.stream().anyMatch(c ->
+                c.getType() == ConflictType.METHOD_BODY_CHANGE),
+            "the body detector must name the disjoint additions: " + conflicts);
+        Conflict structural = conflicts.stream()
+            .filter(c -> c.getType() == ConflictType.STRUCTURAL_CHANGE)
+            .findFirst()
+            .orElseThrow();
         assertEquals(ConflictResolution.ResolutionKind.MANUAL,
-            resolve(conflicts).getKind(),
-            "and they must not be resolved automatically");
+            resolve(structural).getKind(),
+            "and nothing here may be resolved automatically");
     }
 
     @Test
@@ -83,7 +95,7 @@ class StructuralResidualTest {
 
         assertEquals(1, conflicts.size(), "was " + conflicts);
         assertEquals(ConflictType.IMPORT_ADD, conflicts.get(0).getType());
-        assertEquals(ConflictResolution.ResolutionKind.AUTO, resolve(conflicts).getKind(),
+        assertEquals(ConflictResolution.ResolutionKind.AUTO, resolve(conflicts.get(0)).getKind(),
             "nothing here needs a human");
     }
 
@@ -109,8 +121,8 @@ class StructuralResidualTest {
         assertTrue(detector.detect("A.java", BASE, BASE, BASE).isEmpty());
     }
 
-    private static ConflictResolution resolve(List<Conflict> conflicts) {
+    private static ConflictResolution resolve(Conflict conflict) {
         MergeConflictResolver resolver = MergeConflictResolver.create(TestTypeContexts.jdk());
-        return resolver.resolve(conflicts.get(0));
+        return resolver.resolve(conflict);
     }
 }

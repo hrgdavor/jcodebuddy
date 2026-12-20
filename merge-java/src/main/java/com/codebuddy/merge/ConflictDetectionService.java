@@ -112,6 +112,7 @@ public class ConflictDetectionService {
         add(conflicts, detectMethodRenameConflicts(filePath, baseCode, branch1Code, branch2Code));
         add(conflicts, detectApiConflicts(filePath, baseCode, branch1Code, branch2Code));
         add(conflicts, detectMethodBodyConflicts(filePath, baseCode, branch1Code, branch2Code));
+        add(conflicts, detectConditionConflicts(filePath, baseCode, branch1Code, branch2Code));
         add(conflicts, detectMemberAddConflicts(filePath, baseCode, branch1Code, branch2Code,
             baseKnown));
 
@@ -416,10 +417,11 @@ public class ConflictDetectionService {
     private Region regionFor(String baseCode, Conflict conflict, ComparisonPolicy policy) {
         if (conflict.getType() == ConflictType.STRUCTURAL_CHANGE
             || conflict.getType() == ConflictType.METHOD_BODY_CHANGE
+            || conflict.getType() == ConflictType.CONDITION_CHANGE
             || conflict.getType() == ConflictType.API_INCOMPATIBILITY) {
             // These types have no single anchor declaration: what changed is the
-            // content of a member, so the region is the span of base lines the
-            // branches did not both preserve.
+            // content of a member — or, for a condition, a statement inside one — so
+            // the region is the span of base lines the branches did not both preserve.
             return structuralRegion(baseCode, conflict.getBranch1Code(), conflict.getBranch2Code(),
                 policy);
         }
@@ -514,8 +516,9 @@ public class ConflictDetectionService {
                 return parsed == null ? null : parsed.name();
             }
             default -> {
-                // METHOD_BODY_CHANGE, API_INCOMPATIBILITY and STRUCTURAL_CHANGE are
-                // resolved to a span by regionFor, not to a single anchor.
+                // METHOD_BODY_CHANGE, CONDITION_CHANGE, API_INCOMPATIBILITY and
+                // STRUCTURAL_CHANGE are resolved to a span by regionFor, not to a
+                // single anchor.
                 return null;
             }
         }
@@ -911,8 +914,7 @@ public class ConflictDetectionService {
     }
 
     /**
-     * Both branches edited the body of a method, at least one of them purely
-     * additively.
+     * Both branches extended the body of the same method with different, disjoint additions.
      *
      * <p>Deliberately conservative, and narrowly scoped:
      *
@@ -920,12 +922,25 @@ public class ConflictDetectionService {
      *   <li>Every statement of each branch must either come from the base or be an
      *       addition to it. A removal or rewrite makes the change structural, not
      *       a body edit.</li>
-     *   <li>At least one side must be <em>purely</em> additive. When both sides
-     *       add different statements, neither is an extension of the other.</li>
-     *   <li>The two sides must not have changed the <em>same</em> statement
-     *       differently. That is a genuine disagreement about one line and belongs
-     *       to the structural (manual) path.</li>
+     *   <li>Both sides must have edited. A one-sided body change is an ordinary merge — the
+     *       changed side simply applies — as every other detector treats a one-sided change.</li>
+     *   <li>The additions must be disjoint. The same statement added on both sides is agreement
+     *       or extension, and the residual's subset rule covers those; this detector exists for
+     *       the case two different additions compose, which
+     *       {@link MethodBodyChangeConflictResolver} then combines for {@code REVIEW}.</li>
      * </ul>
+     *
+     * <p><b>The gate this replaced could never fire.</b> It read
+     * {@code bothEdited && bothPreserveBase && oneSideIsPureExtension && contested.isEmpty()}, but
+     * {@code bothEdited} requires both changed sets non-empty while {@code oneSideIsPureExtension}
+     * requires exactly one of them empty — mutually exclusive, so the detector never emitted and
+     * every disjoint body edit fell to the structural residual. Found 2026-12-20 (the quality
+     * plan's adjacent finding 1); this detector's message described the unreachable one-sided
+     * case, which also contradicted the module's one-sided-merge convention. The resolver and the
+     * design document describe the disjoint case all along — {@code DESIGN_NEVER_AUTO_RESOLVED.md}
+     * § 1: "Combines <em>disjoint</em> edits for {@code REVIEW}; overlapping edits are reported,
+     * never merged" — and the gate now matches it. Fixed in the quality plan's Phase 2, the phase
+     * that reached the comparison code first.
      */
     public List<Conflict> detectMethodBodyConflicts(String filePath, String baseCode,
                                                     String branch1Code, String branch2Code) {
@@ -948,14 +963,44 @@ public class ConflictDetectionService {
         boolean bothEdited = isAdditive(changed1, changed2);
         boolean bothPreserveBase = statements1.containsAll(baseStatements)
             && statements2.containsAll(baseStatements);
-        boolean oneSideIsPureExtension = changed1.isEmpty() != changed2.isEmpty();
 
-        // Statements both sides changed, in different ways: a direct clash.
-        Set<String> contested = intersection(changed1, changed2);
+        // Statements both sides added identically are agreement or extension, not this
+        // detector's shape: the gate below requires disjoint additions, and the residual's
+        // subset rule covers the rest.
+        Set<String> sharedAdditions = intersection(changed1, changed2);
 
-        if (bothEdited && bothPreserveBase && oneSideIsPureExtension && contested.isEmpty()) {
+        if (bothEdited && bothPreserveBase && sharedAdditions.isEmpty()) {
             conflicts.add(new Conflict(ConflictType.METHOD_BODY_CHANGE, filePath,
-                "One branch extended a method body that the other left equivalent",
+                "Both branches added statements to a method body: branch 1 added " + changed1
+                    + " and branch 2 added " + changed2,
+                baseCode, branch1Code, branch2Code));
+        }
+        return conflicts;
+    }
+
+    /**
+     * The same {@code if} condition changed differently on each branch: a term added or removed
+     * where the other side moved it elsewhere.
+     *
+     * <p>The shape question lives in {@link ConditionChangeConflictResolver#changedConditions},
+     * the one place detection and resolution ask what counts as a condition change, so the two
+     * cannot disagree about what was recognised — the same sharing
+     * {@link MethodRenameConflictResolver#renamedMethod} gives the rename shapes. The detector
+     * stays out of the {@code ()} sub-case on purpose: a paren wrap is normalized before
+     * comparison and never becomes a conflict (note 6's formatting fact, riding note 1's output
+     * rule), while the term-level changes that do fire are semantic and stay
+     * {@link ConflictType.Handling#MANUAL} under the inherited boundary — this detector names
+     * them precisely, it never answers them.
+     */
+    public List<Conflict> detectConditionConflicts(String filePath, String baseCode,
+                                                   String branch1Code, String branch2Code) {
+        List<Conflict> conflicts = new ArrayList<>();
+
+        List<ConditionChangeConflictResolver.ConditionChange> changes =
+            ConditionChangeConflictResolver.changedConditions(baseCode, branch1Code, branch2Code);
+        if (!changes.isEmpty()) {
+            conflicts.add(new Conflict(ConflictType.CONDITION_CHANGE, filePath,
+                ConditionChangeConflictResolver.describe(changes),
                 baseCode, branch1Code, branch2Code));
         }
         return conflicts;

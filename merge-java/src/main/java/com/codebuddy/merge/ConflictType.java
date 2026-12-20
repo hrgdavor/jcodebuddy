@@ -48,6 +48,21 @@ public enum ConflictType {
     METHOD_BODY_CHANGE(Handling.REVIEW),
 
     /**
+     * Both branches changed the same {@code if} condition in different ways — a term added on one
+     * side and a different term added on the other, or a term removed where the other side kept or
+     * changed it. A condition change decides <em>when</em> code runs, and the union of two
+     * refinements is a judgement about intent rather than a function of the two inputs, so this is
+     * always {@link Handling#MANUAL} under the inherited boundary
+     * ({@code DESIGN_NEVER_AUTO_RESOLVED.md}): the conflict is named precisely — which terms moved,
+     * on which side — and a human decides.
+     *
+     * <p>Distinct from note 6's {@code ()} sub-case: a condition wrapped in extra parentheses is
+     * formatting, semantically neutral, and is normalized during comparison, so it never reaches
+     * this type and never fires a conflict at all.
+     */
+    CONDITION_CHANGE(Handling.MANUAL),
+
+    /**
      * The same declaration was renamed differently on each branch. A choice,
      * not a fact, so it needs a decision - and is worth remembering.
      */

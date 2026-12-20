@@ -51,6 +51,12 @@ final class ConflictFixtures {
     static final String METHOD_BODY_CHANGE_BRANCH2 = "int total = 0;\ntotal *= 2;\nreturn total;";
     //#endregion
 
+    //#region condition-change-sample
+    static final String CONDITION_CHANGE_BASE = "if (amount > 0 && amount < LIMIT) { charge(); }";
+    static final String CONDITION_CHANGE_BRANCH1 = "if (amount > 0 && amount < LIMIT && !expired) { charge(); }";
+    static final String CONDITION_CHANGE_BRANCH2 = "if (amount > 0 && amount < LIMIT && !refunded) { charge(); }";
+    //#endregion
+
     //#region variable-rename-sample
     static final String VARIABLE_RENAME_BASE = "int order = 1;";
     static final String VARIABLE_RENAME_BRANCH1 = "int purchase = 1;";
@@ -119,6 +125,7 @@ final class ConflictFixtures {
             case COMMENT_ADD -> "both branches added documentation";
             case CONSTANT_ADD -> "both branches added constants";
             case METHOD_BODY_CHANGE -> "both branches edited the same method";
+            case CONDITION_CHANGE -> "both branches changed an if condition differently";
             case VARIABLE_RENAME -> "the same declaration was renamed differently";
             case METHOD_RENAME -> "the same method was renamed differently";
             case TYPE_CHANGE -> "the declared type differs between branches";
@@ -145,6 +152,7 @@ final class ConflictFixtures {
             case COMMENT_ADD -> COMMENT_ADD_BASE;
             case CONSTANT_ADD -> CONSTANT_ADD_BASE;
             case METHOD_BODY_CHANGE -> METHOD_BODY_CHANGE_BASE;
+            case CONDITION_CHANGE -> CONDITION_CHANGE_BASE;
             case VARIABLE_RENAME -> VARIABLE_RENAME_BASE;
             case METHOD_RENAME -> METHOD_RENAME_BASE;
             case TYPE_CHANGE -> TYPE_CHANGE_BASE;
@@ -165,6 +173,7 @@ final class ConflictFixtures {
             case COMMENT_ADD -> COMMENT_ADD_BRANCH1;
             case CONSTANT_ADD -> CONSTANT_ADD_BRANCH1;
             case METHOD_BODY_CHANGE -> METHOD_BODY_CHANGE_BRANCH1;
+            case CONDITION_CHANGE -> CONDITION_CHANGE_BRANCH1;
             case VARIABLE_RENAME -> VARIABLE_RENAME_BRANCH1;
             case METHOD_RENAME -> METHOD_RENAME_BRANCH1;
             case TYPE_CHANGE -> TYPE_CHANGE_BRANCH1;
@@ -185,6 +194,7 @@ final class ConflictFixtures {
             case COMMENT_ADD -> COMMENT_ADD_BRANCH2;
             case CONSTANT_ADD -> CONSTANT_ADD_BRANCH2;
             case METHOD_BODY_CHANGE -> METHOD_BODY_CHANGE_BRANCH2;
+            case CONDITION_CHANGE -> CONDITION_CHANGE_BRANCH2;
             case VARIABLE_RENAME -> VARIABLE_RENAME_BRANCH2;
             case METHOD_RENAME -> METHOD_RENAME_BRANCH2;
             case TYPE_CHANGE -> TYPE_CHANGE_BRANCH2;
