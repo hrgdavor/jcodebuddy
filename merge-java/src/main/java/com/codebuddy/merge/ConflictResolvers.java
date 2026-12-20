@@ -46,6 +46,7 @@ public final class ConflictResolvers {
             new MethodBodyChangeConflictResolver(),
             new TypeChangeConflictResolver(),
             new RenameConflictResolver(),
+            new MethodRenameConflictResolver(),
             new PackageChangeConflictResolver(),
             new StructuralChangeConflictResolver(),
             new ApiIncompatibilityConflictResolver(),

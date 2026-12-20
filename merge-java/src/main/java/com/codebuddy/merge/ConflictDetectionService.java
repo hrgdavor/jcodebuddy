@@ -7,6 +7,7 @@ import com.codebuddy.merge.jetbrains.text.ComparisonPolicy;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -108,6 +109,7 @@ public class ConflictDetectionService {
         add(conflicts, detectPackageConflicts(filePath, baseCode, branch1Code, branch2Code));
         add(conflicts, detectTypeConflicts(filePath, baseCode, branch1Code, branch2Code));
         add(conflicts, detectRenameConflicts(filePath, baseCode, branch1Code, branch2Code));
+        add(conflicts, detectMethodRenameConflicts(filePath, baseCode, branch1Code, branch2Code));
         add(conflicts, detectApiConflicts(filePath, baseCode, branch1Code, branch2Code));
         add(conflicts, detectMethodBodyConflicts(filePath, baseCode, branch1Code, branch2Code));
         add(conflicts, detectMemberAddConflicts(filePath, baseCode, branch1Code, branch2Code,
@@ -497,6 +499,15 @@ public class ConflictDetectionService {
             case VARIABLE_RENAME -> {
                 return RenameConflictResolver.firstDeclaredName(base).orElse(null);
             }
+            case METHOD_RENAME -> {
+                // The anchor is the base method's name: the declaration line the
+                // rename started from, which is where the region points.
+                return MethodRenameConflictResolver
+                    .renamedMethod(conflict.getBaseCode(), conflict.getBranch1Code(),
+                        conflict.getBranch2Code())
+                    .map(shape -> shape.baseName() + "(")
+                    .orElse(null);
+            }
             case TYPE_CHANGE -> {
                 TypeChangeConflictResolver.TypeAndName parsed =
                     TypeChangeConflictResolver.parse(base);
@@ -840,6 +851,42 @@ public class ConflictDetectionService {
             conflicts.add(new Conflict(ConflictType.VARIABLE_RENAME, filePath,
                 "Declaration renamed differently: '" + name1 + "' vs '" + name2 + "'"
                     + " (base was '" + baseName + "')",
+                baseCode, branch1Code, branch2Code));
+        }
+        return conflicts;
+    }
+
+    /**
+     * The same method renamed differently on each branch.
+     *
+     * <p>The method-level twin of {@link #detectRenameConflicts}, and it rides
+     * the same shape family: {@link DeclarationScanner#memberSignatures(String)}
+     * sees methods by name and parameter list, so a rename is recognisable as
+     * the same shape under two names against the base. The shape test itself
+     * lives in {@link MethodRenameConflictResolver#renamedMethod}, which is the
+     * question the resolver asks too — detection and resolution cannot disagree
+     * about what counts as a rename. The overload-vs-rename line is
+     * {@link ConflictType#OVERLOAD_ADD}'s: the same name under different
+     * parameter lists is an overload addition, and a candidate here must match
+     * the base parameter list exactly, so the two shapes cannot collide.
+     *
+     * <p>Conservative by design: a one-sided rename is an ordinary merge (the
+     * changed side simply applies), both sides agreeing on one new name is not
+     * a conflict, and a file holding more than one rename stays in the
+     * structural residual rather than carrying two decisions in one conflict.
+     */
+    public List<Conflict> detectMethodRenameConflicts(String filePath, String baseCode,
+                                                      String branch1Code, String branch2Code) {
+        List<Conflict> conflicts = new ArrayList<>();
+
+        Optional<MethodRenameConflictResolver.MethodRename> rename =
+            MethodRenameConflictResolver.renamedMethod(baseCode, branch1Code, branch2Code);
+        if (rename.isPresent()) {
+            MethodRenameConflictResolver.MethodRename shape = rename.get();
+            conflicts.add(new Conflict(ConflictType.METHOD_RENAME, filePath,
+                "Method renamed differently: '" + shape.branch1Signature() + "' (branch 1)"
+                    + " vs '" + shape.branch2Signature() + "' (branch 2)"
+                    + " (base was '" + shape.baseSignature() + "')",
                 baseCode, branch1Code, branch2Code));
         }
         return conflicts;

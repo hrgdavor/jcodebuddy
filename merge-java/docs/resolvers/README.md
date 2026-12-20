@@ -20,6 +20,7 @@ in registration order:
 | `MethodBodyChangeConflictResolver`   | `METHOD_BODY_CHANGE`  | REVIEW            | TEXT_INTRALINE | no     | [method-body-change-conflict-resolver](method-body-change-conflict-resolver/README.md)   |
 | `TypeChangeConflictResolver`         | `TYPE_CHANGE`         | REVIEW            | PROJECT_TYPES  | no     | [type-change-conflict-resolver](type-change-conflict-resolver/README.md)                 |
 | `RenameConflictResolver`             | `VARIABLE_RENAME`     | STICKY            | TEXT_LOCAL     | yes    | [rename-conflict-resolver](rename-conflict-resolver/README.md)                           |
+| `MethodRenameConflictResolver`       | `METHOD_RENAME`       | STICKY            | TEXT_LOCAL     | yes    | [method-rename-conflict-resolver](method-rename-conflict-resolver/README.md)             |
 | `PackageChangeConflictResolver`      | `PACKAGE_CHANGE`      | STICKY            | TEXT_LOCAL     | yes    | [package-change-conflict-resolver](package-change-conflict-resolver/README.md)           |
 | `StructuralChangeConflictResolver`   | `STRUCTURAL_CHANGE`   | MANUAL            | STRUCTURE      | no     | [structural-change-conflict-resolver](structural-change-conflict-resolver/README.md)     |
 | `ApiIncompatibilityConflictResolver` | `API_INCOMPATIBILITY` | MANUAL            | TEXT_LOCAL     | no     | [api-incompatibility-conflict-resolver](api-incompatibility-conflict-resolver/README.md) |

@@ -54,6 +54,19 @@ public enum ConflictType {
     VARIABLE_RENAME(Handling.STICKY),
 
     /**
+     * The same method was renamed differently on each branch. A choice, not a
+     * fact, exactly as {@link #VARIABLE_RENAME} argues — and worth remembering
+     * the same way: the reviewer's pick is recorded and replayed on later
+     * base-branch updates.
+     *
+     * <p>Distinct from {@link #OVERLOAD_ADD}, which is two branches adding a
+     * method with the <em>same</em> name under different parameter lists. A
+     * rename keeps the parameter list and changes the name, on both sides, in
+     * different directions; the overload-vs-rename line is the parameter list.
+     */
+    METHOD_RENAME(Handling.STICKY),
+
+    /**
      * The declared type of the same declaration differs. Widening is safe;
      * anything else needs review.
      */

@@ -148,6 +148,90 @@ class ConflictDetectionServiceTest {
     }
 
     @Test
+    @DisplayName("finds a method rename conflict when a method is renamed differently")
+    void detectsMethodRenameConflict() {
+        List<Conflict> conflicts = detector.detectMethodRenameConflicts(FILE,
+            ConflictFixtures.baseCode(ConflictType.METHOD_RENAME),
+            ConflictFixtures.branch1Code(ConflictType.METHOD_RENAME),
+            ConflictFixtures.branch2Code(ConflictType.METHOD_RENAME));
+
+        assertEquals(1, conflicts.size(), "was " + conflicts);
+        assertEquals(ConflictType.METHOD_RENAME, conflicts.get(0).getType());
+        assertTrue(conflicts.get(0).getDescription().contains("chargeTotal"));
+        assertTrue(conflicts.get(0).getDescription().contains("invoiceTotal"));
+        assertTrue(conflicts.get(0).getDescription().contains("computeTotal"),
+            "the base name must be named: " + conflicts.get(0).getDescription());
+    }
+
+    @Test
+    @DisplayName("full detection reports the method rename")
+    void fullDetectionReportsMethodRename() {
+        List<Conflict> conflicts = detector.detect(FILE,
+            ConflictFixtures.baseCode(ConflictType.METHOD_RENAME),
+            ConflictFixtures.branch1Code(ConflictType.METHOD_RENAME),
+            ConflictFixtures.branch2Code(ConflictType.METHOD_RENAME));
+
+        assertTrue(conflicts.stream().anyMatch(conflict ->
+                conflict.getType() == ConflictType.METHOD_RENAME),
+            "the rename must be recognised, not left to the catch-all: " + conflicts);
+    }
+
+    @Test
+    @DisplayName("an overload addition still routes to OVERLOAD_ADD, not to the rename")
+    void overloadAdditionDoesNotLookLikeARename() {
+        List<Conflict> conflicts = detector.detect(FILE,
+            ConflictFixtures.baseCode(ConflictType.OVERLOAD_ADD),
+            ConflictFixtures.branch1Code(ConflictType.OVERLOAD_ADD),
+            ConflictFixtures.branch2Code(ConflictType.OVERLOAD_ADD));
+
+        assertTrue(conflicts.stream().anyMatch(conflict ->
+                conflict.getType() == ConflictType.OVERLOAD_ADD),
+            "the overload fixture must still route to OVERLOAD_ADD: " + conflicts);
+        assertTrue(conflicts.stream().noneMatch(conflict ->
+                conflict.getType() == ConflictType.METHOD_RENAME),
+            "a same-name addition under different parameter lists is not a rename: " + conflicts);
+    }
+
+    @Test
+    @DisplayName("a one-sided method rename is an ordinary merge, not a conflict")
+    void oneSidedMethodRenameIsOrdinaryMerge() {
+        List<Conflict> conflicts = detector.detectMethodRenameConflicts(FILE,
+            "void computeTotal() { }",
+            "void chargeTotal() { }",
+            "void computeTotal() { }");
+
+        assertTrue(conflicts.isEmpty(),
+            "only one side renamed, so the changed side simply applies: " + conflicts);
+    }
+
+    @Test
+    @DisplayName("two distinct members added in the same place are not a rename")
+    void memberAdditionDoesNotLookLikeARename() {
+        List<Conflict> conflicts = detector.detectMethodRenameConflicts(FILE,
+            ConflictFixtures.baseCode(ConflictType.MEMBER_ADD),
+            ConflictFixtures.branch1Code(ConflictType.MEMBER_ADD),
+            ConflictFixtures.branch2Code(ConflictType.MEMBER_ADD));
+
+        assertTrue(conflicts.isEmpty(),
+            "both sides kept the base member, so nothing was renamed: " + conflicts);
+    }
+
+    @Test
+    @DisplayName("two methods renamed differently on both sides stay unrecognised")
+    void twoRenamesAreTooAmbiguousToOneConflict() {
+        // Distinct parameter lists, so each base method has exactly one
+        // candidate per side — and the file still holds two renames, which is
+        // two decisions, not one conflict.
+        List<Conflict> conflicts = detector.detectMethodRenameConflicts(FILE,
+            "void first(String s) { }\nvoid second(int i) { }",
+            "void alpha(String s) { }\nvoid beta(int i) { }",
+            "void gamma(String s) { }\nvoid delta(int i) { }");
+
+        assertTrue(conflicts.isEmpty(),
+            "two decisions in one file do not fit one conflict: " + conflicts);
+    }
+
+    @Test
     @DisplayName("finds an API conflict when a public declaration differs")
     void detectsApiConflict() {
         List<Conflict> conflicts = detector.detectApiConflicts(FILE,

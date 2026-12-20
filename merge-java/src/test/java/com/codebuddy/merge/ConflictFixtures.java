@@ -57,6 +57,12 @@ final class ConflictFixtures {
     static final String VARIABLE_RENAME_BRANCH2 = "int invoice = 1;";
     //#endregion
 
+    //#region method-rename-sample
+    static final String METHOD_RENAME_BASE = "void computeTotal() { }";
+    static final String METHOD_RENAME_BRANCH1 = "void chargeTotal() { }";
+    static final String METHOD_RENAME_BRANCH2 = "void invoiceTotal() { }";
+    //#endregion
+
     //#region type-change-sample
     static final String TYPE_CHANGE_BASE = "int count = 0;";
     static final String TYPE_CHANGE_BRANCH1 = "long count = 0;";
@@ -114,6 +120,7 @@ final class ConflictFixtures {
             case CONSTANT_ADD -> "both branches added constants";
             case METHOD_BODY_CHANGE -> "both branches edited the same method";
             case VARIABLE_RENAME -> "the same declaration was renamed differently";
+            case METHOD_RENAME -> "the same method was renamed differently";
             case TYPE_CHANGE -> "the declared type differs between branches";
             case PACKAGE_CHANGE -> "the class was moved to a different package";
             case OVERLOAD_ADD -> "both branches added a method with the same name";
@@ -139,6 +146,7 @@ final class ConflictFixtures {
             case CONSTANT_ADD -> CONSTANT_ADD_BASE;
             case METHOD_BODY_CHANGE -> METHOD_BODY_CHANGE_BASE;
             case VARIABLE_RENAME -> VARIABLE_RENAME_BASE;
+            case METHOD_RENAME -> METHOD_RENAME_BASE;
             case TYPE_CHANGE -> TYPE_CHANGE_BASE;
             case PACKAGE_CHANGE -> PACKAGE_CHANGE_BASE;
             case OVERLOAD_ADD -> OVERLOAD_ADD_BASE;
@@ -158,6 +166,7 @@ final class ConflictFixtures {
             case CONSTANT_ADD -> CONSTANT_ADD_BRANCH1;
             case METHOD_BODY_CHANGE -> METHOD_BODY_CHANGE_BRANCH1;
             case VARIABLE_RENAME -> VARIABLE_RENAME_BRANCH1;
+            case METHOD_RENAME -> METHOD_RENAME_BRANCH1;
             case TYPE_CHANGE -> TYPE_CHANGE_BRANCH1;
             case PACKAGE_CHANGE -> PACKAGE_CHANGE_BRANCH1;
             case OVERLOAD_ADD -> OVERLOAD_ADD_BRANCH1;
@@ -177,6 +186,7 @@ final class ConflictFixtures {
             case CONSTANT_ADD -> CONSTANT_ADD_BRANCH2;
             case METHOD_BODY_CHANGE -> METHOD_BODY_CHANGE_BRANCH2;
             case VARIABLE_RENAME -> VARIABLE_RENAME_BRANCH2;
+            case METHOD_RENAME -> METHOD_RENAME_BRANCH2;
             case TYPE_CHANGE -> TYPE_CHANGE_BRANCH2;
             case PACKAGE_CHANGE -> PACKAGE_CHANGE_BRANCH2;
             case OVERLOAD_ADD -> OVERLOAD_ADD_BRANCH2;
