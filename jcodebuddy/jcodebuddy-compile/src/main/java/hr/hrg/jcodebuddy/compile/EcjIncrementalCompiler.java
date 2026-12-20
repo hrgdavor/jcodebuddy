@@ -73,6 +73,14 @@ import java.util.Set;
  */
 public final class EcjIncrementalCompiler {
 
+    /**
+     * The Java feature level a compiler uses when its caller names none: the level this reactor compiles at. A
+     * module whose build declares a different level is compiled at that level instead — the IntelliJ plugin reads
+     * it from the module's POM chain and passes it to the full constructor. This constant is the fallback and the
+     * default of the no-level constructors, so a caller that does not care still gets the reactor's level.
+     */
+    public static final int DEFAULT_JAVA_FEATURE = 25;
+
     /** Source roots the changed files' packages are derived from. */
     private final List<Path> sourceRoots;
 
@@ -250,6 +258,17 @@ public final class EcjIncrementalCompiler {
     }
 
     public EcjIncrementalCompiler(List<Path> sourceRoots, Path binDir, String classpath, SharedIndex shared) {
+        this(sourceRoots, binDir, classpath, shared, DEFAULT_JAVA_FEATURE, DEFAULT_JAVA_FEATURE);
+    }
+
+    /**
+     * @param sourceFeature the Java language level for ECJ's {@code -source} and {@code -compliance} — which syntax
+     *                      and APIs the compiler admits — as a feature number: 8, 11, 17, 21, 25 …
+     * @param targetFeature the bytecode level for ECJ's {@code -target}, the same numbering; normally equal to
+     *                      {@code sourceFeature}, lower only when a build deliberately emits older bytecode
+     */
+    public EcjIncrementalCompiler(List<Path> sourceRoots, Path binDir, String classpath, SharedIndex shared,
+                                  int sourceFeature, int targetFeature) {
         if (sourceRoots == null || sourceRoots.isEmpty()) {
             throw new IllegalArgumentException("at least one source root is required");
         }
@@ -269,7 +288,7 @@ public final class EcjIncrementalCompiler {
         if (pendingUnitListener != null) {
             this.classFileWriter.setUnitListener(pendingUnitListener);
         }
-        this.options = buildOptions();
+        this.options = buildOptions(sourceFeature, targetFeature);
         this.errorPolicy = DefaultErrorHandlingPolicies.proceedWithAllProblems();
         this.problemFactory = new DefaultProblemFactory(Locale.getDefault());
     }
@@ -881,7 +900,8 @@ public final class EcjIncrementalCompiler {
      * Builds the ECJ options used for every compile. They are tuned for the
      * incremental case:
      * <ul>
-     *   <li>Java 25 source, compliance and target — the level this reactor and the IntelliJ plugin compile at.</li>
+      *   <li>the caller's source/compliance and target levels, so a module a build compiles at 17 is neither held
+      *       to 25 nor emitted as 25 bytecode; {@link #ecjVersion} maps the feature number to ECJ's spelling</li>
      *   <li>Warnings disabled, since each one costs an extra analysis pass and this
      *       compiler's contract is "did it compile", not "is it tidy".</li>
      *   <li>Annotation processing and doc-comment parsing disabled
@@ -890,12 +910,14 @@ public final class EcjIncrementalCompiler {
      *       classes remain debuggable.</li>
      * </ul>
      */
-    private static CompilerOptions buildOptions() {
+    private static CompilerOptions buildOptions(int sourceFeature, int targetFeature) {
         Map<String, String> settings = new HashMap<>();
 
-        settings.put(CompilerOptions.OPTION_Source, CompilerOptions.VERSION_25);
-        settings.put(CompilerOptions.OPTION_Compliance, CompilerOptions.VERSION_25);
-        settings.put(CompilerOptions.OPTION_TargetPlatform, CompilerOptions.VERSION_25);
+        String source = ecjVersion(sourceFeature);
+        String target = ecjVersion(targetFeature);
+        settings.put(CompilerOptions.OPTION_Source, source);
+        settings.put(CompilerOptions.OPTION_Compliance, source);
+        settings.put(CompilerOptions.OPTION_TargetPlatform, target);
         settings.put(CompilerOptions.OPTION_Encoding, "UTF-8");
 
         // Annotation processing: the equivalent of -proc:none.
@@ -941,6 +963,15 @@ public final class EcjIncrementalCompiler {
         settings.put(CompilerOptions.OPTION_SuppressWarnings, CompilerOptions.ENABLED);
 
         return new CompilerOptions(settings);
+    }
+
+    /**
+     * ECJ's version string for a Java feature number: {@code 1.N} through 8 (ECJ's spelling of Java 8 and below),
+     * the plain {@code N} from 9 on. ECJ 3.46 recognises 1.3 through 26, so every level a reactor or a module's
+     * POM names within that range maps cleanly; a number outside it is ECJ's to reject, not silently rounded.
+     */
+    static String ecjVersion(int javaFeature) {
+        return javaFeature <= 8 ? "1." + javaFeature : String.valueOf(javaFeature);
     }
 
     // ── Classpath helper ──────────────────────────────────────────────────────

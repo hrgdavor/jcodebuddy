@@ -13,6 +13,17 @@
  *         --out <dir> [--module <dir>] [--project <dir>] [--classpath-file <file>] \
  *         [--iterations 5] [--use-single-thread true|false|both] [--skip-build] [--quiet]
  *
+ * <p>The Phase-0 latency table of [`plan/plan.md`](../plan/plan.md) runs the three checked-in
+ * fixtures instead of a project tree:</p>
+ *
+ *     bun scripts/compile-bench.js --fixtures --out <dir> [--iterations 20] [--skip-build] [--quiet]
+ *
+ * <p>Each fixture is compiled warm with a median of 20 runs (the plan's number) in both write
+ * modes — steady (identical classes compared and left untouched, the plugin's warm path) and
+ * write-all (every class rewritten). The report is {@code fixtures.md} + {@code fixtures.json}:
+ * milliseconds per stage per fixture. The fixtures are dependency-free, so no POM classpath is
+ * resolved in this mode.</p>
+ *
  * <p><strong>The classpath comes from the POM.</strong> The benchmark compiles a module, so it needs that
  * module's dependency classpath; a person should not have to run a Maven goal and hand over a file when the
  * POM already declares it. The module is found by walking up from the first `--source-root` to its
@@ -42,8 +53,14 @@ Usage: bun scripts/compile-bench.js --source-root <dir> [--source-root <dir>]...
                                     [--use-single-thread true|false|both]
                                     [--skip-build] [--quiet] [--help]
 
+       bun scripts/compile-bench.js --fixtures --out <dir> [--iterations 20]
+                                    [--skip-build] [--quiet] [--help]
+
 Options:
   --source-root <dir>          a source root to compile (repeatable, required)
+  --fixtures                   measure the three checked-in fixtures (jcodebuddy-compile/
+                               bench/fixtures: tiny, class-300, entity-69) instead of a project
+                               tree; no --source-root and no POM classpath needed
   --out <dir>                  report directory (required; bench.json + bench.md go here)
   --module <dir>               the module whose POM supplies the classpath
                                (default: the nearest pom.xml above the first --source-root)
@@ -52,7 +69,7 @@ Options:
   --maven-root <dir>           the aggregator pom's directory, when it is not above the module (a core
                                module at the project root with the aggregator in a subfolder is that shape)
   --classpath-file <file>      an explicit classpath file, overriding the POM-derived one
-  --iterations <n>             measured runs after one warm-up (default 5)
+  --iterations <n>             measured runs after one warm-up (default 5; 20 with --fixtures)
   --use-single-thread <mode>   true, false, or both (default both)
   --skip-build                 reuse jcodebuddy-compile/target/classes as it is
   --quiet                      only the report paths are printed
@@ -63,10 +80,12 @@ function options(argv) {
   const opts = {
     sourceRoots: [],
     out: null,
+    fixtures: false,
     module: null,
     project: null,
     classpathFile: null,
     iterations: '5',
+    iterationsGiven: false,
     useSingleThread: 'both',
     skipBuild: false,
     quiet: false,
@@ -75,11 +94,15 @@ function options(argv) {
     const arg = argv[index]
     if (arg === '--source-root') opts.sourceRoots.push(required(argv, ++index, arg))
     else if (arg === '--out') opts.out = required(argv, ++index, arg)
+    else if (arg === '--fixtures') opts.fixtures = true
     else if (arg === '--module') opts.module = required(argv, ++index, arg)
     else if (arg === '--project') opts.project = required(argv, ++index, arg)
     else if (arg === '--maven-root') opts.mavenRoot = required(argv, ++index, arg)
     else if (arg === '--classpath-file') opts.classpathFile = required(argv, ++index, arg)
-    else if (arg === '--iterations') opts.iterations = required(argv, ++index, arg)
+    else if (arg === '--iterations') {
+      opts.iterations = required(argv, ++index, arg)
+      opts.iterationsGiven = true
+    }
     else if (arg === '--use-single-thread') opts.useSingleThread = required(argv, ++index, arg)
     else if (arg === '--skip-build') opts.skipBuild = true
     else if (arg === '--quiet') opts.quiet = true
@@ -88,10 +111,16 @@ function options(argv) {
       process.exit(0)
     } else throw new Error(`unknown argument: ${arg}\n${HELP}`)
   }
-  if (opts.sourceRoots.length === 0) throw new Error(`--source-root is required\n${HELP}`)
+  if (!opts.fixtures && opts.sourceRoots.length === 0) {
+    throw new Error(`--source-root is required (or pass --fixtures to measure the checked-in fixtures)\n${HELP}`)
+  }
   if (!opts.out) throw new Error(`--out is required\n${HELP}`)
   opts.out = resolve(process.cwd(), opts.out)
   opts.sourceRoots = opts.sourceRoots.map((dir) => resolve(process.cwd(), dir))
+  if (opts.fixtures && !opts.iterationsGiven) {
+    // The latency plan fixes the fixture statistic: a warm median of 20 runs.
+    opts.iterations = '20'
+  }
   if (opts.classpathFile) {
     opts.classpathFile = resolve(process.cwd(), opts.classpathFile)
     if (!existsSync(opts.classpathFile)) throw new Error(`no classpath file: ${opts.classpathFile}`)
@@ -152,18 +181,22 @@ function main() {
   const toolClasspath = `${classes}${delimiter}${readFileSync(toolClasspathFile, 'utf8').trim()}`
   writeFileSync(join(opts.out, 'tool-classpath-resolved.txt'), toolClasspath)
 
-  const classpathFile = projectClasspath(opts)
-  const args = ['-cp', toolClasspath, mainClass,
-    ...opts.sourceRoots.flatMap((dir) => ['--source-root', dir]),
-    '--out', opts.out,
-    '--classpath-file', classpathFile,
-    '--iterations', opts.iterations,
-    '--use-single-thread', opts.useSingleThread]
+  const args = opts.fixtures
+    ? ['-cp', toolClasspath, mainClass,
+      '--fixtures', join(moduleDir, 'bench', 'fixtures'),
+      '--out', opts.out,
+      '--iterations', opts.iterations]
+    : ['-cp', toolClasspath, mainClass,
+      ...opts.sourceRoots.flatMap((dir) => ['--source-root', dir]),
+      '--out', opts.out,
+      '--classpath-file', projectClasspath(opts),
+      '--iterations', opts.iterations,
+      '--use-single-thread', opts.useSingleThread]
   if (opts.quiet) args.push('--quiet')
 
   const measured = run(java, args, { cwd: root, env, stdio: 'inherit' })
   if (measured.status !== 0) process.exit(measured.status ?? 1)
-  else process.stdout.write(`report: ${join(opts.out, 'bench.md')}\n`)
+  else process.stdout.write(`report: ${join(opts.out, opts.fixtures ? 'fixtures.md' : 'bench.md')}\n`)
 }
 
 try {

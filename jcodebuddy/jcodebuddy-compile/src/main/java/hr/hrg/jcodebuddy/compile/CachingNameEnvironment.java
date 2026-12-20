@@ -300,6 +300,11 @@ final class CachingNameEnvironment implements INameEnvironment, AutoCloseable {
             return;
         }
         shared.indexed = true;
+        // The index being (re)built means the classpath is new or was re-created after a change
+        // (close() resets this flag); the negatives for the immutable steps start from scratch with it.
+        // Within one index's life they survive every compile (latency plan, Phase 2 item 1).
+        shared.notInJdk.clear();
+        shared.notInClassLoader.clear();
         long startedAt = System.nanoTime();
         if (loadPersistedIndex()) {
             return;
@@ -623,13 +628,18 @@ final class CachingNameEnvironment implements INameEnvironment, AutoCloseable {
      * <p>Called at the start of every compile. It cannot wait for {@code cleanup()}: a reader cached for a mutable
      * class file must not survive into the next compile, or a caller is told a method is missing after it was added.
      * The jar and JDK caches are untouched — those files cannot change under us.</p>
+     *
+     * <p>The negatives for the immutable resolution steps survive too (latency plan, Phase 2 item 1): the JDK
+     * modules and the fallback loaders do not change within an environment's life, so "this type is not in them"
+     * stays true across compiles — a full compile measured 30,045 misses, and each one used to re-probe every
+     * compile. They are cleared when {@link #index()} rebuilds for a new classpath. The mutable
+     * output-directory negatives — {@code notInDirectories}, {@code directoryTypes}, {@code packageProbes},
+     * {@code outputReaders} — stay per-compile: this pass writes into them.</p>
      */
     void beginCompile() {
         shared.outputReaders.clear();
         shared.directoryTypes.clear();
         shared.notInDirectories.clear();
-        shared.notInJdk.clear();
-        shared.notInClassLoader.clear();
         shared.packageProbes.clear();
     }
 
@@ -678,11 +688,10 @@ final class CachingNameEnvironment implements INameEnvironment, AutoCloseable {
         shared.packageProbes.clear();
         shared.notInDirectories.clear();
         shared.directoryTypes.clear();
-        shared.notInJdk.clear();
-        shared.notInClassLoader.clear();
-        // The open archives and the type index are deliberately kept: the classpath is static for this
-        // environment's lifetime, and reopening a jar per compile was the expensive half of a lookup. close()
-        // releases them when the owner re-creates the environment because the classpath changed.
+        // The JDK and loader negatives (notInJdk, notInClassLoader), the open archives and the type index are
+        // deliberately kept: the classpath, the boot layer and the loaders are static for this environment's
+        // lifetime, and re-probing the misses of a 3,000-file compile was the expensive half of a lookup.
+        // close() releases them when the owner re-creates the environment because the classpath changed.
     }
 
     /** Releases every open archive; the environment is unusable afterwards. */

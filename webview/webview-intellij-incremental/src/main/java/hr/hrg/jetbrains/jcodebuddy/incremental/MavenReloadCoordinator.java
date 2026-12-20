@@ -30,8 +30,25 @@ final class MavenReloadCoordinator {
 
     private final IncrementalBuildService service;
 
+    /**
+     * Whether a pass owes the full chain check: the fs-meta stream delivers every pom.xml change under the
+     * root, so the check runs when an event says the chain may have changed, not on every pass (latency plan,
+     * Phase 1 item 4); see its class.
+     */
+    private final PomCheckGate pomCheckGate = new PomCheckGate();
+
     MavenReloadCoordinator(IncrementalBuildService service) {
         this.service = service;
+    }
+
+    /** Records one delivered pom.xml change or deletion; the next pass's drift check reads the chain for real. */
+    void notePomEvent(Path pom) {
+        pomCheckGate.note(pom);
+    }
+
+    /** The watch may have missed changes (an overflow batch): the next drift check runs in full. */
+    void noteWatchGap() {
+        pomCheckGate.noteGap();
     }
 
     // ---------------------------------------------------------------- the clean rebuild's pre-reload check
@@ -143,15 +160,24 @@ final class MavenReloadCoordinator {
         return service.model.classpathFingerprints();
     }
 
-    // ---------------------------------------------------------------- the POM-drift check every pass pays for
+    // ---------------------------------------------------------------- the POM-drift check the events pay for
 
     /**
      * Whether the reactor's POMs changed since a module's classpath lock was written. A dependency added to any
      * POM in the multi-module tree changes one line of the companion, and the module classpaths must be
      * re-derived before the next compile. The drift marker is written here so the next Clean Rebuild — the only
      * place a Maven reload is paid for — can reload the IDE model; rebuilding the compilers is the caller's job.
+     *
+     * <p>The read-and-hash of the chain runs only when an event or the session's first pass says the chain may
+     * have changed ({@link PomCheckGate}); a pass with no pom.xml event pays one lookup instead.</p>
      */
     boolean pomsChanged() {
+        if (!pomCheckGate.owesCheck()) {
+            // No pom.xml event since the last full check and no gap to cover: the watcher is content-hashed
+            // and project-wide, so the chain cannot have changed without one, and this pass skips the read.
+            return false;
+        }
+        pomCheckGate.clear();
         for (List<IncrementalBuildService.SourceRoot> group : service.sourceGroups()) {
             Path directory = service.moduleDirectory(group.get(0).root());
             if (directory == null) {

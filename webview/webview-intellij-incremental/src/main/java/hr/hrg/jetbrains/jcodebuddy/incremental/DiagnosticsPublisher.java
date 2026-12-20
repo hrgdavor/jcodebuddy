@@ -20,6 +20,8 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -37,10 +39,66 @@ final class DiagnosticsPublisher {
 
     private static final Pattern DIAGNOSTIC = Pattern.compile("^(.+):(\\d+)\\s{2}(.*)$");
 
+    /**
+     * How many per-diagnostic lines a failed pass prints. The detail is for the fixer, the bound is for
+     * the log: a broken classpath measured 55,967 diagnostics, and every line used to be one log line —
+     * one file append each — on the thread that ran the pass.
+     */
+    private static final int MAX_LOGGED_DIAGNOSTICS = 50;
+
     private final IncrementalBuildService service;
+
+    /**
+     * The Project-view marks this publisher owns, maintained instead of scanned every pass (latency plan,
+     * Phase 1 item 3 — the part T5 deferred); see its class.
+     */
+    private final WolfMarkTracker wolfMarks = new WolfMarkTracker();
+
+    /**
+     * The single thread that applies mark and clear operations to {@link WolfTheProblemSolver}, in
+     * request order. The tracker moves when a request is made and the solver when the queued task runs;
+     * one thread keeps the two in step — a delayed clear can never run after a later report that
+     * re-marked the same file. The thread is a daemon and exists only while a pass asks for work.
+     */
+    private volatile ExecutorService wolfThread;
+    private volatile boolean wolfThreadShutdown;
 
     DiagnosticsPublisher(IncrementalBuildService service) {
         this.service = service;
+    }
+
+    /** Stops the wolf thread; best-effort, called from the service's dispose. */
+    void shutdown() {
+        wolfThreadShutdown = true;
+        ExecutorService current = wolfThread;
+        if (current != null) {
+            current.shutdownNow();
+        }
+    }
+
+    /** Queues one mark/clear task; after a shutdown the work is dropped — the project is going away. */
+    private void submitWolfWork(Runnable task) {
+        ExecutorService executor = wolfExecutor();
+        if (executor != null) {
+            executor.submit(task);
+        }
+    }
+
+    private ExecutorService wolfExecutor() {
+        ExecutorService current = wolfThread;
+        if (current == null) {
+            synchronized (this) {
+                if (wolfThread == null && !wolfThreadShutdown) {
+                    wolfThread = Executors.newSingleThreadExecutor(runnable -> {
+                        Thread thread = new Thread(runnable, "jcodebuddy-wolf");
+                        thread.setDaemon(true);
+                        return thread;
+                    });
+                }
+                current = wolfThread;
+            }
+        }
+        return current;
     }
 
     /**
@@ -138,10 +196,10 @@ final class DiagnosticsPublisher {
             int warnings = (int) compiler.lastProblems().stream().filter(problem -> !problem.error()).count();
             if (structuredDiagnostics.isEmpty()) {
                 if (suppressed == 0) {
-                    service.log("Compile OK [" + root.module().getName() + "] " + root.root()
+                    service.logQuiet("Compile OK [" + root.module().getName() + "] " + root.root()
                             + (warnings == 0 ? "" : " (" + warnings + " warning(s))"));
                 } else {
-                    service.log("Compile [" + root.module().getName() + "] " + suppressed + " cascade diagnostic(s) suppressed: "
+                    service.logQuiet("Compile [" + root.module().getName() + "] " + suppressed + " cascade diagnostic(s) suppressed: "
                             + "the types they name are declared by files that failed in this pass");
                 }
             } else {
@@ -150,10 +208,7 @@ final class DiagnosticsPublisher {
                         + (suppressed == 0 ? "" : ", " + suppressed + " cascade suppressed")
                         + (warnings == 0 ? "" : ", " + warnings + " warning(s)")
                         + "; first: " + structuredDiagnostics.getFirst().message());
-                for (Diagnostic diagnostic : structuredDiagnostics) {
-                    service.log("  " + diagnostic.file() + ":" + diagnostic.line() + ":" + diagnostic.column()
-                            + "  " + diagnostic.message());
-                }
+                logDiagnosticLines(structuredDiagnostics);
             }
             return;
         }
@@ -175,14 +230,27 @@ final class DiagnosticsPublisher {
         service.diagnostics.replaceRoot(root.root(), parsed);
         service.saveDiagnostics();
         if (parsed.isEmpty()) {
-            service.log("Compile OK [" + root.module().getName() + "] " + root.root());
+            service.logQuiet("Compile OK [" + root.module().getName() + "] " + root.root());
         } else {
             service.log("Compile FAILED [" + root.module().getName() + "] " + parsed.size()
                     + " diagnostic(s); first: " + parsed.getFirst().message());
-            for (Diagnostic diagnostic : parsed) {
-                service.log("  " + diagnostic.file() + ":" + diagnostic.line() + ":" + diagnostic.column()
-                        + "  " + diagnostic.message());
-            }
+            logDiagnosticLines(parsed);
+        }
+    }
+
+    /**
+     * The per-diagnostic lines a failed pass prints — the detail only failures get (latency plan,
+     * Phase 1 item 5) — at most {@link #MAX_LOGGED_DIAGNOSTICS} of them, then the count that is left.
+     */
+    private void logDiagnosticLines(List<Diagnostic> diagnostics) {
+        int shown = Math.min(diagnostics.size(), MAX_LOGGED_DIAGNOSTICS);
+        for (int index = 0; index < shown; index++) {
+            Diagnostic diagnostic = diagnostics.get(index);
+            service.log("  " + diagnostic.file() + ":" + diagnostic.line() + ":" + diagnostic.column()
+                    + "  " + diagnostic.message());
+        }
+        if (diagnostics.size() > shown) {
+            service.log("  ... " + (diagnostics.size() - shown) + " more diagnostic(s); see the Errors tab");
         }
     }
     /**
@@ -334,6 +402,12 @@ final class DiagnosticsPublisher {
      * squiggles come from the external annotator. Only clearing problems was implemented, so a compile failure was
      * visible in the log and in the editor but absent from the Problems view. Files that are clean are cleared, so the
      * two views cannot drift apart.</p>
+     *
+     * <p>The stale set — what the solver still marks but this compiler no longer reports — comes from the
+     * maintained {@link WolfMarkTracker}, not from a per-pass scan of every marked file under the source
+     * roots (latency plan, Phase 1 item 3). Once per session a scan seeds the tracker from whatever the
+     * solver already holds, so marks another producer left behind are cleared like every pass used to
+     * clear them.</p>
      */
     void reportProjectViewProblems() {
         WolfTheProblemSolver solver = WolfTheProblemSolver.getInstanceIfCreated(service.project);
@@ -349,31 +423,34 @@ final class DiagnosticsPublisher {
         // compiler has just built the same files cleanly. Withdraw those entries for the files of the last pass.
         IdeProblemsCleaner.clearObsolete(service.project, List.copyOf(service.lastCompiledFiles), byFile.keySet(),
                 service::log);
-        // Clear what the IDE still marks but this compiler no longer reports. Diagnostics only name problem files,
-        // so a clean file can only be found by asking the solver which files it holds markers for: deriving it from
-        // the diagnostics left every repaired file marked forever.
-        List<VirtualFile> stillMarked = ApplicationManager.getApplication().runReadAction(
-                (Computable<List<VirtualFile>>) () -> problemMarkedFiles(solver, null));
-        List<VirtualFile> stale = new ArrayList<>();
-        for (VirtualFile marked : stillMarked) {
-            Path path = Path.of(marked.getPath()).toAbsolutePath().normalize();
-            if (!byFile.containsKey(path)) {
-                stale.add(marked);
-            }
+        if (!wolfMarks.seeded()) {
+            seedWolfMarks(solver);
         }
+        // Clear what the IDE still marks but this compiler no longer reports. Diagnostics only name problem files,
+        // so the stale set cannot be derived from them — a repaired file carries no diagnostic. The maintained
+        // tracker is the writer's side of the same fact: what was marked, minus what is reported now.
+        List<Path> stale = wolfMarks.staleFor(byFile.keySet());
         if (byFile.isEmpty() && stale.isEmpty()) {
             service.problemsView.publish(Map.of());
             return;
         }
+        // The tracker moves with the request, not with the queued task below: the next pass must see this
+        // pass's marks even while that task is still queued, and the single wolf thread applies the tasks
+        // in request order, so a delayed clear can never undo a later report.
+        wolfMarks.reported(byFile.keySet());
         // A pooled thread, not the EDT: reportProblems and clearProblems both require a background thread, and the
         // write action goes inside it. Calling this from invokeLater threw "Access from EDT is not allowed" and left
         // the Problems view empty.
-        ApplicationManager.getApplication().executeOnPooledThread(() -> {
+        submitWolfWork(() -> {
             if (service.project.isDisposed()) {
                 return;
             }
             LocalFileSystem files = LocalFileSystem.getInstance();
-            for (VirtualFile file : stale) {
+            for (Path path : stale) {
+                VirtualFile file = files.findFileByNioFile(path);
+                if (file == null) {
+                    continue;
+                }
                 com.intellij.openapi.application.WriteAction.run(() -> {
                     if (!service.project.isDisposed()) {
                         solver.clearProblems(file);
@@ -408,6 +485,21 @@ final class DiagnosticsPublisher {
             }
             service.problemsView.publish(byFile);
         });
+    }
+
+    /**
+     * The once-per-session scan that seeds {@link #wolfMarks} from what the solver already holds — the
+     * marks another producer (an IDE build) left behind. It is the only walk of its kind left: every
+     * later pass reads the maintained set instead.
+     */
+    private void seedWolfMarks(WolfTheProblemSolver solver) {
+        List<VirtualFile> marked = ApplicationManager.getApplication().runReadAction(
+                (Computable<List<VirtualFile>>) () -> problemMarkedFiles(solver, null));
+        List<Path> paths = new ArrayList<>(marked.size());
+        for (VirtualFile file : marked) {
+            paths.add(Path.of(file.getPath()).toAbsolutePath().normalize());
+        }
+        wolfMarks.seed(paths);
     }
 
     /** The highlight a problem entry needs: the diagnostic's line, with the whole line as its range. */
@@ -468,8 +560,20 @@ final class DiagnosticsPublisher {
             return;
         }
         service.log("Clearing " + stale.size() + " stale Project-view problem marker(s)");
+        List<Path> stalePaths = new ArrayList<>(stale.size());
+        for (VirtualFile file : stale) {
+            stalePaths.add(Path.of(file.getPath()).toAbsolutePath().normalize());
+        }
+        if (only == null) {
+            // Every mark went, whoever wrote it: the maintained set starts from empty.
+            wolfMarks.clearedAll();
+        } else {
+            wolfMarks.cleared(stalePaths);
+        }
         // Background thread plus a write action, like reporting: clearProblems refuses the EDT as well.
-        ApplicationManager.getApplication().executeOnPooledThread(() -> {
+        // The same single wolf thread as the reports, in request order: a delayed clear can never run
+        // after a later report that re-marked the same file.
+        submitWolfWork(() -> {
             if (service.project.isDisposed()) {
                 return;
             }

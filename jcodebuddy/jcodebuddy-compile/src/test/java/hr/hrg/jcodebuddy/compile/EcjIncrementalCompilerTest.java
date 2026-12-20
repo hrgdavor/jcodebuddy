@@ -177,6 +177,12 @@ class EcjIncrementalCompilerTest {
                 | ((bytes[2] & 0xff) << 8) | (bytes[3] & 0xff);
     }
 
+    /** The class file's major version: bytes 6-7, the number that says which Java release emitted it. */
+    private static int classFileMajor(Path classFile) throws IOException {
+        byte[] bytes = Files.readAllBytes(classFile);
+        return ((bytes[6] & 0xff) << 8) | (bytes[7] & 0xff);
+    }
+
     @Test
     void doesNotTouchAByteIdenticalClassUnlessForced() throws IOException {
         Path source = write("demo/Stable.java", """
@@ -550,5 +556,59 @@ class EcjIncrementalCompilerTest {
         assertCompiles(compiler, main, generated);
         assertTrue(Files.isRegularFile(binDir.resolve("p/MainType.class")));
         assertTrue(Files.isRegularFile(binDir.resolve("p/GeneratedType.class")));
+    }
+
+    @Test
+    void ecjVersionSpellsJava8AndBelowWithTheOnePrefix() {
+        assertEquals("1.8", EcjIncrementalCompiler.ecjVersion(8));
+        assertEquals("1.7", EcjIncrementalCompiler.ecjVersion(7));
+        assertEquals("9", EcjIncrementalCompiler.ecjVersion(9));
+        assertEquals("17", EcjIncrementalCompiler.ecjVersion(17));
+        assertEquals("25", EcjIncrementalCompiler.ecjVersion(25));
+    }
+
+    /**
+     * The level a module's build declares must reach the bytecode: a Java 17 target emits class file version 61, a
+     * Java 25 target version 69. Before this the compiler emitted 69 whatever the module was, so a module Maven
+     * compiles at 17 got Java 25 class files no Java 17 JVM could load.
+     */
+    @Test
+    void theTargetLevelDecidesTheClassFileVersion() throws IOException {
+        Path source = write("demo/Levelled.java", """
+                package demo;
+                public final class Levelled {
+                }
+                """);
+        Path bin17 = tempDir.resolve("bin17");
+        EcjIncrementalCompiler java17 = new EcjIncrementalCompiler(List.of(sourceRoot), bin17, "",
+                new EcjIncrementalCompiler.SharedIndex(), 17, 17);
+        assertCompiles(java17, source);
+        assertEquals(61, classFileMajor(bin17.resolve("demo").resolve("Levelled.class")),
+                "a Java 17 target emits class file version 61");
+
+        Path bin25 = tempDir.resolve("bin25");
+        EcjIncrementalCompiler java25 = new EcjIncrementalCompiler(List.of(sourceRoot), bin25, "",
+                new EcjIncrementalCompiler.SharedIndex(), 25, 25);
+        assertCompiles(java25, source);
+        assertEquals(69, classFileMajor(bin25.resolve("demo").resolve("Levelled.class")),
+                "a Java 25 target emits class file version 69");
+    }
+
+    /** The source/compliance level gates which language features are admitted, independently of the bytecode. */
+    @Test
+    void theSourceLevelGatesTheLanguageFeatures() throws IOException {
+        Path record = write("demo/Point.java", """
+                package demo;
+                public record Point(int x, int y) {
+                }
+                """);
+        EcjIncrementalCompiler java17 = new EcjIncrementalCompiler(List.of(sourceRoot), tempDir.resolve("bin-src17"), "",
+                new EcjIncrementalCompiler.SharedIndex(), 17, 17);
+        assertCompiles(java17, record);
+
+        EcjIncrementalCompiler java11 = new EcjIncrementalCompiler(List.of(sourceRoot), tempDir.resolve("bin-src11"), "",
+                new EcjIncrementalCompiler.SharedIndex(), 11, 11);
+        assertFalse(java11.compile(Set.of(record)), "a record is not Java 11 syntax");
+        assertFalse(java11.lastErrors().isEmpty(), "the rejection must carry a diagnostic");
     }
 }

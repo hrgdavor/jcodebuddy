@@ -5,8 +5,10 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Stream;
 
@@ -28,6 +30,22 @@ final class ClassOutputStore {
 
     private final IncrementalBuildService service;
     private final Map<String, String> ownClassHashes = new ConcurrentHashMap<>();
+    /**
+     * The two counts {@link #outputIncomplete} needs, maintained incrementally instead of by a per-pass tree
+     * walk: {@code .java} files per source root and {@code .class} files per output directory. The source
+     * count rides the walk the hash pass already does and the deletion paths; the class count rides the
+     * writer and the deletion/rebuild paths. A count re-reads the disk only at the points the latency plan
+     * names — startup, roots refresh, full rebuild — or when no entry exists yet, once per root/output.
+     */
+    private final Map<Path, Long> sourceCountByRoot = new ConcurrentHashMap<>();
+    private final Map<Path, Long> classCountByOutput = new ConcurrentHashMap<>();
+    /**
+     * The module outputs a pass wrote classes to since the last stamps write, as normalized path strings —
+     * the stamps keys. The stamps write walks only these (latency plan, Phase 2 item 4): an output nobody
+     * wrote keeps its saved stamp, because the plugin did not move it. Fed by {@link #recordOwnClass},
+     * the one place the writer reports a class landing.
+     */
+    private final java.util.Set<String> stampsPending = ConcurrentHashMap.newKeySet();
     /** Set by a full compile: it is the one pass that can leave entries for class files that no longer exist. */
     private volatile boolean pruneOwnStore;
     /** The last clean rebuild's class deletion, split by whether this build can regenerate the class. */
@@ -85,9 +103,56 @@ final class ClassOutputStore {
         ownClassHashes.putAll(storedClassHashes());
     }
 
-    /** Records the identity of one class file this compiler just wrote, from the bytes in hand. */
-    void recordOwnClass(Path classFile, byte[] bytes) {
-        ownClassHashes.put(classFile.toString(), CompiledHashStore.hash(bytes));
+    /**
+     * Records the identity of one class file this compiler just wrote, from the bytes in hand, and keeps the
+     * maintained class count in step: a class file that is new to the store adds one to its output's count.
+     *
+     * @param outputDir the compiler's output directory the class was written to
+     */
+    void recordOwnClass(Path outputDir, Path classFile, byte[] bytes) {
+        String previous = ownClassHashes.put(classFile.toString(), CompiledHashStore.hash(bytes));
+        if (previous == null) {
+            classCountByOutput.merge(outputDir.toAbsolutePath().normalize(), 1L, Long::sum);
+        }
+        // The writer reports the class landing here, so the stamps write knows which outputs to re-stamp.
+        stampsPending.add(outputDir.toAbsolutePath().normalize().toString());
+    }
+
+    // ---------------------------------------------------------------- the maintained counts
+
+    /** The maintained {@code .java} count of a source root; zero when no count has been kept yet. */
+    long sourceCount(Path root) {
+        return sourceCountByRoot.getOrDefault(root.toAbsolutePath().normalize(), 0L);
+    }
+
+    /** The maintained {@code .class} count of an output directory; zero when no count has been kept yet. */
+    long classCount(Path output) {
+        return classCountByOutput.getOrDefault(output.toAbsolutePath().normalize(), 0L);
+    }
+
+    /**
+     * The source count of a root, set from a walk that happened anyway (the hash pass hashes every source
+     * under it), so the incomplete-output check never walks the source tree a second time.
+     */
+    void rememberSourceCount(Path root, long count) {
+        sourceCountByRoot.put(root.toAbsolutePath().normalize(), count);
+    }
+
+    /** The source count loses one file: a deletion on the watch path or in the hash pass's deleted set. */
+    void forgetSourceCount(IncrementalBuildService.SourceRoot root) {
+        sourceCountByRoot.computeIfPresent(root.root().toAbsolutePath().normalize(),
+                (key, count) -> count > 0 ? count - 1 : 0);
+    }
+
+    /**
+     * Re-reads the class count of every module output from disk. A count recomputes at the points the plan
+     * names — startup, roots refresh, a clean rebuild's prune — never on a changed pass.
+     */
+    void seedClassCounts() {
+        for (List<IncrementalBuildService.SourceRoot> group : service.sourceGroups()) {
+            Path output = group.get(0).output().toAbsolutePath().normalize();
+            classCountByOutput.put(output, classFileCount(output));
+        }
     }
 
     /**
@@ -108,7 +173,13 @@ final class ClassOutputStore {
         String typePath = relative.substring(0, relative.length() - ".java".length());
         String prefix = root.output().toAbsolutePath().normalize().toString() + File.separator
                 + typePath.replace('/', File.separatorChar);
+        int before = ownClassHashes.size();
         ownClassHashes.keySet().removeIf(path -> path.equals(prefix + ".class") || path.startsWith(prefix + "$"));
+        int removed = before - ownClassHashes.size();
+        if (removed > 0) {
+            classCountByOutput.computeIfPresent(root.output().toAbsolutePath().normalize(),
+                    (key, count) -> Math.max(0, count - removed));
+        }
     }
 
     // ---------------------------------------------------------------- verification
@@ -210,16 +281,30 @@ final class ClassOutputStore {
         return count + "|" + newest;
     }
 
+    /**
+     * The stamps map for the next save: the saved stamps with every output written since the last write
+     * re-stamped from disk. An output nobody wrote keeps its saved stamp — the plugin did not move it, so
+     * the record of what it last left there is still true, and re-walking it would be a per-pass tree walk
+     * for nothing (latency plan, Phase 2 item 4). The external-change detector only reads stamps for the
+     * current groups, and an older stamp for an untouched output can only over-detect, never under.
+     */
+    Map<String, String> stampWritten(Map<String, String> saved) {
+        Map<String, String> stamps = new LinkedHashMap<>(saved);
+        for (String output : stampsPending) {
+            stamps.put(output, outputSignature(Path.of(output)));
+        }
+        return stamps;
+    }
+
     /** Records the outputs as this plugin left them, so the next rebuild can tell an external write apart. */
     void rememberOutputStamps() {
         if (service.projectRoot == null) {
             return;
         }
-        Map<String, String> stamps = new LinkedHashMap<>();
-        for (List<IncrementalBuildService.SourceRoot> group : service.sourceGroups()) {
-            Path output = group.get(0).output().toAbsolutePath().normalize();
-            stamps.put(output.toString(), outputSignature(output));
-        }
+        Set<String> written = new LinkedHashSet<>(stampsPending);
+        Map<String, String> stamps = stampWritten(new OutputStampStore(service.projectRoot).load());
+        // A record that arrives while this write runs stays pending for the next one; nothing is lost.
+        stampsPending.removeAll(written);
         new OutputStampStore(service.projectRoot).save(stamps);
         // Written with the stamps, never apart from them. No walk: the entries came from the writer, so this is a map
         // write and the file write. The duration is logged so the cost stays a number in the build log.
@@ -230,6 +315,9 @@ final class ClassOutputStore {
             int pruned = before - ownClassHashes.size();
             if (pruned > 0) {
                 service.log("Class hash store: forgot " + pruned + " class file(s) that no longer exist");
+                // The pruned files left their output's disk state behind; the maintained counts re-read it
+                // once. A clean rebuild is one of the points a count may recompute — a changed pass is not.
+                seedClassCounts();
             }
         }
         long storeStart = System.nanoTime();
@@ -280,11 +368,22 @@ final class ClassOutputStore {
 
     /** Whether a root's output directory holds too few class files for the sources it owns. */
     boolean outputIncomplete(IncrementalBuildService.SourceRoot root) {
-        long sources = IncrementalBuildService.javaFiles(root.root()).size();
+        Path rootPath = root.root().toAbsolutePath().normalize();
+        Long sources = sourceCountByRoot.get(rootPath);
+        if (sources == null) {
+            // No count has been kept for this root yet — the one walk it ever costs, not a per-pass one.
+            sources = (long) IncrementalBuildService.javaFiles(root.root()).size();
+            sourceCountByRoot.put(rootPath, sources);
+        }
         if (sources < 20) {
             return false;
         }
-        long classes = classFileCount(root.output());
+        Path output = root.output().toAbsolutePath().normalize();
+        Long classes = classCountByOutput.get(output);
+        if (classes == null) {
+            classes = classFileCount(root.output());
+            classCountByOutput.put(output, classes);
+        }
         return classes * 2 < sources;
     }
 
@@ -316,12 +415,15 @@ final class ClassOutputStore {
         for (List<IncrementalBuildService.SourceRoot> group : service.sourceGroups()) {
             Path output = group.get(0).output();
             if (!Files.isDirectory(output)) {
+                classCountByOutput.put(output.toAbsolutePath().normalize(), 0L);
                 continue;
             }
+            long remaining = 0;
             try (Stream<Path> walk = Files.walk(output)) {
                 for (Path path : walk.filter(candidate -> candidate.toString().endsWith(".class")).toList()) {
                     if (!hasRegeneratingSource(path, group)) {
                         keptForeignClassCount++;
+                        remaining++;
                         continue;
                     }
                     try {
@@ -329,13 +431,17 @@ final class ClassOutputStore {
                             deletedClassCount++;
                             ownClassHashes.remove(path.toAbsolutePath().normalize().toString());
                         }
+                        // A file that was already gone contributes nothing; one just deleted is gone.
                     } catch (IOException ignored) {
-                        // A locked class file is skipped; the compile overwrites it anyway.
+                        // A locked class file is skipped; the compile overwrites it anyway — and it still counts.
+                        remaining++;
                     }
                 }
             } catch (IOException ignored) {
                 // An unreadable output directory contributes nothing.
             }
+            // The walk already happened; the maintained count rides it instead of a second one.
+            classCountByOutput.put(output.toAbsolutePath().normalize(), remaining);
         }
         return deletedClassCount;
     }

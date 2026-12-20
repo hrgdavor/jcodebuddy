@@ -158,7 +158,7 @@ final class ClassFileWriter implements ICompilerRequestor {
         return List.copyOf(errors);
     }
 
-    /** Every problem of the last round, errors and warnings alike, with their positions. */
+    /** Every error of the last round, with its position; warnings are not collected, see {@link #acceptResult}. */
     List<CompileProblem> problems() {
         return List.copyOf(problems);
     }
@@ -168,17 +168,17 @@ final class ClassFileWriter implements ICompilerRequestor {
         List<String> unitErrors = new ArrayList<>();
         if (result.hasProblems()) {
             for (IProblem problem : result.getProblems()) {
-                CompileProblem structured = structured(problem);
                 if (problem.isError()) {
                     hasErrors = true;
                     String diagnostic = diagnostic(problem);
                     errors.add(diagnostic);
                     unitErrors.add(diagnostic);
-                    problems.add(structured);
+                    problems.add(structured(problem));
                 } else if (problem.isWarning()) {
-                    // Warnings are kept in memory too: they are a diagnostic of the same compile, and dropping them
-                    // here is why a caller could only ever see errors.
-                    problems.add(structured);
+                    // Warnings are not collected (latency plan, Phase 2 item 2): this pass's contract is "did it
+                    // compile" — a full compile reported 2,727 warnings that changed no byte of output, and the
+                    // caller turns errors into diagnostics and nothing else. The DEBUG line keeps them
+                    // inspectable for a run that asks; error reporting is untouched.
                     if (log.isLoggable(Level.DEBUG)) {
                         log.log(Level.DEBUG, diagnostic(problem));
                     }

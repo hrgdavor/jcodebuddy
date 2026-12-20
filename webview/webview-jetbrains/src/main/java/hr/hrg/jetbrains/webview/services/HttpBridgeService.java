@@ -51,8 +51,11 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermission;
+import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.Set;
@@ -143,8 +146,16 @@ public final class HttpBridgeService {
     private volatile PageServer pageServer;
     /** The one-time path segment that makes a served page and its assets a capability URL. */
     private volatile String pageToken = "";
+    /**
+     * The project's own stable token, read from or generated into {@code .jcodebuddy/webview/token}. Unlike
+     * {@link #pageToken} it survives an IDE restart, so a page served outside this host — a devrig cockpit in
+     * a standalone browser — can keep authenticating to {@code /open} with the same secret.
+     */
+    private volatile String projectToken = "";
     /** devrig server to proxy /app, /source, /lib, /reports and metadata reads to, or null. */
     private volatile String customServerBase;
+
+    private static final SecureRandom RANDOM = new SecureRandom();
 
     /** Why the bridge is in the state it is in, for the settings UI: the claim's own sentence. */
     private volatile String stateNote = "Bridge: not started yet";
@@ -574,6 +585,13 @@ public final class HttpBridgeService {
             String self = "http://127.0.0.1:" + actualPort + ",http://localhost:" + actualPort;
             allowedOrigins = AllowedOrigins.of(configuredOriginsText.isEmpty()
                     ? self : self + "," + configuredOriginsText);
+            // Prepare the project's stable token before publishing: the descriptor names its path, and a
+            // standalone page reads the secret from the same file. A read-only checkout simply leaves it unset.
+            try {
+                projectToken = resolveProjectToken(projectRoot);
+            } catch (IOException tokenFailed) {
+                LOG.warn("WebView HTTP bridge: could not prepare the project token: " + tokenFailed.getMessage());
+            }
             publish(projectRoot, actualPort, sticky);
             rememberCurrentPortAndUrl(previousPort, actualPort, createdPageToken);
             LOG.info("WebView HTTP bridge listening on 127.0.0.1:" + actualPort
@@ -642,7 +660,8 @@ public final class HttpBridgeService {
         HostDescriptor.HostDetail detail = new HostDescriptor.HostDetail(host.name(), host.isAvailable(),
                 host.lineNavigation(), host.lineNavigationNote());
         try {
-            HostDescriptor.of(projectRoot, HostHealth.PLUGIN_JETBRAINS, ideName(), port, sticky, "",
+            String tokenPath = HostDescriptor.directoryOf(projectRoot).resolve("token").toString();
+            HostDescriptor.of(projectRoot, HostHealth.PLUGIN_JETBRAINS, ideName(), port, sticky, tokenPath,
                     new ArrayList<>(host.capabilities()), detail).write(projectRoot);
         } catch (IOException | RuntimeException e) {
             // A read-only checkout still serves pages: the descriptor is how other tools find this one, not a
@@ -1481,6 +1500,34 @@ public final class HttpBridgeService {
         }
     }
 
+    /**
+     * The project's stable token: the value already in {@code .jcodebuddy/webview/token} when there is one,
+     * else a fresh one generated and written there. It belongs to the project rather than to this process, so
+     * an IDE restart keeps the same secret and a page served outside the host keeps working with it.
+     */
+    private static @NotNull String resolveProjectToken(@NotNull Path projectRoot) throws IOException {
+        Path tokenFile = HostDescriptor.directoryOf(projectRoot).resolve("token");
+        if (Files.isRegularFile(tokenFile)) {
+            String existing = Files.readString(tokenFile, StandardCharsets.UTF_8).trim();
+            if (!existing.isEmpty()) {
+                return existing;
+            }
+        }
+        byte[] raw = new byte[32];
+        RANDOM.nextBytes(raw);
+        String token = Base64.getUrlEncoder().withoutPadding().encodeToString(raw);
+        Files.createDirectories(tokenFile.getParent());
+        Files.writeString(tokenFile, token + System.lineSeparator(), StandardCharsets.UTF_8);
+        try {
+            Files.setPosixFilePermissions(tokenFile, Set.of(
+                    PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE));
+        } catch (UnsupportedOperationException | IOException ignored) {
+            // Not a POSIX filesystem (Windows has no such permission model): the file sits in the project the
+            // user already owns, exactly as webviewd and the Eclipse host document.
+        }
+        return token;
+    }
+
     /** The token-only rule for a state-changing route. */
     private boolean isLoopback(@NotNull HttpExchange exchange) {
         if (!(exchange.getRemoteAddress() instanceof InetSocketAddress remote)) return false;
@@ -1495,32 +1542,29 @@ public final class HttpBridgeService {
         if (supplied == null || supplied.isBlank()) {
             return false;
         }
-        // The configured token authorizes an external caller; the per-server page token authorizes a page
-        // this host opened (its own URL carries it), so a page needs no manual setup to use its buttons.
+        // The configured token authorizes an external caller; the project's own token file authorizes a page
+        // served outside this host; the per-server page token authorizes a page this host opened (its own URL
+        // carries it), so a page needs no manual setup to use its buttons.
         return (!token.isEmpty() && token.equals(supplied))
+                || (!projectToken.isEmpty() && projectToken.equals(supplied))
                 || (!pageToken.isEmpty() && pageToken.equals(supplied));
     }
 
     /**
-     * A caller is authorized when it presents the configured token, or an Origin the allow-list names.
-     * With neither configured, nothing is authorized.
+     * A caller is authorized when it presents the configured token, the project's own token, a page token
+     * this host issued, or an Origin the allow-list names. With none of those, nothing is authorized.
      */
     private boolean isAuthorized(@NotNull HttpExchange exchange, @Nullable String origin) {
-        if (!token.isEmpty()) {
-            String supplied = exchange.getRequestHeaders().getFirst("X-WebView-Token");
-            if (supplied == null) {
-                Map<String, String> params = parseQuery(exchange.getRequestURI().getQuery());
-                supplied = params.get("token");
-            }
-            if (token.equals(supplied)) {
-                return true;
-            }
+        String supplied = exchange.getRequestHeaders().getFirst("X-WebView-Token");
+        if (supplied == null) {
+            supplied = parseQuery(exchange.getRequestURI().getQuery()).get("token");
         }
-        // A page this host served carries its one-time token in its own URL and passes it back on the
-        // `/open` fallback, so a browser without the injected `window.openFile` can still navigate.
-        if (!pageToken.isEmpty()) {
-            Map<String, String> params = parseQuery(exchange.getRequestURI().getQuery());
-            if (pageToken.equals(params.get("token"))) {
+        if (supplied != null && !supplied.isBlank()) {
+            // The configured token is for an external caller, the project token for a page served outside
+            // this host, and the page token for a page this host opened (its own URL carries it).
+            if ((!token.isEmpty() && token.equals(supplied))
+                    || (!projectToken.isEmpty() && projectToken.equals(supplied))
+                    || (!pageToken.isEmpty() && pageToken.equals(supplied))) {
                 return true;
             }
         }

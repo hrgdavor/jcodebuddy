@@ -85,6 +85,35 @@ public final class IncrementalBuildService implements Disposable {
     private final WatchCoordinator coordinator = new WatchCoordinator(this);
     /** The identity of the class files this compiler wrote, and their lifecycle; see its class. */
     private final ClassOutputStore classOutputs = new ClassOutputStore(this);
+    /**
+     * Persists the authoritative stores — compiled source hashes, diagnostics, output stamps and the
+     * class-hash identities — off the compile thread, debounced; see its class. The stores stay
+     * authoritative in memory; a pass only flags which store changed (latency plan, T4).
+     */
+    private final DebouncedPersist persist = new DebouncedPersist(this::writePersisted, PERSIST_DEBOUNCE_MILLIS);
+    /** {@link DebouncedPersist} flag bits: which store a pending write covers. */
+    static final int PERSIST_HASHES = 1;
+    static final int PERSIST_DIAGNOSTICS = 2;
+    static final int PERSIST_STAMPS = 4;
+    /**
+     * The debounce window: a burst of passes coalesces into one write per quiet window. A crash inside
+     * the window loses the last passes' store writes; each store documents what that heals into — for the
+     * hash store, the next session's fresh hashes disagree with the stale file and those files recompile.
+     */
+    private static final long PERSIST_DEBOUNCE_MILLIS = 150;
+    /** The latest snapshot of each store for the persist thread; captured on the compile thread, written off it. */
+    private volatile Map<Path, String> pendingHashSnapshot;
+    private volatile List<Diagnostic> pendingDiagnostics;
+    /**
+     * Coalesces the pass-driven UI work — the daemon highlighting restart and the Problems-view
+     * publication — off the compile thread (latency plan, T5). A burst of passes produces one
+     * restart/publication per quiet window instead of one per pass; the publisher's own threading
+     * (it posts pooled work and write actions itself) is unchanged, only the thread that starts it moves.
+     */
+    private final DebouncedPersist uiRefresh = new DebouncedPersist(this::writeUiRefreshed, UI_REFRESH_DEBOUNCE_MILLIS);
+    static final int UI_HIGHLIGHTING = 1;
+    static final int UI_WOLF = 2;
+    private static final long UI_REFRESH_DEBOUNCE_MILLIS = 150;
     /** Detects POM-versus-model drift and coordinates the one IDE Maven reload the plugin performs; see its class. */
     private final MavenReloadCoordinator reloader = new MavenReloadCoordinator(this);
     private final JcodeBuddySettings settings;
@@ -93,6 +122,22 @@ public final class IncrementalBuildService implements Disposable {
     private final MessageBusConnection busConnection;
     private final AtomicBoolean rootsRefreshPending = new AtomicBoolean();
     private volatile ExecutorService worker;
+    /**
+     * The breakdown of the changed-only pass running on this thread. Set at the entry of a measured pass
+     * ({@link #compileFromHashes}, {@link #apply}); {@link #log} attributes its own lines' cost to it, so the
+     * {@code log} stage of the breakdown sees every line the pass wrote. {@code null} everywhere else — a log
+     * line outside a measured pass is not measured.
+     */
+    private static final ThreadLocal<PassBreakdown> passTiming = new ThreadLocal<>();
+
+    /**
+     * The boilerplate-log gate of the small pass running on this thread (latency plan, Phase 1 item 5).
+     * Armed by {@link #apply} for the warm single-file edit; {@link #logQuiet} holds the pass's
+     * boilerplate lines while the gate is active and the pass end decides: a success drops them and the
+     * breakdown stands alone, a failure releases them so the failure detail prints with its context.
+     * {@code null} everywhere else — a pass that is not the small one logs every line it writes.
+     */
+    private static final ThreadLocal<PassQuiet> passQuiet = new ThreadLocal<>();
 
     private final AtomicBoolean started = new AtomicBoolean();
     /** True while any build is running; the tool window's indicator polls it. */
@@ -309,6 +354,9 @@ public final class IncrementalBuildService implements Disposable {
             singleBatchPass = !clean;
             if (!clean) {
                 long verifyStart = System.nanoTime();
+                // Rebuild All verifies against the saved class identities; a debounced write from the
+                // previous pass must land before the comparison reads them.
+                persist.flushPending();
                 Map<String, String> stored = storedClassHashes();
                 if (!stored.isEmpty()) {
                     Map<String, String> actual = classHashes();
@@ -334,7 +382,8 @@ public final class IncrementalBuildService implements Disposable {
                         singleBatchPass = false;
                         log("Rebuild All (ECJ): " + owners.size() + " source file(s) own the overwritten class(es); "
                                 + "recompiling only them");
-                        Tally ownerTally = compileChanged(new LinkedHashSet<>(owners), Set.of());
+                        Tally ownerTally = compileChanged(new LinkedHashSet<>(owners), Set.of(),
+                                PassBreakdown.start("rebuild owners"));
                         saveOwnClassHashes();
                         publishStageOutputs(ownerTally);
                         log("Rebuild All (ECJ) done: " + ownerTally.changedOutputs + " class file(s) rewritten to this "
@@ -601,9 +650,14 @@ public final class IncrementalBuildService implements Disposable {
         return ClassOutputStore.outputSignature(output);
     }
 
-    /** Records the outputs as this plugin left them; see {@link ClassOutputStore#rememberOutputStamps()}. */
+    /**
+     * Records the outputs as this plugin left them — the walk and the writes happen on the persist thread,
+     * debounced; see {@link ClassOutputStore#rememberOutputStamps()}. The pass-entry guard in
+     * {@link #compileFromHashes} flushes whatever is pending before it compares disk signatures to the
+     * saved stamps, so the ordering that guard needs holds.
+     */
     private void rememberOutputStamps() {
-        classOutputs.rememberOutputStamps();
+        persist.request(PERSIST_STAMPS);
     }
 
     /** Deletes the class files this build can regenerate, and keeps the ones it cannot. */
@@ -1043,6 +1097,9 @@ public final class IncrementalBuildService implements Disposable {
         log("Source roots changed: " + sourceRoots.size() + " -> " + next.size());
         sourceRoots = next;
         compilers = createCompilers(next);
+        // Roots refresh is a point a count may recompute (latency plan, T3): outputs may have moved with
+        // the roots, and the hash pass that follows resyncs the source counts anyway.
+        classOutputs.seedClassCounts();
         sourceSignature = signature(next) + "|" + classpathSignature;
         seedHashesForNewRoots(next, oldPaths);
         compileFromHashes("source roots refreshed");
@@ -1165,6 +1222,9 @@ public final class IncrementalBuildService implements Disposable {
             CompiledHashStore.State hashes = hashStore.load();
             compiledHashes = new LinkedHashMap<>(hashes.hashes());
             classOutputs.loadOwnClassHashes();
+            // The incomplete-output check reads maintained counts, never a per-pass walk; this is one of
+            // the points a count may recompute — startup — so the first pass reads real numbers (T3).
+            classOutputs.seedClassCounts();
             // Diagnostics are persisted so a restart keeps the editor red, but a file deleted while the IDE was
             // closed (a branch switch, a module move) must not come back as a phantom error: two such files were
             // reported by Diagnose after a package move.
@@ -1241,13 +1301,13 @@ public final class IncrementalBuildService implements Disposable {
     }
 
     /**
-     * Compares current source hashes with the last successfully compiled set. This is the automatic
-     * compile path; it deliberately never calls {@link #compileAll()}.
-     */
-    /**
-     * Compiles a root's files in bounded batches, retrying only the failed files until a pass makes no progress.
-     * The cap bounds ECJ's AST/codegen peak; the retry handles a dependency that sat in a later batch. It is not
-     * a claim that the IDE cannot OOM for another reason (classpath index, IDE heap settings).
+     * Compiles one root's files as a single batch — the minimal shape of the warm single-file pass (latency
+     * plan, Phase 2 item 3). No pair/chunk split: the parallel arrangement serves unchanged-file rebuilds
+     * above {@link #PARALLEL_MIN_FILES} files only. No streaming writer: the compiler starts one only for
+     * batches of 200 units or more (EcjIncrementalCompiler's threshold), which a single-file pass never
+     * reaches. No retry rounds: a failure is reported and the user's Retry Failed is the only retry; the
+     * rebuild path's deferred-root retry never runs for a successful pass. Splitting a root would only add
+     * compiler setup and break mutual main/generated references across batches.
      */
     private boolean compileRoot(EcjIncrementalCompiler compiler, Set<Path> files, boolean writeIdentical) {
         // One batch per module output. A measured 3,041-file module (main + generated roots) compiled in
@@ -1257,51 +1317,72 @@ public final class IncrementalBuildService implements Disposable {
     }
 
     private Tally compileFromHashes(String reason) {
+        // The previous pass's stamp write may still be debounced, and this guard compares the disk to the
+        // saved stamps: the pending write must land first, or every fast second pass would read "outputs
+        // changed outside the plugin" and rebuild everything.
+        persist.flushPending();
         if (outputsChangedExternally()) {
             // Maven (or anything else) rewrote the class files; a source-hash pass would skip them all.
             log("Rebuilding everything because the class outputs changed outside the plugin");
             return compileAll();
         }
-        Map<Path, String> current = hashSources(sourceRoots);
-        Set<Path> changed = new LinkedHashSet<>();
-        Set<Path> deleted = new LinkedHashSet<>();
-        for (Map.Entry<Path, String> entry : current.entrySet()) {
-            String previous = compiledHashes.get(entry.getKey());
-            SourceRoot root = rootFor(entry.getKey());
-            if (!entry.getValue().equals(previous)
-                    || (root != null && primaryClassMissing(root, entry.getKey()))) {
-                changed.add(entry.getKey());
-            } else if (failedFiles.remove(entry.getKey())
-                    || !diagnostics.forFile(entry.getKey().toString()).isEmpty()) {
-                diagnostics.removeFile(entry.getKey());
-                log("Identical compiled hash; skipped ECJ write and cleared stale diagnostic: "
-                        + entry.getKey());
+        PassBreakdown timing = PassBreakdown.start("hash-driven " + reason);
+        passTiming.set(timing);
+        try {
+            long changeSetStart = System.nanoTime();
+            Map<Path, String> current = hashSources(sourceRoots);
+            Set<Path> changed = new LinkedHashSet<>();
+            Set<Path> deleted = new LinkedHashSet<>();
+            for (Map.Entry<Path, String> entry : current.entrySet()) {
+                String previous = compiledHashes.get(entry.getKey());
+                SourceRoot root = rootFor(entry.getKey());
+                if (!entry.getValue().equals(previous)
+                        || (root != null && primaryClassMissing(root, entry.getKey()))) {
+                    changed.add(entry.getKey());
+                } else if (failedFiles.remove(entry.getKey())
+                        || !diagnostics.forFile(entry.getKey().toString()).isEmpty()) {
+                    diagnostics.removeFile(entry.getKey());
+                    log("Identical compiled hash; skipped ECJ write and cleared stale diagnostic: "
+                            + entry.getKey());
+                }
             }
-        }
-        for (Path previous : compiledHashes.keySet()) {
-            if (!current.containsKey(previous)) {
-                deleted.add(previous);
+            for (Path previous : compiledHashes.keySet()) {
+                if (!current.containsKey(previous)) {
+                    deleted.add(previous);
+                }
             }
+            timing.add(PassBreakdown.CHANGE_SET, System.nanoTime() - changeSetStart);
+            if (changed.isEmpty() && deleted.isEmpty()) {
+                log("No source hash changes (" + reason + ")");
+                saveDiagnostics();
+                refreshHighlighting();
+                return new Tally();
+            }
+            log("Hash-driven compile (" + reason + "): " + changed.size() + " changed, "
+                    + deleted.size() + " deleted");
+            for (Path deletedSource : deleted) {
+                forgetClassesOf(deletedSource);
+            }
+            Tally tally = compileChanged(changed, deleted, timing);
+            // A failed pass still wrote classes, and the store must describe the bytes on disk. Skipping the save left
+            // the next Diagnose reporting "hash differs from the store while the output stamp still matches" for classes
+            // this compiler had itself written — a false alarm about our own output.
+            long stampsStart = System.nanoTime();
+            rememberOutputStamps();
+            timing.add(PassBreakdown.REMEMBER_STAMPS, System.nanoTime() - stampsStart);
+            // Keep the Problems view in step with every pass, not only with a requested rebuild.
+            long problemsStart = System.nanoTime();
+            reportProjectViewProblems();
+            timing.add(PassBreakdown.REPORT_PROBLEMS, System.nanoTime() - problemsStart);
+            if (changed.size() == 1) {
+                // Phase 0 of the latency plan: one file changed, so the whole pass is one file's worth of work and
+                // the stage split says where its latency lives. Larger passes log their summary line only.
+                log(timing.line(timing.elapsedNanos()));
+            }
+            return tally;
+        } finally {
+            passTiming.remove();
         }
-        if (changed.isEmpty() && deleted.isEmpty()) {
-            log("No source hash changes (" + reason + ")");
-            saveDiagnostics();
-            refreshHighlighting();
-            return new Tally();
-        }
-        log("Hash-driven compile (" + reason + "): " + changed.size() + " changed, "
-                + deleted.size() + " deleted");
-        for (Path deletedSource : deleted) {
-            forgetClassesOf(deletedSource);
-        }
-        Tally tally = compileChanged(changed, deleted);
-        // A failed pass still wrote classes, and the store must describe the bytes on disk. Skipping the save left
-        // the next Diagnose reporting "hash differs from the store while the output stamp still matches" for classes
-        // this compiler had itself written — a false alarm about our own output.
-        rememberOutputStamps();
-        // Keep the Problems view in step with every pass, not only with a requested rebuild.
-        reportProjectViewProblems();
-        return tally;
     }
 
     /** Repairs class files another compiler overwrote, for the sources a batch flagged as drifted. */
@@ -1311,7 +1392,8 @@ public final class IncrementalBuildService implements Disposable {
         }
         log("Class drift detected (" + owners.size()
                 + " source file(s) whose output another compiler replaced); restoring this compiler's bytes");
-        Tally tally = compileChanged(new LinkedHashSet<>(owners), Set.of());
+        Tally tally = compileChanged(new LinkedHashSet<>(owners), Set.of(),
+                PassBreakdown.start("class drift repair"));
         publishStageOutputs(tally);
         log("Class drift repaired: " + tally.changedOutputs + " class file(s) rewritten");
     }
@@ -1333,15 +1415,17 @@ public final class IncrementalBuildService implements Disposable {
         return classOutputs.classFileCount(output);
     }
 
-    private Tally compileChanged(Set<Path> changed, Set<Path> deleted) {
+    private Tally compileChanged(Set<Path> changed, Set<Path> deleted, PassBreakdown timing) {
         buildRunning.set(true);
         try {
-            Tally tally = compileChangedInternal(changed, deleted);
+            Tally tally = compileChangedInternal(changed, deleted, timing);
             lastBuildOk = tally.ok;
             // The same guarantee the full pass gives: every failed file ends the pass with a diagnostic, and it runs
             // here, after every group (and retry) has published, so no replaceRoot can wipe it again.
             ensureDiagnosticsForFailures();
+            long problemsStart = System.nanoTime();
             reportProjectViewProblems();
+            timing.add(PassBreakdown.REPORT_PROBLEMS, System.nanoTime() - problemsStart);
             if (!tally.ok) {
                 DiagnosticTriage.Result triage = currentTriage();
                 lastTriage = triage;
@@ -1361,12 +1445,14 @@ public final class IncrementalBuildService implements Disposable {
     /** Triage of the most recent failed pass, so Diagnose can state the verdict without recompiling. */
     volatile DiagnosticTriage.Result lastTriage;
 
-    private Tally compileChangedInternal(Set<Path> changed, Set<Path> deleted) {
+    private Tally compileChangedInternal(Set<Path> changed, Set<Path> deleted, PassBreakdown timing) {
         lastCompiledFiles.clear();
         passErrors.clear();
         projectTypeCache = null;
+        long lookupStart = System.nanoTime();
         refreshCompilersIfPomsChanged();
         ensureCompilersMatchRoots();
+        timing.add(PassBreakdown.COMPILER_LOOKUP, System.nanoTime() - lookupStart);
         Tally tally = new Tally();
         tally.changedFiles = changed.size();
         tally.deletedFiles = deleted.size();
@@ -1388,6 +1474,7 @@ public final class IncrementalBuildService implements Disposable {
             diagnostics.removeFile(file);
             if (root != null) {
                 deleteCompiledClasses(root, file);
+                classOutputs.forgetSourceCount(root);
             }
         }
         boolean success = true;
@@ -1399,20 +1486,26 @@ public final class IncrementalBuildService implements Disposable {
             // changed-only pass reports hundreds of "type cannot be resolved" errors for types whose sources are
             // sitting right beside it. When the output holds far fewer classes than the root has sources, the output
             // is incomplete and the whole root is the honest input.
-            if (files != null && !files.isEmpty() && outputIncomplete(root)) {
-                Set<Path> all = new LinkedHashSet<>(javaFiles(root.root()));
-                if (!all.isEmpty() && all.size() > files.size()) {
-                    log("Outputs incomplete [" + root.module().getName() + "]: " + files.size() + " changed file(s) "
-                            + "but " + classFileCount(root.output()) + " class file(s) for " + all.size()
-                            + " source(s); compiling the whole root");
-                    files = all;
+            if (files != null && !files.isEmpty()) {
+                long incompleteStart = System.nanoTime();
+                if (outputIncomplete(root)) {
+                    Set<Path> all = new LinkedHashSet<>(javaFiles(root.root()));
+                    if (!all.isEmpty() && all.size() > files.size()) {
+                        log("Outputs incomplete [" + root.module().getName() + "]: " + files.size() + " changed file(s) "
+                                + "but " + classFileCount(root.output()) + " class file(s) for " + all.size()
+                                + " source(s); compiling the whole root");
+                        files = all;
+                    }
                 }
+                timing.add(PassBreakdown.OUTPUT_INCOMPLETE, System.nanoTime() - incompleteStart);
             }
             if (files == null || files.isEmpty()) {
                 continue;
             }
             if (compiler == null) {
+                long missingStart = System.nanoTime();
                 compiler = compilerForMissingRoot(root);
+                timing.add(PassBreakdown.COMPILER_LOOKUP, System.nanoTime() - missingStart);
             }
             if (compiler == null) {
                 // Never fail a file without compiling it and without saying why: a root whose compiler is missing used
@@ -1439,7 +1532,10 @@ public final class IncrementalBuildService implements Disposable {
                 }
             }
             lastCompiledFiles.addAll(files);
+            long compileStart = System.nanoTime();
             boolean rootOk = compileRoot(compiler, files, forceWriteAll);
+            timing.recordCompile(System.nanoTime() - compileStart,
+                    compiler.lastPhaseTimings(), compiler.lastIoStats());
             tally.add(compiler.lastWriteStats());
             if (rootOk) {
                 rememberHashes(files);
@@ -1450,7 +1546,9 @@ public final class IncrementalBuildService implements Disposable {
                 passErrors.addAll(compiler.lastErrors());
             }
             success &= rootOk;
+            long publishStart = System.nanoTime();
             publish(root, compiler);
+            timing.add(PassBreakdown.PUBLISH, System.nanoTime() - publishStart);
             log("Outputs [" + root.module().getName() + "] " + compiler.lastWriteStats().summary()
                     + " (" + compiler.lastWriteStats().classes() + " class file(s))");
         }
@@ -1496,7 +1594,10 @@ public final class IncrementalBuildService implements Disposable {
                 log("API change [" + root.module().getName() + "] recompiling " + files.size()
                         + " dependent file(s) referencing " + changedTypes);
                 lastCompiledFiles.addAll(files);
+                long dependentsStart = System.nanoTime();
                 boolean dependentsOk = compileRoot(compiler, files, forceWriteAll);
+                timing.recordCompile(System.nanoTime() - dependentsStart,
+                        compiler.lastPhaseTimings(), compiler.lastIoStats());
                 tally.add(compiler.lastWriteStats());
                 if (dependentsOk) {
                     rememberHashes(files);
@@ -1507,11 +1608,17 @@ public final class IncrementalBuildService implements Disposable {
                     passErrors.addAll(compiler.lastErrors());
                 }
                 success &= dependentsOk;
+                long dependentsPublishStart = System.nanoTime();
                 publish(root, compiler);
+                timing.add(PassBreakdown.PUBLISH, System.nanoTime() - dependentsPublishStart);
             }
         }
+        long saveStart = System.nanoTime();
         saveHashes();
+        timing.add(PassBreakdown.SAVE_HASHES, System.nanoTime() - saveStart);
+        long highlightStart = System.nanoTime();
         refreshHighlighting();
+        timing.add(PassBreakdown.REFRESH_HIGHLIGHTING, System.nanoTime() - highlightStart);
         tally.ok = success;
         lastCompileErrors = bounded(passErrors);
         log("Incremental compile: " + tally.summary());
@@ -1522,7 +1629,11 @@ public final class IncrementalBuildService implements Disposable {
     private Map<Path, String> hashSources(List<SourceRoot> roots) {
         Map<Path, String> hashes = new LinkedHashMap<>();
         for (SourceRoot root : roots) {
-            for (Path file : javaFiles(root.root())) {
+            Set<Path> files = javaFiles(root.root());
+            // The walk is already done: the maintained source count for the root rides on it, so the
+            // incomplete-output check never walks the source tree a second time (latency plan, T3).
+            classOutputs.rememberSourceCount(root.root(), files.size());
+            for (Path file : files) {
                 try {
                     hashes.put(file, CompiledHashStore.hash(file));
                 } catch (IOException failed) {
@@ -1572,15 +1683,62 @@ public final class IncrementalBuildService implements Disposable {
         }
     }
 
+    /**
+     * Keeps the compiled-hash store authoritative in memory and hands the write to the persist thread.
+     * The compile thread only copies the map — in-memory bookkeeping; the whole-store file rewrite, ~3.7k
+     * lines on a large project, happens off the hot path, debounced (latency plan, T4).
+     */
     private void saveHashes() {
         if (hashStore == null) {
             return;
         }
-        try {
-            hashStore.save(sourceSignature, Map.copyOf(compiledHashes));
-        } catch (IOException failed) {
-            LOG.warn("Cannot save compiled-hash state " + hashStore.file(), failed);
-            log("Cannot save compiled-hash state: " + failed);
+        pendingHashSnapshot = Map.copyOf(compiledHashes);
+        persist.request(PERSIST_HASHES);
+    }
+
+    /**
+     * Writes the flagged stores; runs on the persist thread (or the flush caller's), never mid-compile.
+     * Each write is the one the synchronous version used to do inline, with the snapshot the compile
+     * thread captured.
+     */
+    private void writePersisted(int flags) {
+        if ((flags & PERSIST_HASHES) != 0 && hashStore != null) {
+            Map<Path, String> snapshot = pendingHashSnapshot;
+            if (snapshot != null) {
+                try {
+                    hashStore.save(sourceSignature, snapshot);
+                } catch (IOException failed) {
+                    LOG.warn("Cannot save compiled-hash state " + hashStore.file(), failed);
+                    log("Cannot save compiled-hash state: " + failed);
+                }
+            }
+        }
+        if ((flags & PERSIST_DIAGNOSTICS) != 0 && diagnosticState != null) {
+            List<Diagnostic> snapshot = pendingDiagnostics;
+            if (snapshot != null) {
+                try {
+                    diagnosticState.save(snapshot);
+                } catch (IOException failed) {
+                    LOG.warn("Cannot persist diagnostics " + diagnosticState.file(), failed);
+                    log("Cannot persist diagnostics: " + failed);
+                }
+            }
+        }
+        if ((flags & PERSIST_STAMPS) != 0) {
+            classOutputs.rememberOutputStamps();
+        }
+    }
+
+    /**
+     * Runs the flagged UI work; runs on the uiRefresh thread, never on the compile thread. The publisher
+     * methods are the same ones the passes used to call inline; only the calling thread moved.
+     */
+    private void writeUiRefreshed(int flags) {
+        if ((flags & UI_WOLF) != 0) {
+            publisher.reportProjectViewProblems();
+        }
+        if ((flags & UI_HIGHLIGHTING) != 0) {
+            publisher.refreshHighlighting();
         }
     }
 
@@ -1881,6 +2039,28 @@ public final class IncrementalBuildService implements Disposable {
     /** A requested rebuild runs as one batch; the pair arrangement only serves ordinary unchanged-file rebuilds. */
     private volatile boolean singleBatchPass;
 
+    /**
+     * The compiler level per module directory, read once from the module's POM chain by {@link #levelFor}. An
+     * {@link java.util.Optional#empty} value means the POMs declare no level this reader resolves.
+     */
+    private final Map<Path, java.util.Optional<PomCompilerLevel.Level>> compilerLevels =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * The Java level to compile {@code group}'s module at, or {@code null} for the reactor default. The plugin
+     * neither asks the IDE for a language level nor runs Maven: it reads the {@code maven.compiler.*} properties
+     * the module's own build declares, from the same POM files {@link ClasspathLock} hashes. Cached per module
+     * directory, so a module's main and test groups, and every parallel chunk, share one read.
+     */
+    private PomCompilerLevel.Level levelFor(List<SourceRoot> group) {
+        Path moduleDirectory = moduleDirectory(group.get(0).root());
+        if (moduleDirectory == null) {
+            return null;
+        }
+        return compilerLevels.computeIfAbsent(moduleDirectory.toAbsolutePath().normalize(),
+                dir -> java.util.Optional.ofNullable(PomCompilerLevel.javaLevel(dir))).orElse(null);
+    }
+
     private Map<Path, EcjIncrementalCompiler> createCompilers(List<SourceRoot> roots) {
         // One compiler per module output, not per source folder. `src/main/java` and
         // `src/generated/java` commonly reference each other in both directions; compiling them
@@ -1975,6 +2155,11 @@ public final class IncrementalBuildService implements Disposable {
                             + failed.getMessage());
                 }
             }
+            PomCompilerLevel.Level level = levelFor(group);
+            if (level != null) {
+                log("Compiler level [" + first.module().getName() + "]: Java " + level.source()
+                        + (level.target() != level.source() ? " source, " + level.target() + " target" : ""));
+            }
             // The key must cover what the index describes, not only the classpath text. A directory entry keeps its
             // path while the classes inside it change (Maven, the IDE's build, a clean rebuild), so an index keyed by
             // the path alone answers from a snapshot that no longer exists. Measured on nexios-server: after a clean
@@ -1985,7 +2170,9 @@ public final class IncrementalBuildService implements Disposable {
             EcjIncrementalCompiler.SharedIndex groupShared = sharedByClasspath.computeIfAbsent(indexKey,
                     ignored -> new EcjIncrementalCompiler.SharedIndex());
             EcjIncrementalCompiler compiler = new EcjIncrementalCompiler(
-                    sourceRoots, first.output(), rootClasspath, groupShared);
+                    sourceRoots, first.output(), rootClasspath, groupShared,
+                    level != null ? level.source() : EcjIncrementalCompiler.DEFAULT_JAVA_FEATURE,
+                    level != null ? level.target() : EcjIncrementalCompiler.DEFAULT_JAVA_FEATURE);
             compiler.useNameIndexCache(cacheDir().resolve("name-index-" + indexKey + ".txt"));
             // A file that fails still leaves the structure ECJ parsed, so its users compile against the members that
             // did resolve instead of all reporting "refers to the missing type". The pass remains failed and reports
@@ -2024,7 +2211,7 @@ public final class IncrementalBuildService implements Disposable {
                 try {
                     Path classFile = binDir.resolve(typeKey.replace('/', File.separatorChar) + ".class")
                             .toAbsolutePath().normalize();
-                    classOutputs.recordOwnClass(classFile, bytes);
+                    classOutputs.recordOwnClass(binDir, classFile, bytes);
                 } catch (RuntimeException unreadable) {
                     // A class whose identity cannot be recorded is simply not part of the verified set.
                 }
@@ -2247,7 +2434,11 @@ public final class IncrementalBuildService implements Disposable {
     private EcjIncrementalCompiler chunkCompiler(List<SourceRoot> group, Path output, String classpath,
                                                  EcjIncrementalCompiler.SharedIndex sharedIndex, boolean index) {
         List<Path> roots = group.stream().map(SourceRoot::root).toList();
-        EcjIncrementalCompiler compiler = new EcjIncrementalCompiler(roots, output, classpath);
+        PomCompilerLevel.Level level = levelFor(group);
+        EcjIncrementalCompiler compiler = new EcjIncrementalCompiler(roots, output, classpath,
+                new EcjIncrementalCompiler.SharedIndex(),
+                level != null ? level.source() : EcjIncrementalCompiler.DEFAULT_JAVA_FEATURE,
+                level != null ? level.target() : EcjIncrementalCompiler.DEFAULT_JAVA_FEATURE);
         compiler.setUseSingleThread(true);
         compiler.setProceedOnError(true);
         // The pair writes its own bytes: no writer thread, no queue, no cross-core handoff.
@@ -2578,6 +2769,30 @@ public final class IncrementalBuildService implements Disposable {
      *                   batch marker, because the reader may already be ahead of this worker
      */
     void applyBatch(WatchBatch batch, long generation) {
+        // The POM drift check's triggers are recorded before any guard can skip the batch: a batch that
+        // is not applied (not started, paused, recovering) still delivered its pom.xml changes, and they
+        // must not be lost — the next drift check runs in full for them (latency plan, Phase 1 item 4).
+        // A batch replayed after Start Watch records the same events again; the gate is a set.
+        if (batch.overflow()) {
+            // The delivered set may be incomplete — including POM changes it never named.
+            reloader.noteWatchGap();
+        }
+        for (String name : batch.changed()) {
+            Path file = coordinator.daemonRoot().resolve(name).toAbsolutePath().normalize();
+            if (isPomFile(file)) {
+                // The watcher is the drift check's trigger now: a delivered pom.xml change makes the
+                // next pass read the chain for real. The batch loop itself has no use for a POM — it
+                // compiles sources.
+                reloader.notePomEvent(file);
+            }
+        }
+        for (String name : batch.deleted()) {
+            Path file = coordinator.daemonRoot().resolve(name).toAbsolutePath().normalize();
+            if (isPomFile(file)) {
+                // A deleted POM changes every chain that inherited it.
+                reloader.notePomEvent(file);
+            }
+        }
         if (!started.get()) {
             return;
         }
@@ -2605,12 +2820,37 @@ public final class IncrementalBuildService implements Disposable {
         }
     }
 
+    /**
+     * Applies one delivered batch with its stage breakdown armed; see {@link #applyBatchInternal(WatchBatch,
+     * PassBreakdown)} for the pass itself. The breakdown lives only for this batch: the ThreadLocal is removed
+     * here, whatever the batch did.
+     */
     private Tally apply(WatchBatch batch) {
-        log("Batch: changed=" + batch.changed() + " deleted=" + batch.deleted()
+        PassBreakdown timing = PassBreakdown.start("fs-meta batch");
+        passTiming.set(timing);
+        if (batch.changed().size() == 1 && batch.deleted().isEmpty() && !batch.overflow()
+                && failedFiles.isEmpty()) {
+            // Latency plan, Phase 1 item 5: the warm single-file edit logs one summary line, not six. The
+            // condition is the breakdown's own — one changed file, no deletion, no overflow — and the empty
+            // failed set keeps it true: a failed file from an earlier pass would join the batch below and
+            // make the pass no longer the small one this gate exists for.
+            passQuiet.set(new PassQuiet());
+        }
+        try {
+            return applyBatchInternal(batch, timing);
+        } finally {
+            passTiming.remove();
+            passQuiet.remove();
+        }
+    }
+
+    private Tally applyBatchInternal(WatchBatch batch, PassBreakdown timing) {
+        logQuiet("Batch: changed=" + batch.changed() + " deleted=" + batch.deleted()
                 + (batch.overflow() ? " overflow" : ""));
         if (batch.overflow()) {
             return compileFromHashes("fs-meta overflow");
         }
+        long changeSetStart = System.nanoTime();
         Map<Path, Set<Path>> changedByRoot = new LinkedHashMap<>();
         // Class files another tool overwrote are repaired after this batch; see the drift check in the loop.
         Set<Path> drifted = new LinkedHashSet<>();
@@ -2669,8 +2909,11 @@ public final class IncrementalBuildService implements Disposable {
             tally.addChangedFile(file);
         }
         if (clearedDiagnostics) {
+            long clearedStart = System.nanoTime();
             saveDiagnostics();
             refreshHighlighting();
+            // Clearing stale diagnostics is UI bookkeeping, not change-set work; keep it out of the stage.
+            changeSetStart += System.nanoTime() - clearedStart;
         }
         int deletedJava = 0;
         for (String name : batch.deleted()) {
@@ -2689,6 +2932,12 @@ public final class IncrementalBuildService implements Disposable {
         if (ignoredUnchanged > 0) {
             log("Ignored " + ignoredUnchanged + " fs-meta change(s) whose content hash is unchanged");
         }
+        timing.add(PassBreakdown.CHANGE_SET, System.nanoTime() - changeSetStart);
+        // The batch's own changed files, before failed files from earlier passes join them for the compile.
+        int changedCount = 0;
+        for (Set<Path> files : changedByRoot.values()) {
+            changedCount += files.size();
+        }
         failedFiles.removeIf(file -> !Files.isRegularFile(file));
         for (Path failed : failedFiles) {
             SourceRoot root = rootFor(failed);
@@ -2702,9 +2951,11 @@ public final class IncrementalBuildService implements Disposable {
             // summary line would only repeat a zero result for every batch of the replay.
             log("Batch had no Java source changes");
             if (tally.deletedFiles > 0) {
-                log("Batch compile: " + tally.summary());
+                logQuiet("Batch compile: " + tally.summary());
                 rememberPass("fs-meta batch", tally);
             }
+            // The pass compiled nothing: the line above is its summary, so the held boilerplate is dropped.
+            endQuietPass(true);
             return tally;
         }
         boolean success = true;
@@ -2720,28 +2971,59 @@ public final class IncrementalBuildService implements Disposable {
                 success = false;
                 continue;
             }
-            log("Compiling [" + root.module().getName() + "] " + changed.size() + " changed file(s)");
+            logQuiet("Compiling [" + root.module().getName() + "] " + changed.size() + " changed file(s)");
+            long compileStart = System.nanoTime();
             boolean rootOk = compileRoot(compiler, changed, forceWriteAll);
+            timing.recordCompile(System.nanoTime() - compileStart,
+                    compiler.lastPhaseTimings(), compiler.lastIoStats());
             tally.add(compiler.lastWriteStats());
             if (rootOk) {
                 rememberHashes(changed);
                 failedFiles.removeAll(changed);
                 clearProjectViewProblems(changed);
             } else {
+                // The pass failed: release the held boilerplate now, so the failure detail below — the
+                // publish FAILED line and the per-diagnostic lines, which are never held — prints with
+                // its context, and the rest of the pass logs normally.
+                endQuietPass(false);
                 failedFiles.addAll(errorFiles(compiler, changed, root.root()));
             }
             success &= rootOk;
+            long publishStart = System.nanoTime();
             publish(root, compiler);
-            log("Outputs [" + root.module().getName() + "] " + compiler.lastWriteStats().summary()
+            timing.add(PassBreakdown.PUBLISH, System.nanoTime() - publishStart);
+            logQuiet("Outputs [" + root.module().getName() + "] " + compiler.lastWriteStats().summary()
                     + " (" + compiler.lastWriteStats().classes() + " class file(s))");
         }
+        long saveStart = System.nanoTime();
         saveHashes();
+        timing.add(PassBreakdown.SAVE_HASHES, System.nanoTime() - saveStart);
         logCompilerMemory("after batch compile");
+        long highlightStart = System.nanoTime();
         refreshHighlighting();
+        timing.add(PassBreakdown.REFRESH_HIGHLIGHTING, System.nanoTime() - highlightStart);
         tally.ok = success;
-        log("Batch compile: " + tally.summary());
+        logQuiet("Batch compile: " + tally.summary());
         rememberPass("fs-meta batch", tally);
+        // The gate ends here: a successful small pass drops its held boilerplate and the breakdown below
+        // is the pass's one line; a failure released already — or releases now — and keeps full detail.
+        endQuietPass(tally.ok);
+        if (changedCount == 1) {
+            // Phase 0 of the latency plan: the warm single-file edit is exactly this case — one file delivered,
+            // one breakdown line saying which stage ate the milliseconds.
+            log(timing.line(timing.elapsedNanos()));
+        }
         return tally;
+    }
+
+    /**
+     * A POM file the drift check hashes: the chain is every {@code pom.xml} from a module upward, so any
+     * pom.xml event makes the next check run. A {@code <relativePath>} naming a non-pom.xml file is exotic;
+     * the authoritative check re-derives the chain and catches what the event naming missed.
+     */
+    private static boolean isPomFile(Path file) {
+        Path name = file.getFileName();
+        return name != null && name.toString().equals("pom.xml");
     }
 
     /** The files named by ECJ diagnostics, not the whole batch that happened to contain them. */
@@ -2770,6 +3052,7 @@ public final class IncrementalBuildService implements Disposable {
         diagnostics.removeFile(file);
         failedFiles.remove(file);
         deleteCompiledClasses(root, file);
+        classOutputs.forgetSourceCount(root);
     }
 
     SourceRoot rootFor(Path file) {
@@ -2785,12 +3068,8 @@ public final class IncrementalBuildService implements Disposable {
         if (diagnosticState == null) {
             return;
         }
-        try {
-            diagnosticState.save(diagnostics.snapshot());
-        } catch (IOException failed) {
-            LOG.warn("Cannot persist diagnostics " + diagnosticState.file(), failed);
-            log("Cannot persist diagnostics: " + failed);
-        }
+        pendingDiagnostics = diagnostics.snapshot();
+        persist.request(PERSIST_DIAGNOSTICS);
     }
 
     /** Publishes one root's compiler output; see {@link DiagnosticsPublisher}. */
@@ -2800,7 +3079,9 @@ public final class IncrementalBuildService implements Disposable {
 
     /** Publishes this pass's diagnostics to the Problems view; see {@link DiagnosticsPublisher}. */
     private void reportProjectViewProblems() {
-        publisher.reportProjectViewProblems();
+        // Off the compile thread, coalesced: a pass flags the publication, the uiRefresh thread does it
+        // once per quiet window (latency plan, T5).
+        uiRefresh.request(UI_WOLF);
     }
 
     private void clearProjectViewProblems(Collection<Path> only) {
@@ -2812,7 +3093,9 @@ public final class IncrementalBuildService implements Disposable {
     }
 
     private void refreshHighlighting() {
-        publisher.refreshHighlighting();
+        // The daemon restart coalesces like the Problems-view publication: passes in one window share
+        // one restart, and none of them pays for it on the compile thread (latency plan, T5).
+        uiRefresh.request(UI_HIGHLIGHTING);
     }
 
     /**
@@ -2854,8 +3137,47 @@ public final class IncrementalBuildService implements Disposable {
     }
 
     void log(String message) {
+        PassBreakdown timing = passTiming.get();
+        long startedAt = timing == null ? 0L : System.nanoTime();
         LOG.info(message);
         logService.add(message);
+        if (timing != null) {
+            timing.add(PassBreakdown.LOG, System.nanoTime() - startedAt);
+        }
+    }
+
+    /**
+     * Logs one boilerplate line of the pass — the batch header, the per-root "Compiling" and "Outputs"
+     * lines, the publish summary, the tally — which the quiet gate holds while the small pass runs and
+     * ends by printing its summary alone. Outside a quiet pass, or after the gate released, this is
+     * {@link #log}: failure detail never goes through here, so it is never held.
+     */
+    void logQuiet(String message) {
+        PassQuiet quiet = passQuiet.get();
+        if (quiet == null || !quiet.active()) {
+            log(message);
+            return;
+        }
+        quiet.hold(message);
+    }
+
+    /**
+     * Ends the small-pass gate at the pass's exit. A successful pass discards its held boilerplate and
+     * its summary line stands alone; a failed pass releases the held lines so the failure detail prints
+     * with its context. Idempotent: a pass that released mid-pass finds the gate already off.
+     */
+    private void endQuietPass(boolean ok) {
+        PassQuiet quiet = passQuiet.get();
+        if (quiet == null || !quiet.active()) {
+            return;
+        }
+        if (ok) {
+            quiet.discard();
+            return;
+        }
+        for (String line : quiet.release()) {
+            log(line);
+        }
     }
 
     void notify(String message, NotificationType type) {
@@ -2887,6 +3209,11 @@ public final class IncrementalBuildService implements Disposable {
         busConnection.disconnect();
         coordinator.shutdown();
         stop();
+        // Best-effort: whatever the debounce still holds is written before the stores are torn down.
+        persist.shutdown();
+        uiRefresh.shutdown();
+        // The wolf thread goes with them: queued mark/clear tasks die with the project.
+        publisher.shutdown();
         compilers = Map.of();
         sourceRoots = List.of();
         compiledHashes = Map.of();

@@ -37,10 +37,17 @@ import java.util.TreeMap;
  * hipster-ioc (plan step 9). It reuses the same discovery and assembly the code generator uses
  * ({@link DaggerDiscovery} + {@link GraphAssembler}), then serialises each {@link ComponentGraph}
  * instead of emitting Java: components and their wired modules, every binding (kind, scope,
- * qualifier, provider, delegate, and the types it depends on), {@code Set} multibindings with their
- * contributions, the {@code @Inject} constructor types with their constructor dependencies, which
- * bindings the accessor closure actually reaches, and the dependency cycles (strongly connected
- * components) the closure contains.
+ * qualifier, provider, delegate, and the eager and lazy types it depends on), {@code Set}
+ * multibindings with their contributions, the {@code @Inject} constructor types with their
+ * constructor dependencies, and which bindings the accessor closure actually reaches.
+ *
+ * <p>Cycles are reported per component in three views: {@code eager} — strongly connected
+ * components over eager edges only, the hard cycles Dagger itself would reject; {@code full} —
+ * strongly connected components over eager and lazy edges merged, the interdependence clusters;
+ * and {@code lazyEdgesOnCycles} — the {@code dagger.Lazy}/{@code javax.inject.Provider}/
+ * {@code jakarta.inject.Provider} parameters that sit on a full-graph cycle, i.e. the exact
+ * points where laziness is load-bearing for breaking it. Those are the migration-relevant
+ * spots for hipster-ioc's circular-dependency handling.</p>
  *
  * <p>The dump is analysis-only: unlike {@link DaggerPortGenerator} it never refuses on a divergence
  * — divergences are reported inside the JSON so the graph stays useful even when a feature is only
@@ -110,8 +117,9 @@ public final class GraphDump {
         TypeOracle oracle = oracleOf(classpath);
         DaggerDiscovery.Result discovery = DaggerDiscovery.discover(sourceRoot, oracle);
         List<ComponentGraph> graphs = GraphAssembler.assembleAll(discovery);
+        List<ComponentCycleInfo> cycleInfos = graphs.stream().map(GraphDump::cycleInfo).toList();
 
-        Map<String, Object> schema = buildSchema(sourceRoot, discovery, graphs);
+        Map<String, Object> schema = buildSchema(sourceRoot, discovery, graphs, cycleInfos);
         String json = toJson(schema, compact);
         if (out.getParent() != null) {
             Files.createDirectories(out.getParent());
@@ -121,18 +129,26 @@ public final class GraphDump {
         int bindings = 0;
         int multibindings = 0;
         int constructorTypes = 0;
-        int cycles = 0;
+        int eagerCycles = 0;
+        int fullClusters = 0;
+        int lazyBreakers = 0;
         for (ComponentGraph graph : graphs) {
             bindings += graph.bindings().size();
             multibindings += graph.multibindings().size();
             constructorTypes += graph.constructorTypes().size();
-            cycles += findCycles(dependencyGraph(graph)).size();
+        }
+        for (ComponentCycleInfo info : cycleInfos) {
+            eagerCycles += info.eagerCycles();
+            fullClusters += info.fullClusters();
+            lazyBreakers += info.lazyBreakers();
         }
         System.out.println("[graph-dump] components=" + graphs.size()
                 + " bindings=" + bindings
                 + " multibindings=" + multibindings
                 + " constructorTypes=" + constructorTypes
-                + " cycles=" + cycles
+                + " eagerCycles=" + eagerCycles
+                + " fullClusters=" + fullClusters
+                + " lazyBreakers=" + lazyBreakers
                 + " divergences=" + (discovery.divergences().size() + graphs.stream()
                         .mapToInt(g -> g.divergences().size()).sum())
                 + " out=" + out);
@@ -142,7 +158,8 @@ public final class GraphDump {
     // ---- schema ------------------------------------------------------------
 
     static Map<String, Object> buildSchema(Path sourceRoot, DaggerDiscovery.Result discovery,
-                                           List<ComponentGraph> graphs) {
+                                           List<ComponentGraph> graphs,
+                                           List<ComponentCycleInfo> cycleInfos) {
         Map<String, Object> root = new LinkedHashMap<>();
         root.put("generator", "dagger-port-tooling " + DaggerPortGenerator.VERSION);
         root.put("sourceRoot", sourceRoot.toString());
@@ -173,14 +190,8 @@ public final class GraphDump {
         root.put("divergences", divergences);
 
         Map<String, Object> cycles = new LinkedHashMap<>();
-        for (ComponentGraph graph : graphs) {
-            List<Object> componentCycles = new ArrayList<>();
-            for (List<String> scc : findCycles(dependencyGraph(graph))) {
-                componentCycles.add(scc);
-            }
-            if (!componentCycles.isEmpty()) {
-                cycles.put(graph.component().simpleName(), componentCycles);
-            }
+        for (int i = 0; i < graphs.size(); i++) {
+            cycles.put(graphs.get(i).component().simpleName(), cycleInfos.get(i).schema());
         }
         root.put("cycles", cycles);
         return root;
@@ -258,6 +269,7 @@ public final class GraphDump {
         m.put("qualifier", qualifierSchema(key));
         m.put("reached", reached);
         List<Object> dependsOn = new ArrayList<>();
+        List<Object> lazyDependsOn = new ArrayList<>();
         switch (binding) {
             case Binding.Provides provides -> {
                 m.put("kind", "provides");
@@ -268,7 +280,7 @@ public final class GraphDump {
                 m.put("provider", provider);
                 m.put("delegate", null);
                 for (ParameterSource parameter : provides.provides().parameters()) {
-                    dependsOn.add(resolvedType(parameter));
+                    addDependency(dependsOn, lazyDependsOn, parameter);
                 }
             }
             case Binding.Binds binds -> {
@@ -279,7 +291,7 @@ public final class GraphDump {
                 provider.put("method", binds.binds().name());
                 m.put("provider", provider);
                 m.put("delegate", binds.delegateKey().typeFqn());
-                dependsOn.add(binds.delegateKey().typeFqn());
+                addDependency(dependsOn, lazyDependsOn, binds.binds().parameter());
             }
             case Binding.Instance instance -> {
                 m.put("kind", "instance");
@@ -292,7 +304,15 @@ public final class GraphDump {
             }
         }
         m.put("dependsOn", dependsOn);
+        m.put("lazyDependsOn", lazyDependsOn);
         return m;
+    }
+
+    /** Splits one parameter into the eager/lazy dependency lists: a wrapper parameter depends on
+     *  its inner type only when {@code get()} is called, an unwrapped one eagerly. */
+    private static void addDependency(List<Object> dependsOn, List<Object> lazyDependsOn,
+                                      ParameterSource parameter) {
+        (parameter.wrapper() != null ? lazyDependsOn : dependsOn).add(resolvedType(parameter));
     }
 
     static Map<String, Object> multibindingSchema(Multibinding multibinding, boolean reached) {
@@ -308,10 +328,12 @@ public final class GraphDump {
             c.put("method", contribution.provides().name());
             c.put("elementsIntoSet", contribution.elementsIntoSet());
             List<Object> dependsOn = new ArrayList<>();
+            List<Object> lazyDependsOn = new ArrayList<>();
             for (ParameterSource parameter : contribution.provides().parameters()) {
-                dependsOn.add(resolvedType(parameter));
+                addDependency(dependsOn, lazyDependsOn, parameter);
             }
             c.put("dependsOn", dependsOn);
+            c.put("lazyDependsOn", lazyDependsOn);
             contributions.add(c);
         }
         m.put("contributions", contributions);
@@ -326,10 +348,12 @@ public final class GraphDump {
         m.put("singleton", inject.singleton());
         m.put("sourcePath", inject.sourcePath());
         List<Object> dependsOn = new ArrayList<>();
+        List<Object> lazyDependsOn = new ArrayList<>();
         for (ParameterSource parameter : inject.constructorParameters()) {
-            dependsOn.add(resolvedType(parameter));
+            addDependency(dependsOn, lazyDependsOn, parameter);
         }
         m.put("dependsOn", dependsOn);
+        m.put("lazyDependsOn", lazyDependsOn);
         return m;
     }
 
@@ -364,8 +388,8 @@ public final class GraphDump {
         return m;
     }
 
-    /** The type a parameter actually depends on, unwrapping Provider/Lazy-style wrappers the same
-     *  way the closure walk does. */
+    /** The type a parameter depends on, unwrapping the wrapper the same way the closure walk
+     *  does; whether that dependency is eager or lazy is {@code parameter.wrapper() != null}. */
     static String resolvedType(ParameterSource parameter) {
         return parameter.wrapperInnerTypeFqn() != null
                 ? parameter.wrapperInnerTypeFqn()
@@ -382,44 +406,120 @@ public final class GraphDump {
 
     // ---- cycles (Tarjan strongly connected components) ---------------------
 
-    /** Type-level dependency edges of one component: provider/constructor type -> the types it needs. */
-    static Map<String, Set<String>> dependencyGraph(ComponentGraph graph) {
-        Map<String, Set<String>> edges = new TreeMap<>();
+    /** The type-level dependency edges of one component, split by eagerness. */
+    record TypeEdges(Map<String, Set<String>> eager, Map<String, Map<String, String>> lazy) {
+    }
+
+    /** One component's cycle analysis: the JSON section plus the counts the summary prints. */
+    record ComponentCycleInfo(Map<String, Object> schema, int eagerCycles, int lazyBreakers,
+                              int fullClusters) {
+    }
+
+    static ComponentCycleInfo cycleInfo(ComponentGraph graph) {
+        TypeEdges edges = typeEdges(graph);
+        List<List<String>> eagerCycles = findCycles(edges.eager());
+        Map<String, Set<String>> full = fullGraph(edges);
+        List<List<String>> fullCycles = findCycles(full);
+
+        // A lazy edge sits on a cycle exactly when both endpoints live in the same multi-node
+        // cluster (or it is a self-loop): the return path then exists, and the wrapper is what
+        // keeps that path from being an eager cycle Dagger would reject.
+        Map<String, String> clusterOf = new HashMap<>();
+        for (List<String> cluster : fullCycles) {
+            if (cluster.size() > 1) {
+                for (String node : cluster) {
+                    clusterOf.put(node, cluster.get(0));
+                }
+            }
+        }
+        List<Map<String, Object>> lazyBreakers = new ArrayList<>();
+        for (Map.Entry<String, Map<String, String>> from : edges.lazy().entrySet()) {
+            for (Map.Entry<String, String> to : from.getValue().entrySet()) {
+                boolean onCycle = from.getKey().equals(to.getKey())
+                        || (clusterOf.containsKey(from.getKey())
+                        && clusterOf.get(from.getKey()).equals(clusterOf.get(to.getKey())));
+                if (onCycle) {
+                    Map<String, Object> breaker = new LinkedHashMap<>();
+                    breaker.put("from", from.getKey());
+                    breaker.put("to", to.getKey());
+                    breaker.put("wrapper", to.getValue());
+                    lazyBreakers.add(breaker);
+                }
+            }
+        }
+        lazyBreakers.sort(Comparator
+                .comparing((Map<String, Object> breaker) -> (String) breaker.get("from"))
+                .thenComparing(breaker -> (String) breaker.get("to")));
+
+        Map<String, Object> schema = new LinkedHashMap<>();
+        schema.put("eager", eagerCycles);
+        schema.put("full", fullCycles);
+        schema.put("lazyEdgesOnCycles", lazyBreakers);
+        return new ComponentCycleInfo(schema, eagerCycles.size(), lazyBreakers.size(),
+                fullCycles.size());
+    }
+
+    /** Collects every dependency edge of the component: binding key / constructor type /
+     *  multibinding element as the source, each parameter — eager, or lazy through its wrapper —
+     *  as the target. */
+    static TypeEdges typeEdges(ComponentGraph graph) {
+        TypeEdges edges = new TypeEdges(new TreeMap<>(), new TreeMap<>());
         for (Map.Entry<BindingKey, Binding> entry : graph.bindings().entrySet()) {
             String from = entry.getKey().typeFqn();
-            edges.putIfAbsent(from, new LinkedHashSet<>());
             switch (entry.getValue()) {
                 case Binding.Provides provides -> {
                     for (ParameterSource parameter : provides.provides().parameters()) {
-                        addEdge(edges, from, resolvedType(parameter));
+                        addParamEdge(edges, from, parameter);
                     }
                 }
-                case Binding.Binds binds -> addEdge(edges, from, binds.delegateKey().typeFqn());
+                case Binding.Binds binds -> addParamEdge(edges, from, binds.binds().parameter());
                 case Binding.Instance ignored -> {
                 }
             }
         }
         for (InjectSource inject : graph.constructorTypes()) {
-            edges.putIfAbsent(inject.fqn(), new LinkedHashSet<>());
             for (ParameterSource parameter : inject.constructorParameters()) {
-                addEdge(edges, inject.fqn(), resolvedType(parameter));
+                addParamEdge(edges, inject.fqn(), parameter);
             }
         }
         for (Multibinding multibinding : graph.multibindings().values()) {
             for (Multibinding.Contribution contribution : multibinding.contributions()) {
                 String element = contribution.provides().returnTypeFqn();
-                edges.putIfAbsent(element, new LinkedHashSet<>());
                 for (ParameterSource parameter : contribution.provides().parameters()) {
-                    addEdge(edges, element, resolvedType(parameter));
+                    addParamEdge(edges, element, parameter);
                 }
             }
         }
         return edges;
     }
 
-    private static void addEdge(Map<String, Set<String>> edges, String from, String to) {
-        edges.computeIfAbsent(from, k -> new LinkedHashSet<>()).add(to);
-        edges.putIfAbsent(to, new LinkedHashSet<>());
+    private static void addParamEdge(TypeEdges edges, String from, ParameterSource parameter) {
+        String to = resolvedType(parameter);
+        if (parameter.wrapper() != null) {
+            edges.lazy().computeIfAbsent(from, k -> new TreeMap<>()).put(to, parameter.wrapper());
+            edges.lazy().computeIfAbsent(to, k -> new TreeMap<>());
+        } else {
+            edges.eager().computeIfAbsent(from, k -> new LinkedHashSet<>()).add(to);
+            edges.eager().computeIfAbsent(to, k -> new LinkedHashSet<>());
+        }
+    }
+
+    /** Eager and lazy edges merged — the dependency structure as written. */
+    static Map<String, Set<String>> fullGraph(TypeEdges edges) {
+        Map<String, Set<String>> full = new TreeMap<>();
+        for (String node : edges.eager().keySet()) {
+            full.put(node, new LinkedHashSet<>());
+        }
+        for (String node : edges.lazy().keySet()) {
+            full.putIfAbsent(node, new LinkedHashSet<>());
+        }
+        for (Map.Entry<String, Set<String>> entry : edges.eager().entrySet()) {
+            full.get(entry.getKey()).addAll(entry.getValue());
+        }
+        for (Map.Entry<String, Map<String, String>> entry : edges.lazy().entrySet()) {
+            full.get(entry.getKey()).addAll(entry.getValue().keySet());
+        }
+        return full;
     }
 
     /** Strongly connected components with more than one node (real cycles), plus self-loops. */
