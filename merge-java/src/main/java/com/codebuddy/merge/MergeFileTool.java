@@ -7,6 +7,7 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import com.codebuddy.merge.jetbrains.text.ComparisonPolicy;
+import com.codebuddy.merge.jetbrains.text.TextCompare;
 
 import java.nio.file.Path;
 import java.time.Instant;
@@ -95,6 +96,15 @@ public final class MergeFileTool {
         APPLIED_AUTO,
         /** Both sides were identical, so either one replaced the block. */
         APPLIED_IDENTICAL_SIDES,
+        /** <b>Applied by the indent rule</b> (quality plan Phase 4, decision D1): the two sides differ only in
+         *  indentation — the same code under the run's comparison policy — so the block is replaced by the
+         *  text of the side that re-indented, preserving the formatting change instead of flattening it back.
+         *
+         *  <p>Distinct from {@link #APPLIED_IDENTICAL_SIDES} because the sides are not byte-identical: the
+         *  comparison that decided there was nothing to decide is a lenient one here, and the explanation
+         *  says which side's text stands and why (including the tie-break when both sides re-indented
+         *  differently, or the base is unknown and the re-indenting side cannot be told). */
+        APPLIED_REINDENTED_SIDE,
         /** A decision recorded on an earlier run replaced the block (opt-in). */
         APPLIED_RECORDED_DECISION,
         /** Markers kept: a resolver produced an answer a human must confirm. */
@@ -145,6 +155,7 @@ public final class MergeFileTool {
         boolean applied() {
             return outcome == Outcome.APPLIED_AUTO
                 || outcome == Outcome.APPLIED_IDENTICAL_SIDES
+                || outcome == Outcome.APPLIED_REINDENTED_SIDE
                 || outcome == Outcome.APPLIED_RECORDED_DECISION;
         }
 
@@ -805,6 +816,33 @@ public final class MergeFileTool {
                     "Both sides of the block are identical, so either one is the answer.",
                     block.ours(), false, resolutions);
             }
+            if (sidesAgreeUnderPolicy(block.ours(), block.theirs(), policy)) {
+                // The indent rule (quality plan Phase 4, decision D1): the comparison that decided
+                // there was nothing to decide is a lenient one, and the merged text is still one
+                // side's text — the rule makes the side that re-indented the side whose text
+                // stands, so the formatting change is preserved rather than flattened back. Under
+                // DEFAULT the two sides cannot agree while differing, so this branch is exactly
+                // the lenient-policy case.
+                String text;
+                String who;
+                if (block.hasBase() && block.ours().equals(block.base())) {
+                    text = block.theirs();
+                    who = "branch 2 re-indented";
+                } else if (block.hasBase() && block.theirs().equals(block.base())) {
+                    text = block.ours();
+                    who = "branch 1 re-indented";
+                } else {
+                    text = block.ours();
+                    who = block.hasBase()
+                        ? "both sides re-indented differently, so branch 1's text stands (the tie-break)"
+                        : "the base is unknown, so the side that re-indented cannot be told; "
+                            + "branch 1's text stands (the tie-break)";
+                }
+                return new BlockDecision(Outcome.APPLIED_REINDENTED_SIDE, null,
+                    "The sides differ only in indentation, which " + policy + " ignores; " + who
+                        + ", so its text is the answer.",
+                    text, false, resolutions);
+            }
             return new BlockDecision(Outcome.LEFT_UNCLASSIFIED, ConflictType.UNCLASSIFIED_TEXT,
                 "The sides differ but detection recognised no conflict type; the block needs "
                     + "a resolver that understands this shape.",
@@ -1289,6 +1327,17 @@ public final class MergeFileTool {
         Set<String> resolvedLines = Reliability.normalisedLines(resolved);
         return coversSide(resolvedLines, block.ours(), resolution.getType())
             && coversSide(resolvedLines, block.theirs(), resolution.getType());
+    }
+
+    /**
+     * True when the two sides are the same code under the run's comparison policy — the
+     * precondition of the indent rule (decision D1). Under {@link ComparisonPolicy#DEFAULT}
+     * this is byte equality, which the caller above already handled, so the rule only ever
+     * fires for a lenient policy: the sides differ raw and agree normalized.
+     */
+    private static boolean sidesAgreeUnderPolicy(String ours, String theirs,
+                                                 ComparisonPolicy policy) {
+        return TextCompare.compareLines(ours, theirs, policy).isEmpty();
     }
 
     private static boolean coversSide(Set<String> resolvedLines, String side, ConflictType type) {

@@ -93,6 +93,24 @@ class ConstantAddConflictResolverTest extends AbstractResolverTest {
     //#endregion
 
     @Test
+    @DisplayName("the union emits each shared line once — the concatenation repeated them")
+    void unionDoesNotRepeatSharedLines() {
+        // Adjacent finding 2 of the quality plan: the union path concatenated the two sides, and
+        // both carry the base constant every side already declares, so the shared line was
+        // emitted twice — code the compiler rejects. SideUnion takes the common prefix once.
+        ConflictResolution resolution =
+            resolver.resolve(ConflictFixtures.sample(ConflictType.CONSTANT_ADD));
+
+        String merged = resolution.getResolvedCode();
+        assertEquals(1, merged.lines().filter(line -> line.contains("MAX_RETRIES")).count(),
+            "the shared base constant must appear exactly once: " + merged);
+        assertEquals(1, merged.lines().filter(line -> line.contains("TIMEOUT_MS")).count(),
+            "branch 1's addition appears once: " + merged);
+        assertEquals(1, merged.lines().filter(line -> line.contains("RETRY_DELAY_MS")).count(),
+            "branch 2's addition appears once: " + merged);
+    }
+
+    @Test
     @DisplayName("extracts constant names and their declarations")
     void extractsConstants() {
         Map<String, String> constants = ConstantAddConflictResolver.constantsIn(

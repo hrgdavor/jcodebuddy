@@ -101,21 +101,23 @@ class WhitespacePolicyTest {
         assertTrue(underDefault.stream().anyMatch(outcome -> !outcome.applied()),
             "under DEFAULT an indentation difference is a conflict: " + underDefault);
 
-        // IGNORE_WHITESPACES: the difference is formatting, so no detector may call it a conflict.
+        // IGNORE_WHITESPACES (and TRIM — the tool's default, and the library default since Phase 4):
+        // the difference is formatting, so no detector calls it a conflict, and the indent rule
+        // (quality plan Phase 4, decision D1) applies the re-indenting side's text. Both sides
+        // re-indent in this vector (ours 8 spaces, theirs 12, base at column 0), so the
+        // tie-break is branch 1.
         //
-        // **What this does NOT yet assert, and why that is recorded rather than implied.** The block comes
-        // out LEFT_UNCLASSIFIED — not applied, and not *recognised* as anything. The policy reaches the
-        // content questions (is a base line kept, did a branch change content at all, where is the region)
-        // but not yet the SHAPE detectors, which ask their own line questions without it. So the honest
-        // claim today is "no conflict type is produced", not "the block applies". Closing that gap means
-        // threading the policy into every `detect*` method, which is recorded on the Progress row for 4.10
-        // rather than being quietly asserted here as if it worked.
-        assertFalse(underIgnore.stream().anyMatch(MergeFileTool.BlockOutcome::applied),
-            "nothing should be applied while the shape detectors are still policy-blind: " + underIgnore);
+        // **What changed here, and why.** This assertion used to record the block as
+        // LEFT_UNCLASSIFIED — "no conflict type is produced", not "the block applies" — because
+        // the output rule for a lenient comparison had not been decided yet. D1 decided it: the
+        // merged text is still one side's text, and the side that re-indented is the side whose
+        // text stands. The gap this test recorded is closed, and the block now comes out
+        // APPLIED_REINDENTED_SIDE, which says in its explanation which side's text stands and
+        // why. IndentRuleTest carries the full gate (one-sided re-indent, the tie-break, and
+        // the re-indent-plus-real-edit safety half).
         assertTrue(underIgnore.stream().allMatch(
-                outcome -> outcome.outcome() == MergeFileTool.Outcome.LEFT_UNCLASSIFIED
-                    || outcome.outcome() == MergeFileTool.Outcome.APPLIED_IDENTICAL_SIDES),
-            "and it is not reported as a recognised conflict: " + underIgnore);
+                outcome -> outcome.outcome() == MergeFileTool.Outcome.APPLIED_REINDENTED_SIDE),
+            "the block applies by the indent rule, and says which side's text stands: " + underIgnore);
     }
 
     // ------------------------------------------------------------------ the report names the policy

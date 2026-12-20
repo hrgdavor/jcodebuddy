@@ -81,9 +81,27 @@ public final class ConstantAddConflictResolver extends AbstractConflictResolver 
         Set<String> unionNames = new LinkedHashSet<>(branch1Constants.keySet());
         unionNames.addAll(branch2Constants.keySet());
 
+        // The union, built the verified way. Adjacent finding 2 of the quality plan: this path
+        // used to concatenate the two sides, and both carry the context around the change — the
+        // base constant every side already declares — so the shared lines were emitted twice and
+        // the result did not compile. SideUnion takes the common prefix once, appends each
+        // side's remainder, and refuses the union when a member would repeat; a refused union is
+        // a human's decision, never code that silently does not compile.
+        String merged = SideUnion.of(conflict.getBranch1Code(), conflict.getBranch2Code());
+        if (merged == null) {
+            return reviewResolution(conflict, ConflictResolution.ResolutionStrategy.MANUAL)
+                .kind(ConflictResolution.ResolutionKind.MANUAL)
+                .resolvedCode(ConflictResolution.MANUAL_MARKER)
+                .explanation("Keeping both constant additions cannot be shown to compile: the "
+                    + "two sides share a declaration past their common prefix, so the union "
+                    + "would repeat it.")
+                .alternativePaths(describeOptions(conflict))
+                .build();
+        }
+
         // Identical name and value on both sides is a duplicate, not a conflict.
         return autoResolution(conflict, ConflictResolution.ResolutionStrategy.KEEP_BOTH)
-            .resolvedCode(conflict.getBranch1Code() + "\n" + conflict.getBranch2Code())
+            .resolvedCode(merged)
             .explanation("Merged " + unionNames.size() + " constant(s) from both branches"
                 + (sharedNames.isEmpty() ? ""
                     : " (" + sharedNames.size() + " defined identically on both sides)")

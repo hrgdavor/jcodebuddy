@@ -58,6 +58,10 @@ public class MergeConflictResolver {
      * an answer on the channel, and a policy in the report, that describe two different comparisons of the same three
      * sides. Measured before this existed: a run under `IGNORE_WHITESPACES` reported `TRIM_WHITESPACES`, because
      * nothing carried the caller's choice this far.
+     *
+     * <p>The default is {@code TRIM_WHITESPACES}, not {@code DEFAULT} (quality plan Phase 4, decision D2): a
+     * re-indent is not a change, and the library entry points now read that the way the tool and the detection
+     * already did. A caller who wants whitespace to be content sets {@code DEFAULT} explicitly.
      */
     private final ComparisonPolicy whitespacePolicy;
 
@@ -73,7 +77,7 @@ public class MergeConflictResolver {
         private boolean inMemoryOnly;
         private ResolutionVerifier verifier;
         private TypeContext typeContext;
-        private ComparisonPolicy whitespacePolicy = ComparisonPolicy.DEFAULT;
+        private ComparisonPolicy whitespacePolicy = ComparisonPolicy.TRIM_WHITESPACES;
 
         /**
          * Name of the branch whose history is being resolved, used as the
@@ -153,11 +157,16 @@ public class MergeConflictResolver {
      * The comparison policy this run resolves under (plan step 4.10), so an offered answer is composed under the
      * same policy the caller detected and will report under.
      *
-     * <p>Default {@link ComparisonPolicy#DEFAULT}, the strictest: a caller that never says otherwise gets the
-     * comparison that treats whitespace as content, and one that chooses a lenient policy says so once, here.
+     * <p>Default {@link ComparisonPolicy#TRIM_WHITESPACES} since quality plan Phase 4 (decision D2): a re-indent
+     * is not a change, and the library entry points now read that the way {@code MergeFileTool} and the
+     * detection service always did. A caller that wants whitespace to be content says so once, here, with
+     * {@link ComparisonPolicy#DEFAULT}; {@link ComparisonPolicy#IGNORE_WHITESPACES} stays opt-in for the same
+     * reason the policy's javadoc gives — ignoring interior whitespace joins two different expressions.
      */
     public Builder setWhitespacePolicy(ComparisonPolicy whitespacePolicy) {
-        this.whitespacePolicy = whitespacePolicy == null ? ComparisonPolicy.DEFAULT : whitespacePolicy;
+        this.whitespacePolicy = whitespacePolicy == null
+            ? ComparisonPolicy.TRIM_WHITESPACES
+            : whitespacePolicy;
         return this;
     }
 
@@ -299,7 +308,12 @@ public class MergeConflictResolver {
         this.verifier = verifier;
         this.typeContext = typeContext;
         this.proposer = proposer;
-        this.whitespacePolicy = whitespacePolicy == null ? ComparisonPolicy.DEFAULT : whitespacePolicy;
+        // A null policy means "never set", so it takes the module-wide default (D2), not the
+        // strict one: the test-only convenience constructors above pass DEFAULT explicitly when
+        // they want it.
+        this.whitespacePolicy = whitespacePolicy == null
+            ? ComparisonPolicy.TRIM_WHITESPACES
+            : whitespacePolicy;
     }
 
     /**
@@ -603,7 +617,11 @@ public class MergeConflictResolver {
                                String branch1Code, String branch2Code) {
         List<Conflict> conflicts =
             detector.detect(filePath, baseCode, branch1Code, branch2Code, typeContext);
-        return new MergeReport(filePath, conflicts, resolveAll(conflicts), branchName);
+        // The report states the policy this run resolved under: after D2 that is the builder's
+        // default, and a report claiming DEFAULT while the run trimmed would describe two
+        // different comparisons of the same three sides.
+        return new MergeReport(filePath, conflicts, resolveAll(conflicts), branchName,
+            List.of(), whitespacePolicy);
     }
 
     /**
