@@ -371,9 +371,29 @@ final class ClassOutputStore {
      * <p>A source whose content did not change is normally skipped. Another compiler's output is never reported by
      * fs-meta (the watch covers source roots only), so a timestamp-only touch of such a source is the visible
      * signal: the content hash still matches, and this check asks whether the class file still does.</p>
+     *
+     * <p>The comparison table is {@link #ownClassHashes} — the in-memory map, never the persisted
+     * {@code class-hashes.tsv} re-read per pass (latency round 2, thread B). The file is a debounced mirror
+     * of this map that only this plugin writes: reading it back was ~3,000 lines of parse per pass, and the
+     * map is both complete and fresher — an identity recorded by this session's writer but not yet flushed
+     * to the file is visible here, where the file-based check read as "no expectation, not drifted" and
+     * missed a real overwrite inside the debounce window. {@link #storedClassHashes()} stays for the
+     * recovery and diagnostic paths that must read the persisted file; they are not hot passes.</p>
      */
-    boolean classOutputDrifted(Path source, Map<String, String> classHashes) {
-        IncrementalBuildService.SourceRoot root = service.rootFor(source);
+    boolean classOutputDrifted(Path source) {
+        return classOutputDrifted(service.rootFor(source), source, ownClassHashes);
+    }
+
+    /** The in-memory identity map: the drift check's comparison table; callers must not mutate it. */
+    Map<String, String> knownClassHashes() {
+        return ownClassHashes;
+    }
+
+    /**
+     * The check with the root already resolved and the comparison table injectable — the shape the tests
+     * use, since resolving a root needs the service.
+     */
+    boolean classOutputDrifted(IncrementalBuildService.SourceRoot root, Path source, Map<String, String> classHashes) {
         if (root == null) {
             return false;
         }

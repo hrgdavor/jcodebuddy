@@ -240,6 +240,11 @@ final class DiagnoseTool {
                         + "choose, so the source fails; the entries and packages are listed)",
                 List.of(), "", List.of(), "");
 
+        // 9. The level each module's build decides, and whether the class files on disk carry it. The level is
+        //    read through the same service helper the compilers were built with, so this report and the compile
+        //    cannot disagree about what was decided; the sampled class file says what the output actually is.
+        findings += compilerLevels(report);
+
         Path reportFile = service.cacheDir().resolve("diagnose-" + LocalDateTime.now()
                 .format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")) + ".txt");
         try {
@@ -621,6 +626,75 @@ final class DiagnoseTool {
             }
         }
         return findings;
+    }
+
+    /**
+     * The compiler level report: the project's own decided level, every module's, and — per module — whether the
+     * class files on disk carry the version the build decided. A module whose POM chain states no level falls back
+     * to the reactor default, and the line says so; a mismatch between the decided version and the output's is a
+     * finding, because either another compiler wrote the output or the level changed after the last pass.
+     *
+     * <p>Returns how many mismatches it found. The per-module lines are the fact the reader asked for — which
+     * version this build emits for this module — and they are reported whether or not anything is wrong with them.</p>
+     */
+    private int compilerLevels(List<String> report) {
+        List<String> lines = new ArrayList<>();
+        int mismatches = 0;
+        PomCompilerLevel.Level projectLevel = service.projectRoot == null ? null
+                : PomCompilerLevel.javaLevel(service.projectRoot);
+        lines.add(service.projectRoot == null ? "project: root unknown"
+                : IncrementalBuildService.describeCompilerLevel("project", projectLevel));
+        int modules = 0;
+        for (List<IncrementalBuildService.SourceRoot> group : service.sourceGroups()) {
+            IncrementalBuildService.SourceRoot root = group.get(0);
+            modules++;
+            PomCompilerLevel.Level level = service.levelFor(group);
+            String line = IncrementalBuildService.describeCompilerLevel(
+                    (root.test() ? "TEST " : "MAIN ") + root.module().getName(), level);
+            int expected = IncrementalBuildService.classFileMajorOf(level);
+            Integer onDisk = sampleClassFileMajor(root.output());
+            if (onDisk == null) {
+                line += "; output holds no class file yet";
+            } else if (onDisk != expected) {
+                line += "; output holds class file " + onDisk + ", the build decides " + expected
+                        + " — another compiler wrote it, or the level changed after the last pass";
+                mismatches++;
+            } else {
+                line += "; output holds " + onDisk;
+            }
+            lines.add(line);
+        }
+        report.add("");
+        report.add("[compiler levels] " + (mismatches == 0 ? "ok" : mismatches + " finding(s)")
+                + " - " + modules + " module(s) + project");
+        for (String line : lines) {
+            report.add("  " + line);
+        }
+        return mismatches;
+    }
+
+    /** The class file major version of one class file in the output, or {@code null} when the output holds none yet. */
+    static Integer sampleClassFileMajor(Path output) {
+        if (!Files.isDirectory(output)) {
+            return null;
+        }
+        try (Stream<Path> walk = Files.walk(output)) {
+            Path sample = walk.filter(path -> path.toString().endsWith(".class") && Files.isRegularFile(path))
+                    .findFirst().orElse(null);
+            return sample == null ? null : classFileMajor(sample);
+        } catch (IOException unreadable) {
+            // An unreadable output contributes no sample; the decided level still stands.
+            return null;
+        }
+    }
+
+    /** The class file major version from the file's own bytes: the big-endian u2 at offset 6. */
+    static int classFileMajor(Path classFile) throws IOException {
+        byte[] bytes = Files.readAllBytes(classFile);
+        if (bytes.length < 8) {
+            throw new IOException("not a class file (too short): " + classFile);
+        }
+        return ((bytes[6] & 0xff) << 8) | (bytes[7] & 0xff);
     }
 
     private static void appendSamples(List<String> report, List<String> paths, String why) {

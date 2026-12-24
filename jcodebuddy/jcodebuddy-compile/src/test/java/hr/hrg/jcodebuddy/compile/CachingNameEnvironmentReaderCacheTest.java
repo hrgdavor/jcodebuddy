@@ -240,6 +240,127 @@ class CachingNameEnvironmentReaderCacheTest {
         assertEquals(1L, environment.readerHitCount(), "cumulative: one served-from-cache lookup");
     }
 
+    /**
+     * The profile line carries a per-step millisecond split (latency round 2, thread C): every step of
+     * the lookup path prints reached/answered as before, now with its wall time — the split the counts
+     * never had, so the dominant step of a single-file pass's finds is found by measurement. The line
+     * keeps the baseline-delta contract: read after pass N it describes pass N, the per-step nanos
+     * included. Magnitudes are what nexios-server measures; what is pinned here is the shape and the
+     * delta, on both the cold (disk read) and the warm (reader-cache hit) compile.
+     */
+    @Test
+    void theProfileLineSplitsFindTimePerStep() throws IOException {
+        Path stable = write("demo/Stable.java", """
+                package demo;
+
+                public final class Stable {
+                    public static int value() {
+                        return 1;
+                    }
+                }
+                """);
+        // Pass one writes demo/Stable.class into binDir.
+        assertCompiles(newCompiler(), stable);
+
+        CachingNameEnvironment.SharedIndex shared = new CachingNameEnvironment.SharedIndex();
+        CachingNameEnvironment environment = new CachingNameEnvironment("", binDir, shared);
+        WriteRegistry registry = new WriteRegistry();
+        environment.setWriteRegistry(registry);
+        registry.seed(binDir, "demo/Stable");
+
+        // Compile one: the bin step reads the class file — a step whose nanos must be attributable.
+        environment.beginCompile();
+        assertNotNull(environment.findType(key("demo", "Stable")), "Stable must resolve from bin/");
+        String first = environment.lookupProfile();
+        assertEveryStepCarriesMilliseconds(first);
+        assertTrue(first.contains("bin reached=1 answered=1"), first);
+
+        // Compile two: the reader cache answers. The line still splits every step — a step that costs
+        // nothing prints a zero, which is a finding — and describes this compile only.
+        environment.beginCompile();
+        assertNotNull(environment.findType(key("demo", "Stable")), "Stable must still resolve");
+        String second = environment.lookupProfile();
+        assertEveryStepCarriesMilliseconds(second);
+        assertTrue(second.contains("bin reached=1 answered=1"), second);
+        assertEquals(1L, environment.lookupProbes(),
+                "the warm pass re-read nothing: the per-step split cannot hide a second disk read");
+    }
+
+    /** Every step of the lookup path prints its reached/answered counts followed by its millisecond share. */
+    private static void assertEveryStepCarriesMilliseconds(String profile) {
+        java.util.regex.Matcher matcher = java.util.regex.Pattern
+                .compile("(source|bin|directories|jar|jdk|loader) reached=\\d+ answered=\\d+ \\(\\d+\\.\\dms\\)")
+                .matcher(profile);
+        int found = 0;
+        while (matcher.find()) {
+            found++;
+        }
+        assertEquals(6, found, "every step prints its millisecond split: " + profile);
+    }
+
+    /**
+     * memoryStats() used to walk the whole JAR index, package set and JDK type cache on every call —
+     * 153,493 indexed types measured 7.8 ms per pass inside the memoryReport stage (latency round 2,
+     * thread A), half a warm single-file pass. The counters are maintained incrementally now, so the
+     * test pins the arithmetic they replaced: the estimate stands while a pass fills no cache the
+     * estimate describes, and grows exactly when the JDK cache fills — key overhead and bytes both.
+     */
+    @Test
+    void memoryStatsTrackTheCachesWithoutWalkingThemPerCall() throws IOException {
+        Path stable = write("demo/Stable.java", """
+                package demo;
+
+                public final class Stable {
+                    public static int value() {
+                        return 1;
+                    }
+                }
+                """);
+        // Pass one writes demo/Stable.class into binDir.
+        assertCompiles(newCompiler(), stable);
+
+        CachingNameEnvironment.SharedIndex shared = new CachingNameEnvironment.SharedIndex();
+        CachingNameEnvironment environment = new CachingNameEnvironment("", binDir, shared);
+        WriteRegistry registry = new WriteRegistry();
+        environment.setWriteRegistry(registry);
+        registry.seed(binDir, "demo/Stable");
+        // The index registers the boot layer's packages; the classpath is empty, so the JAR index is not.
+        environment.index();
+
+        CompilerMemory indexed = environment.memoryStats();
+        assertTrue(indexed.estimatedBytes() > 0,
+                "the registered packages are charged: " + indexed.estimatedBytes());
+
+        // A pass resolving the same bin type fills no cache the estimate describes: the numbers stand.
+        environment.beginCompile();
+        assertNotNull(environment.findType(key("demo", "Stable")), "Stable must resolve from bin/");
+        CompilerMemory afterPass = environment.memoryStats();
+        assertEquals(indexed.estimatedBytes(), afterPass.estimatedBytes(),
+                "a bin lookup changes no index cache");
+        assertEquals(indexed.cachedJarBytes(), afterPass.cachedJarBytes());
+        assertEquals(indexed.cachedJdkBytes(), afterPass.cachedJdkBytes());
+
+        // A JDK type's bytes land in the JDK cache: the estimate grows with them — key overhead and bytes.
+        environment.beginCompile();
+        char[][] jdkPackage = {"java".toCharArray(), "util".toCharArray()};
+        assertNotNull(environment.findType("List".toCharArray(), jdkPackage),
+                "java.util.List must resolve from the boot layer");
+        CompilerMemory afterJdk = environment.memoryStats();
+        assertTrue(afterJdk.estimatedBytes() > afterPass.estimatedBytes(),
+                "the JDK cache fill is charged: " + afterPass.estimatedBytes()
+                        + " -> " + afterJdk.estimatedBytes());
+        assertTrue(afterJdk.cachedJdkBytes() > afterPass.cachedJdkBytes(),
+                "the bytes are charged too: " + afterPass.cachedJdkBytes()
+                        + " -> " + afterJdk.cachedJdkBytes());
+
+        // The same lookup again is a cache hit: nothing grows — a repeated lookup is served, uncharged.
+        environment.beginCompile();
+        assertNotNull(environment.findType("List".toCharArray(), jdkPackage));
+        CompilerMemory afterRepeat = environment.memoryStats();
+        assertEquals(afterJdk.estimatedBytes(), afterRepeat.estimatedBytes(),
+                "a repeated JDK lookup is served from the cache, uncharged");
+    }
+
     private Path write(String relativePath, String source) throws IOException {
         Path file = sourceRoot.resolve(relativePath);
         Files.createDirectories(file.getParent());

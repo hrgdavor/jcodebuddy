@@ -183,6 +183,13 @@ final class CachingNameEnvironment implements INameEnvironment, AutoCloseable {
         /** Classpath directories this build writes to; never served from a cached listing. */
         private final java.util.Set<Path> outputDirectories = java.util.concurrent.ConcurrentHashMap.newKeySet();
         /**
+         * The directory keys of {@link #outputDirectories}, rebuilt by {@code setOutputDirectories}: the
+         * declared-output question is a set lookup on the lookup path, not a walk rebuilding each key per
+         * visit (latency round 2, thread C). bin/ is deliberately not in it — binDir belongs to the
+         * environment, not to the shared index — and the environment compares its own {@code binKey} first.
+         */
+        private final java.util.Set<String> declaredOutputKeys = java.util.concurrent.ConcurrentHashMap.newKeySet();
+        /**
          * The type keys this build wrote into each output directory, and whether those directories started empty.
          * A clean build deletes every output first, so a key that is not here cannot exist: that is what removes the
          * per-lookup filesystem probe (30k probes, ~3 s of a clean build's resolve) without the stale-listing hazard
@@ -194,6 +201,14 @@ final class CachingNameEnvironment implements INameEnvironment, AutoCloseable {
         private final long[] stepReached = new long[6];
         /** How often a step produced the answer. */
         private final long[] stepAnswered = new long[6];
+        /**
+         * Where the lookup wall time goes, per step (latency round 2, thread C): the counts above say how
+         * often a step ran, the nanos say what a step cost — the split the profile line was missing, so the
+         * dominant step of a single-file pass's finds could be found by measurement instead of guessed.
+         * One clock read per step transition in {@link #findByKey}; the same single-threaded discipline as
+         * the counters beside it.
+         */
+        private final long[] stepNanos = new long[6];
         /** Lookups rescued by rewriting a nested type's compound key into its binary {@code Outer$Inner} form. */
         private long nestedRescued;
         /**
@@ -222,26 +237,48 @@ final class CachingNameEnvironment implements INameEnvironment, AutoCloseable {
             byte[] previous = jdkTypeCache.put(typeKey, bytes);
             if (previous != null) {
                 jdkBytesSize -= previous.length;
+            } else {
+                jdkIndexBytes += 48 + 2L * typeKey.length();
             }
             jdkBytesSize += bytes.length;
         }
 
-        private CompilerMemory memoryStats() {
-            long jarIndexBytes = 0;
+        /**
+         * The index's approximate heap cost, maintained incrementally instead of walked per call (latency
+         * round 2, thread A): the per-pass {@code memoryReport} stage measured 7.8 ms for the walk of
+         * 153,493 types — half a warm pass — and the index only changes while {@link #recomputeJarIndexBytes}
+         * runs (indexing) and when the package and JDK caches fill, so the counters move with those
+         * mutations and {@link #memoryStats} stays O(1). Same formula, same constants as the walk this
+         * replaced; an estimate, not a measurement.
+         */
+        private long jarIndexBytes;
+        private long packageBytes;
+        private long jdkIndexBytes;
+
+        /** Charges a package's entry cost; returns true when the package was new to the set. */
+        private boolean addPackage(String packagePath) {
+            if (packageSet.add(packagePath)) {
+                packageBytes += 40 + 2L * packagePath.length();
+                return true;
+            }
+            return false;
+        }
+
+        /** One walk of the JAR index — runs when the index is (re)built, never per pass. */
+        private void recomputeJarIndexBytes() {
+            long total = 0;
             for (Map.Entry<String, JarLocation> entry : jarTypes.entrySet()) {
-                jarIndexBytes += 48 + 2L * entry.getKey().length();
-                jarIndexBytes += 96 + 2L * entry.getValue().entryName().length();
+                total += 48 + 2L * entry.getKey().length();
+                total += 96 + 2L * entry.getValue().entryName().length();
             }
-            long packageBytes = 0;
-            for (String packageName : packageSet) {
-                packageBytes += 40 + 2L * packageName.length();
-            }
-            packageBytes += packageModules.size() * 64L;
-            long jdkIndexBytes = 0;
-            for (String typeName : jdkTypeCache.keySet()) {
-                jdkIndexBytes += 48 + 2L * typeName.length();
-            }
-            long estimated = jarBytesSize + jdkBytesSize + jarIndexBytes + packageBytes + jdkIndexBytes;
+            jarIndexBytes = total;
+        }
+
+        private CompilerMemory memoryStats() {
+            // The module→package map is filled at index time and read-only afterwards; its size is an
+            // O(1) term, charged live so the formula stays the one the per-pass walk used.
+            long estimated = jarBytesSize + jdkBytesSize + jarIndexBytes + packageBytes + jdkIndexBytes
+                    + packageModules.size() * 64L;
             return new CompilerMemory(jarTypes.size(), jarBytesSize, jdkBytesSize, estimated);
         }
 
@@ -274,18 +311,19 @@ final class CachingNameEnvironment implements INameEnvironment, AutoCloseable {
      * the index. The counters themselves stay cumulative — {@link #lookupProbes()}, {@link #readerHitCount()}
      * and friends read them as they are, and their tests assert cumulative values.
      */
-    private record CounterBaseline(long[] stepReached, long[] stepAnswered, long diskProbes, long readerHits,
-                                   long writtenCalls, long probesBin, long probesDirs, long parseNanos,
+    private record CounterBaseline(long[] stepReached, long[] stepAnswered, long[] stepNanos,
+                                   long diskProbes, long readerHits, long writtenCalls,
+                                   long probesBin, long probesDirs, long parseNanos,
                                    long nestedNanos, long nestedRescued, long dirStats, long dirListings,
                                    long dirListNanos) {
 
         static final CounterBaseline EMPTY =
-                new CounterBaseline(new long[6], new long[6], 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+                new CounterBaseline(new long[6], new long[6], new long[6], 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
 
         static CounterBaseline capture(SharedIndex s) {
-            return new CounterBaseline(s.stepReached.clone(), s.stepAnswered.clone(), s.diskProbes,
-                    s.readerHits, s.writtenCalls, s.probesBin, s.probesDirs, s.parseNanos, s.nestedNanos,
-                    s.nestedRescued, s.dirStats, s.dirListings, s.dirListNanos);
+            return new CounterBaseline(s.stepReached.clone(), s.stepAnswered.clone(), s.stepNanos.clone(),
+                    s.diskProbes, s.readerHits, s.writtenCalls, s.probesBin, s.probesDirs, s.parseNanos,
+                    s.nestedNanos, s.nestedRescued, s.dirStats, s.dirListings, s.dirListNanos);
         }
     }
 
@@ -321,6 +359,9 @@ final class CachingNameEnvironment implements INameEnvironment, AutoCloseable {
     /** The output directory of the project; also a source of already-compiled types. */
     private final Path binDir;
 
+    /** bin/'s directory key: built once, because the lookup path compares against it on every visit. */
+    private final String binKey;
+
     /** Source units of the compile in progress, keyed by internal type name. */
     private Map<String, SourceUnit> sourceUnits = Collections.emptyMap();
 
@@ -347,6 +388,7 @@ final class CachingNameEnvironment implements INameEnvironment, AutoCloseable {
 
     CachingNameEnvironment(String classpathString, Path binDir, SharedIndex shared) {
         this.binDir = Objects.requireNonNull(binDir, "binDir").toAbsolutePath().normalize();
+        this.binKey = dirKey(this.binDir);
         this.shared = Objects.requireNonNull(shared, "shared");
         String classpath = classpathString == null ? "" : classpathString;
         for (String entry : classpath.split(Pattern.quote(File.pathSeparator))) {
@@ -383,11 +425,13 @@ final class CachingNameEnvironment implements INameEnvironment, AutoCloseable {
         shared.notInClassLoader.clear();
         long startedAt = System.nanoTime();
         if (loadPersistedIndex()) {
+            shared.recomputeJarIndexBytes();
             return;
         }
         int typeCount = scanJarsInParallel();
         int packageCount = registerJdkPackages();
         savePersistedIndex();
+        shared.recomputeJarIndexBytes();
         long elapsedMillis = (System.nanoTime() - startedAt) / 1_000_000L;
         log.log(Level.DEBUG, "indexed " + typeCount + " dependency types from " + jarFiles.size()
                 + " JARs and " + packageCount + " JDK packages in " + elapsedMillis + " ms");
@@ -405,7 +449,7 @@ final class CachingNameEnvironment implements INameEnvironment, AutoCloseable {
         for (Module module : ModuleLayer.boot().modules()) {
             for (String packageName : module.getPackages()) {
                 String packagePath = packageName.replace('.', '/');
-                if (shared.packageSet.add(packagePath)) {
+                if (shared.addPackage(packagePath)) {
                     added++;
                 }
                 registerPackagePath(packagePath);
@@ -594,8 +638,11 @@ final class CachingNameEnvironment implements INameEnvironment, AutoCloseable {
         // describes nothing this index would serve.
         shared.readerSeq.clear();
         shared.outputDirectories.clear();
+        shared.declaredOutputKeys.clear();
         for (Path directory : directories) {
-            shared.outputDirectories.add(directory.toAbsolutePath().normalize());
+            Path normalized = directory.toAbsolutePath().normalize();
+            shared.outputDirectories.add(normalized);
+            shared.declaredOutputKeys.add(dirKeyCached(normalized));
         }
     }
 
@@ -789,7 +836,12 @@ final class CachingNameEnvironment implements INameEnvironment, AutoCloseable {
                 text.append(", ");
             }
             text.append(names[step]).append(" reached=").append(since(base.stepReached[step], shared.stepReached[step]))
-                    .append(" answered=").append(since(base.stepAnswered[step], shared.stepAnswered[step]));
+                    .append(" answered=").append(since(base.stepAnswered[step], shared.stepAnswered[step]))
+                    // Per-step wall time (latency round 2, thread C): one decimal of a millisecond, because
+                    // the question this split answers — which step dominates the finds — is routinely about
+                    // sub-millisecond steps, and a zero there is a finding, not an omission.
+                    .append(" (").append(String.format(java.util.Locale.ROOT, "%.1f",
+                            since(base.stepNanos[step], shared.stepNanos[step]) / 1_000_000.0)).append("ms)");
         }
         appendCosts(text, base);
         return text.append(", nestedRescued=").append(since(base.nestedRescued, shared.nestedRescued)).toString();
@@ -834,13 +886,23 @@ final class CachingNameEnvironment implements INameEnvironment, AutoCloseable {
     // ── Internal resolution ───────────────────────────────────────────────────
 
     private NameEnvironmentAnswer findByKey(String typeKey) {
+        // Per-step wall time (latency round 2, thread C): one clock read per step transition, so the
+        // measurement itself costs at most six nanoTime calls per find — a fraction of a microsecond
+        // against the ~13 µs a find costs — and every step's share is attributable, answered or
+        // fell-through. `entered` is the step's start; `now` both closes the step just left and opens
+        // the next one, so a fall-through path pays one read per step, never two.
+        long entered = System.nanoTime();
         // 1. A source unit of the current batch has the highest priority.
         shared.stepReached[0]++;
         SourceUnit sourceUnit = sourceUnits.get(typeKey);
         if (sourceUnit != null) {
             shared.stepAnswered[0]++;
+            shared.stepNanos[0] += System.nanoTime() - entered;
             return new NameEnvironmentAnswer(sourceUnit, null);
         }
+        long now = System.nanoTime();
+        shared.stepNanos[0] += now - entered;
+        entered = now;
 
         // 2. A class already compiled into bin/ — read every time on purpose, so the
         //    class file written by the previous compile is what the next one sees.
@@ -850,8 +912,12 @@ final class CachingNameEnvironment implements INameEnvironment, AutoCloseable {
         NameEnvironmentAnswer fromBin = binEmpty ? null : lookupInBinDir(typeKey);
         if (fromBin != null) {
             shared.stepAnswered[1]++;
+            shared.stepNanos[1] += System.nanoTime() - entered;
             return fromBin;
         }
+        now = System.nanoTime();
+        shared.stepNanos[1] += now - entered;
+        entered = now;
 
         // 2b. A class in a classpath directory (a module output or an exploded dependency). Each type is
         // probed against the directories once: with the reactor union that is ten directories per lookup, and
@@ -863,6 +929,7 @@ final class CachingNameEnvironment implements INameEnvironment, AutoCloseable {
                 NameEnvironmentAnswer fromDirectory = lookupInDirectory(directory, typeKey);
                 if (fromDirectory != null) {
                     shared.stepAnswered[2]++;
+                    shared.stepNanos[2] += System.nanoTime() - entered;
                     return fromDirectory;
                 }
                 found = true;
@@ -871,6 +938,9 @@ final class CachingNameEnvironment implements INameEnvironment, AutoCloseable {
                 shared.notInDirectories.add(typeKey);
             }
         }
+        now = System.nanoTime();
+        shared.stepNanos[2] += now - entered;
+        entered = now;
 
         // 3. A dependency class: read it from its JAR now, then keep it in the bounded hot cache.
         shared.stepReached[3]++;
@@ -886,7 +956,9 @@ final class CachingNameEnvironment implements INameEnvironment, AutoCloseable {
             if (jarBytes != null) {
                 shared.stepAnswered[3]++;
                 shared.answeredTypes.add(typeKey);
-                return toAnswer(jarBytes, typeKey);
+                NameEnvironmentAnswer answer = toAnswer(jarBytes, typeKey);
+                shared.stepNanos[3] += System.nanoTime() - entered;
+                return answer;
             }
         }
 
@@ -898,15 +970,24 @@ final class CachingNameEnvironment implements INameEnvironment, AutoCloseable {
         if (nestedBytes != null) {
             shared.nestedRescued++;
             shared.stepAnswered[3]++;
-            return toAnswer(nestedBytes, typeKey);
+            NameEnvironmentAnswer answer = toAnswer(nestedBytes, typeKey);
+            shared.stepNanos[3] += System.nanoTime() - entered;
+            return answer;
         }
+        now = System.nanoTime();
+        shared.stepNanos[3] += now - entered;
+        entered = now;
 
         // 4. A JDK type: the boot-layer module that owns its package serves the bytes. A package no module owns
         //    cannot be answered by a module probe, and a type already proven absent is not probed again — most
         //    lookups of a large compile are misses, and a probe costs far more than a set lookup.
+        // The cache check stays ahead of the step's reach count, as it always was: a hit is served without
+        // "reaching" the probe. Its time is step 4's, even on the hit path where stepReached stays flat.
         byte[] cachedBytes = shared.jdkTypeCache.get(typeKey);
         if (cachedBytes != null) {
-            return toAnswer(cachedBytes, typeKey);
+            NameEnvironmentAnswer answer = toAnswer(cachedBytes, typeKey);
+            shared.stepNanos[4] += System.nanoTime() - entered;
+            return answer;
         }
         shared.stepReached[4]++;
         String packagePath = packagePath(typeKey);
@@ -917,10 +998,15 @@ final class CachingNameEnvironment implements INameEnvironment, AutoCloseable {
                 registerPackage(typeKey);
                 shared.stepAnswered[4]++;
                 shared.answeredTypes.add(typeKey);
-                return toAnswer(moduleBytes, typeKey);
+                NameEnvironmentAnswer answer = toAnswer(moduleBytes, typeKey);
+                shared.stepNanos[4] += System.nanoTime() - entered;
+                return answer;
             }
             shared.notInJdk.add(typeKey);
         }
+        now = System.nanoTime();
+        shared.stepNanos[4] += now - entered;
+        entered = now;
 
         // 5. A last resort the class loaders can serve, off by default: measured on a large project it answered
         //    0 of 29,789 lookups while costing ~100 us each, because the jar index already covers the configured
@@ -933,10 +1019,14 @@ final class CachingNameEnvironment implements INameEnvironment, AutoCloseable {
                 shared.rememberJdkType(typeKey, loadedBytes);
                 registerPackage(typeKey);
                 shared.stepAnswered[5]++;
-                return toAnswer(loadedBytes, typeKey);
+                NameEnvironmentAnswer answer = toAnswer(loadedBytes, typeKey);
+                shared.stepNanos[5] += System.nanoTime() - entered;
+                return answer;
             }
             shared.notInClassLoader.add(typeKey);
         }
+        // The miss path ends here: whatever wall time remained belongs to this last step.
+        shared.stepNanos[5] += System.nanoTime() - entered;
 
         return null;
     }
@@ -1188,40 +1278,48 @@ final class CachingNameEnvironment implements INameEnvironment, AutoCloseable {
         return directory.toAbsolutePath().normalize().toString().toLowerCase(java.util.Locale.ROOT);
     }
 
-    private boolean isDeclaredOutput(Path directory) {
-        if (dirKey(directory).equals(dirKey(binDir))) {
+    /**
+     * The lookup path's directory keys, cached per Path — the same shape {@link WriteRegistry} uses for the
+     * same reason (latency round 2, thread C): every find of every compile asks the same directories, and
+     * the key is pure string work — toAbsolutePath + normalize + toString + toLowerCase, three or four
+     * allocations per call — that measured at 14.9 ms of a 31 ms warm single-file pass on nexios-server, in
+     * the directories step. The first visit builds; every visit after is a hash lookup. The cache holds only
+     * the directories the lookup path itself names — classpath entries, declared outputs, written
+     * directories — so its size is bounded by the classpath, not by the compiles.
+     */
+    private final java.util.concurrent.ConcurrentHashMap<Path, String> dirKeyCache =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    private String dirKeyCached(Path directory) {
+        return dirKeyCache.computeIfAbsent(directory, CachingNameEnvironment::dirKey);
+    }
+
+    private boolean isDeclaredOutput(String key) {
+        if (key.equals(binKey)) {
             return true;
         }
-        String key = dirKey(directory);
-        for (Path declared : shared.outputDirectories) {
-            if (dirKey(declared).equals(key)) {
-                return true;
-            }
-        }
-        return false;
+        return shared.declaredOutputKeys.contains(key);
     }
 
     /** Which probe counter a read from this directory belongs to: bin/ is its own step, every other declared
      *  output or classpath directory is a directories probe. The bin step delegates here, so without this the
      *  per-call-site counters stayed zero for every read the environment ever made. */
-    private String originOf(Path normalized) {
-        return dirKey(normalized).equals(dirKey(binDir)) ? "bin" : "dirs";
+    private String originOf(String key) {
+        return key.equals(binKey) ? "bin" : "dirs";
     }
 
-    private java.util.Set<String> writtenOf(Path directory) {
-        String key = dirKey(directory);
+    private java.util.Set<String> writtenOf(String key) {
         for (java.util.Map.Entry<Path, java.util.Set<String>> entry : shared.writtenOutputs.entrySet()) {
-            if (dirKey(entry.getKey()).equals(key)) {
+            if (dirKeyCached(entry.getKey()).equals(key)) {
                 return entry.getValue();
             }
         }
         return null;
     }
 
-    private java.util.Set<String> listedOf(Path directory) {
-        String key = dirKey(directory);
+    private java.util.Set<String> listedOf(String key) {
         for (java.util.Map.Entry<Path, java.util.Set<String>> entry : shared.directoryTypes.entrySet()) {
-            if (dirKey(entry.getKey()).equals(key)) {
+            if (dirKeyCached(entry.getKey()).equals(key)) {
                 return entry.getValue();
             }
         }
@@ -1229,14 +1327,17 @@ final class CachingNameEnvironment implements INameEnvironment, AutoCloseable {
     }
     private NameEnvironmentAnswer lookupInDirectory(Path directory, String typeKey) {
         Path normalized = directory.toAbsolutePath().normalize();
-        if (isDeclaredOutput(normalized)) {
+        // The key is built (or looked up) once per visit and shared by every question this method asks about
+        // the directory — the per-question rebuild was the measured directories-step cost (thread C).
+        String key = dirKeyCached(normalized);
+        if (isDeclaredOutput(key)) {
             // A build output: what this build wrote is known exactly, and a clean build emptied it first, so an
             // unwritten key is absent. The written set is shared by every compiler of the build, which is what makes
             // a sibling module's output safe to answer from it.
-            java.util.Set<String> written = writtenOf(normalized);
+            java.util.Set<String> written = writtenOf(key);
             if (written != null && written.contains(typeKey)) {
                 return readClassFile(directory.resolve(typeKey.replace('/', File.separatorChar) + ".class"),
-                        typeKey, originOf(normalized));
+                        typeKey, originOf(key));
             }
             // Everything the written set did not answer comes from the build's own knowledge: the registry is
             // build-wide (one per project), so it records every module's writes as they happen — and the plugin
@@ -1248,14 +1349,14 @@ final class CachingNameEnvironment implements INameEnvironment, AutoCloseable {
             // entry (the file deleted behind the build's back) costs a bounded stat miss and falls through too.
             if (registry.writtenTo(normalized, typeKey)) {
                 return readClassFile(directory.resolve(typeKey.replace('/', File.separatorChar) + ".class"),
-                        typeKey, originOf(normalized));
+                        typeKey, originOf(key));
             }
             return null;
         }
         // Not a build output: a classpath directory (the JDK, a library folder). It does not change while this
         // compile runs, so it is listed once and answered from the listing — a probe per lookup here was 226,000
         // filesystem calls in the reference project.
-        java.util.Set<String> listed = listedOf(directory);
+        java.util.Set<String> listed = listedOf(key);
         if (listed == null) {
             listed = listDirectory(directory);
         }
@@ -1377,7 +1478,7 @@ final class CachingNameEnvironment implements INameEnvironment, AutoCloseable {
             if (next < 0) {
                 next = packagePath.length();
             }
-            shared.packageSet.add(packagePath.substring(0, next));
+            shared.addPackage(packagePath.substring(0, next));
             if (next == packagePath.length()) {
                 break;
             }

@@ -127,4 +127,46 @@ public class ClassOutputStoreTest {
                 stamps.get(writtenKey).startsWith("1|"));
         assertEquals("the untouched output keeps its saved stamp", "999|999", stamps.get(untouchedKey));
     }
+
+    /**
+     * The drift check's comparison table is the store's in-memory map, never the persisted
+     * class-hashes.tsv re-read per pass (latency round 2, thread B): the file is a debounced mirror
+     * only this plugin writes, so the map is complete — identities this session's writer recorded but
+     * the file has not flushed yet are visible to the check — and fresher. The test proves the verdict
+     * with the file never written at all.
+     */
+    @Test
+    public void theDriftCheckReadsTheInMemoryStoreNotThePersistedFile() throws Exception {
+        Path root = temporary.newFolder("src").toPath();
+        Path output = temporary.newFolder("out").toPath();
+        IncrementalBuildService.SourceRoot sourceRoot =
+                new IncrementalBuildService.SourceRoot(null, root, output, false);
+        Path source = root.resolve("demo").resolve("A.java");
+        Files.createDirectories(source.getParent());
+        Files.writeString(source, "class A {}");
+        Path classFile = output.resolve("demo").resolve("A.class");
+        Files.createDirectories(classFile.getParent());
+        byte[] written = "this compiler's bytes".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        store.recordOwnClass(output, classFile, written);
+
+        // No saveOwnClassHashes() call: class-hashes.tsv does not exist, and the verdict still comes
+        // from the map the writer fed. Another tool replaced the class file — that is drift.
+        Files.writeString(classFile, "another tool's bytes");
+        assertTrue("an overwrite is drift, from the in-memory map alone",
+                store.classOutputDrifted(sourceRoot, source, store.knownClassHashes()));
+
+        // The recorded bytes are back on disk: the identity matches, no drift.
+        Files.writeString(classFile, "this compiler's bytes");
+        assertFalse("the recorded identity matches the disk again",
+                store.classOutputDrifted(sourceRoot, source, store.knownClassHashes()));
+
+        // A class the store has never seen: no expectation, and an expectation-less class is never
+        // "drifted" — the check answers only about the bytes this compiler wrote.
+        Path unknownSource = root.resolve("demo").resolve("B.java");
+        Files.writeString(unknownSource, "class B {}");
+        Path unknownClass = output.resolve("demo").resolve("B.class");
+        Files.writeString(unknownClass, "x");
+        assertFalse("no expectation, no drift verdict",
+                store.classOutputDrifted(sourceRoot, unknownSource, store.knownClassHashes()));
+    }
 }

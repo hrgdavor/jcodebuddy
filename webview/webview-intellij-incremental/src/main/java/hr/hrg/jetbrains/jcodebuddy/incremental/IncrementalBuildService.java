@@ -1410,10 +1410,11 @@ public final class IncrementalBuildService implements Disposable {
 
     /**
      * Whether the class file a source produces no longer has the bytes this compiler wrote;
-     * see {@link ClassOutputStore#classOutputDrifted(Path, Map)}.
+     * see {@link ClassOutputStore#classOutputDrifted(Path)}. The comparison table is the store's
+     * in-memory map, never the persisted file re-read per pass (latency round 2, thread B).
      */
-    private boolean classOutputDrifted(Path source, Map<String, String> classHashes) {
-        return classOutputs.classOutputDrifted(source, classHashes);
+    private boolean classOutputDrifted(Path source) {
+        return classOutputs.classOutputDrifted(source);
     }
     /** Whether a root's output directory holds too few class files for the sources it owns. */
     private boolean outputIncomplete(SourceRoot root) {
@@ -2062,13 +2063,40 @@ public final class IncrementalBuildService implements Disposable {
      * the module's own build declares, from the same POM files {@link ClasspathLock} hashes. Cached per module
      * directory, so a module's main and test groups, and every parallel chunk, share one read.
      */
-    private PomCompilerLevel.Level levelFor(List<SourceRoot> group) {
+    PomCompilerLevel.Level levelFor(List<SourceRoot> group) {
         Path moduleDirectory = moduleDirectory(group.get(0).root());
         if (moduleDirectory == null) {
             return null;
         }
         return compilerLevels.computeIfAbsent(moduleDirectory.toAbsolutePath().normalize(),
                 dir -> java.util.Optional.ofNullable(PomCompilerLevel.javaLevel(dir))).orElse(null);
+    }
+
+    /**
+     * One line of the level report: the subject, the level the build decided, its class file version, and — when
+     * the POM chain states none — the reactor default that stands in for it. The build log and Diagnose share this
+     * formatter, so the two cannot spell one decision differently.
+     */
+    static String describeCompilerLevel(String subject, PomCompilerLevel.Level level) {
+        if (level == null) {
+            int fallback = EcjIncrementalCompiler.DEFAULT_JAVA_FEATURE;
+            return subject + ": POM chain declares none -> reactor default Java " + fallback
+                    + " -> class file " + EcjIncrementalCompiler.classFileMajorVersion(fallback);
+        }
+        return subject + ": Java " + level.source()
+                + (level.target() != level.source() ? " source, " + level.target() + " target" : "")
+                + " -> class file " + EcjIncrementalCompiler.classFileMajorVersion(level.target())
+                + " (" + level.declaredBy() + ")";
+    }
+
+    /**
+     * The class file major version a level decides: the target's, or the reactor default's when the POM chain
+     * states none. The rule lives here, next to the formatter, so the report line and the on-disk comparison
+     * apply the same fallback.
+     */
+    static int classFileMajorOf(PomCompilerLevel.Level level) {
+        return EcjIncrementalCompiler.classFileMajorVersion(
+                level == null ? EcjIncrementalCompiler.DEFAULT_JAVA_FEATURE : level.target());
     }
 
     private Map<Path, EcjIncrementalCompiler> createCompilers(List<SourceRoot> roots) {
@@ -2119,6 +2147,11 @@ public final class IncrementalBuildService implements Disposable {
         Map<Path, String> groupClasspaths = new LinkedHashMap<>();
         java.util.Set<Path> lockedModules = new java.util.HashSet<>();
         boolean indexed = false;
+        // The project's own decided level — the root POM's chain — before the modules, so the base they inherit
+        // from and the default they fall back to are on the line too.
+        log(projectRoot == null
+                ? "Compiler level [project]: root unknown"
+                : describeCompilerLevel("Compiler level [project]", PomCompilerLevel.javaLevel(projectRoot)));
         for (List<SourceRoot> group : groups) {
             SourceRoot first = group.get(0);
             List<Path> sourceRoots = group.stream().map(SourceRoot::root).toList();
@@ -2166,10 +2199,7 @@ public final class IncrementalBuildService implements Disposable {
                 }
             }
             PomCompilerLevel.Level level = levelFor(group);
-            if (level != null) {
-                log("Compiler level [" + first.module().getName() + "]: Java " + level.source()
-                        + (level.target() != level.source() ? " source, " + level.target() + " target" : ""));
-            }
+            log(describeCompilerLevel("Compiler level [" + first.module().getName() + "]", level));
             // The key must cover what the index describes, not only the classpath text. A directory entry keeps its
             // path while the classes inside it change (Maven, the IDE's build, a clean rebuild), so an index keyed by
             // the path alone answers from a snapshot that no longer exists. Measured on nexios-server: after a clean
@@ -2889,16 +2919,18 @@ public final class IncrementalBuildService implements Disposable {
     }
 
     private Tally applyBatchInternal(WatchBatch batch, PassBreakdown timing, long knownAt) {
+        // The pass head is part of the changeSet stage: the batch header line used to stand before
+        // changeSetStart, unattributed (latency round 2, thread A). During a quiet pass the header is held,
+        // not logged, so what this now attributes is the string build and the hold.
+        long changeSetStart = System.nanoTime();
         logQuiet("Batch: changed=" + batch.changed() + " deleted=" + batch.deleted()
                 + (batch.overflow() ? " overflow" : ""));
         if (batch.overflow()) {
             return compileFromHashes("fs-meta overflow");
         }
-        long changeSetStart = System.nanoTime();
         Map<Path, Set<Path>> changedByRoot = new LinkedHashMap<>();
         // Class files another tool overwrote are repaired after this batch; see the drift check in the loop.
         Set<Path> drifted = new LinkedHashSet<>();
-        Map<String, String> classHashes = storedClassHashes();
         Tally tally = new Tally();
         int ignoredUnchanged = 0;
         boolean clearedDiagnostics = false;
@@ -2929,7 +2961,10 @@ public final class IncrementalBuildService implements Disposable {
                 // Same content, but did another tool replace the class file this compiler wrote? fs-meta reports
                 // source roots only, so a compiler's output never arrives as an event; a timestamp-only touch of a
                 // source whose hash did not change is the visible signal.
-                if (classOutputDrifted(file, classHashes)) {
+                // The comparison table is the store's in-memory map, never a re-read of class-hashes.tsv:
+                // the persisted file is a debounced mirror this plugin alone writes, so the map is both
+                // complete and fresher (latency round 2, thread B).
+                if (classOutputDrifted(file)) {
                     log("Source unchanged but its class file was overwritten by another compiler: " + file);
                     drifted.add(file);
                     continue;
@@ -3026,9 +3061,14 @@ public final class IncrementalBuildService implements Disposable {
                     compiler.lastPhaseTimings(), compiler.lastIoStats());
             tally.add(compiler.lastWriteStats());
             if (rootOk) {
-                rememberHashes(changed);
-                failedFiles.removeAll(changed);
-                clearProjectViewProblems(changed);
+                // Post-compile bookkeeping: the hash remembers and the Project-view clear are IDE work on the
+                // compile thread, and the view APIs can cost milliseconds; they were unattributed `other`
+                // (latency round 2, thread A). measure() nets the LOG self-charge out of the clear's log line.
+                timing.measure(PassBreakdown.POST_COMPILE, () -> {
+                    rememberHashes(changed);
+                    failedFiles.removeAll(changed);
+                    clearProjectViewProblems(changed);
+                });
             } else {
                 // The pass failed: release the held boilerplate now, so the failure detail below — the
                 // publish FAILED line and the per-diagnostic lines, which are never held — prints with
@@ -3046,15 +3086,22 @@ public final class IncrementalBuildService implements Disposable {
         long saveStart = System.nanoTime();
         saveHashes();
         timing.add(PassBreakdown.SAVE_HASHES, System.nanoTime() - saveStart);
-        logCompilerMemory("after batch compile", ranCompiler);
+        // The memory/profile diagnostic is a stage of its own: its memoryStats() walks the whole JAR index
+        // map per pass, and that walk — pure CPU, scales with the core — was the largest unattributed suspect
+        // left in `other` (latency round 2, thread A). The two log() lines inside self-charge to LOG;
+        // measure() nets them out so neither stage double-counts.
+        final EcjIncrementalCompiler reportedCompiler = ranCompiler;
+        timing.measure(PassBreakdown.MEMORY_REPORT, () -> logCompilerMemory("after batch compile", reportedCompiler));
         long highlightStart = System.nanoTime();
         refreshHighlighting();
         timing.add(PassBreakdown.REFRESH_HIGHLIGHTING, System.nanoTime() - highlightStart);
         tally.ok = success;
         logQuiet("Batch compile: " + tally.summary());
-        rememberPass("fs-meta batch", tally);
-        // The number the developer feels, on its own line: fs-meta delivered the change → the last byte this
-        // pass wrote to disk (classes, hashes, marker). The breakdown line below stays for diagnostics.
+        timing.measure(PassBreakdown.REMEMBER_PASS, () -> rememberPass("fs-meta batch", tally));
+        // The number the developer feels, on its own line: fs-meta delivered the change → the classes on disk.
+        // It is NOT the last byte of the pass any more: the hash store writes debounced off-thread (T4) and the
+        // batch marker is saved by the caller after apply() returns — both past this line (latency round 2,
+        // thread A corrected the comment, which still claimed marker). The breakdown line below stays for diagnostics.
         int classes = ranCompiler != null ? ranCompiler.lastWriteStats().classes() : 0;
         log("Change-to-disk: " + String.format(java.util.Locale.ROOT, "%.2f",
                 (System.nanoTime() - knownAt) / 1_000_000.0) + "ms (known → saved: "

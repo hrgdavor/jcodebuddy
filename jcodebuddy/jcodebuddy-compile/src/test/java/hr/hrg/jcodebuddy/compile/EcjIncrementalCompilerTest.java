@@ -625,4 +625,14 @@ class EcjIncrementalCompilerTest {
         assertFalse(java11.compile(Set.of(record)), "a record is not Java 11 syntax");
         assertFalse(java11.lastErrors().isEmpty(), "the rejection must carry a diagnostic");
     }
+
+    /** The report side of the level contract: the major version a feature number emits, the same mapping
+     *  {@link #theTargetLevelDecidesTheClassFileVersion} proves against real bytecode. */
+    @Test
+    void theClassFileMajorVersionMapsTheFeatureNumber() {
+        assertEquals(52, EcjIncrementalCompiler.classFileMajorVersion(8));
+        assertEquals(61, EcjIncrementalCompiler.classFileMajorVersion(17));
+        assertEquals(65, EcjIncrementalCompiler.classFileMajorVersion(21));
+        assertEquals(69, EcjIncrementalCompiler.classFileMajorVersion(25));
+    }
 }

@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -21,32 +22,55 @@ import java.util.regex.Pattern;
  * <p><strong>Why the POM and not the IDE's module model.</strong> The plugin's rule is to read the IDE's imported
  * model and never invoke Maven, and that rule is about the <em>classpath</em>, where the IDE has already resolved
  * correctly and a Maven lookup was measured to be both slower and wrong. The language level is a different
- * question with a different answer: the level is a property the module's build states directly in its POM
- * ({@code maven.compiler.release}, falling back to {@code source}/{@code target}), IntelliJ's import merely copies
- * it, and reading the committed XML is neither a Maven invocation nor a classpath lookup — {@code Diagnose} is
- * already allowed to read POM files. It is also the level the real {@code mvn compile} honours, which is what an
- * incremental compiler standing in for that build must reproduce. The IDE-model alternative
- * ({@code LanguageLevelUtil.getEffectiveLanguageLevel}) would drag in the Java plugin's API on the compile
- * classpath and could not be unit-tested without a platform fixture; the POM reading below is pure and tested.</p>
+ * question with a different answer: the level is a property the module's build states directly in its POM,
+ * IntelliJ's import merely copies it, and reading the committed XML is neither a Maven invocation nor a classpath
+ * lookup — {@code Diagnose} is already allowed to read POM files. It is also the level the real {@code mvn
+ * compile} honours, which is what an incremental compiler standing in for that build must reproduce. The
+ * IDE-model alternative ({@code LanguageLevelUtil.getEffectiveLanguageLevel}) would drag in the Java plugin's API
+ * on the compile classpath and could not be unit-tested without a platform fixture; the POM reading below is pure
+ * and tested.</p>
  *
- * <p><strong>What this reads, and what it deliberately does not.</strong> Only literal or ${...}-resolvable
- * properties are honoured: {@code maven.compiler.release} wins when present (it sets source, compliance and target
- * together, as {@code --release} does), otherwise {@code maven.compiler.source} with {@code maven.compiler.target}
- * for the bytecode. A property may reference another ({@code <maven.compiler.release>${java.version}</maven.compiler.release>}),
- * resolved against the chain's collected properties; a reference that stays unresolved makes the whole level
- * unresolved rather than guessed. The {@code <profiles>} section is stripped first, so a property in an inactive
- * profile cannot override the module's real level. The compiler-plugin's own {@code <configuration>}
- * ({@code <release>/<source>/<target>} inside a {@code maven-compiler-plugin} block) is <em>not</em> parsed — a
- * module that states its level only there is reported as no level and compiles at the reactor default, which is
- * the safe direction (never stricter than the build, and the same as before this reader existed).</p>
+ * <p><strong>What this reads.</strong> Both places a Maven build states the compiler level, in the order Maven
+ * itself merges them:</p>
+ * <ul>
+ *   <li>the {@code maven.compiler.*} properties — {@code maven.compiler.release}, falling back to
+ *       {@code maven.compiler.source} with {@code maven.compiler.target} for the bytecode; and</li>
+ *   <li>the {@code maven-compiler-plugin}'s own {@code <configuration>} — {@code <release>}, {@code <source>},
+ *       {@code <target>} — from a direct {@code <build><plugins>} declaration or from {@code <pluginManagement>},
+ *       in the module's POM or any parent's.</li>
+ * </ul>
+ *
+ * <p>A plugin configuration value overrides the property default for the same parameter — that is how Maven
+ * merges them — so within one parameter the nearest POM's plugin configuration wins, then the nearer POMs'
+ * properties; a direct declaration in one POM beats that POM's own {@code pluginManagement} entry. {@code
+ * maven.compiler.release} / {@code <release>} set source, compliance and target together, as {@code --release}
+ * does, and win over {@code source}/{@code target} whenever present. A property or configuration value may
+ * reference another ({@code <source>${java.version}</source>}), resolved against the chain's collected
+ * properties; a reference that stays unresolved makes that value absent rather than guessed. The
+ * {@code <profiles>} section is stripped first, so neither a property nor a configuration in an inactive profile
+ * can stand in for the module's real level — profile activation is not evaluated, which is the conservative
+ * direction: a level stated only inside a profile is missed, never wrongly applied.</p>
+ *
+ * <p>The history of the second half is the reason it exists. The first version of this reader honoured only the
+ * properties; nexios-server (2026-12-20) stated its level solely as {@code <source>${java.version}</source>} /
+ * {@code <target>${java.version}</target>} inside the compiler plugin's configuration, with {@code
+ * java.version=21} in the parent — so {@code mvn compile} built at 21 while this plugin emitted Java 25 bytecode
+ * for every module. The configuration is part of the build's stated level like any property, and reading it is
+ * what made the plugin agree with the build on that project.</p>
  */
 final class PomCompilerLevel {
 
     /**
      * The source and target feature levels a module's POMs declare. They are the same number unless a build
-     * deliberately emits older bytecode than its source level.
+     * deliberately emits older bytecode than its source level. {@code declaredBy} names the POM element the level
+     * came from — a {@code maven.compiler.*} property or the compiler plugin's configuration — so the report can
+     * say <em>why</em> a module compiles at the level it does.
      */
-    record Level(int source, int target) {
+    record Level(int source, int target, String declaredBy) {
+    }
+
+    /** One compiler plugin's stated {@code <configuration>}; a null member is a value that block does not state. */
+    private record PluginConfig(String release, String source, String target) {
     }
 
     /** The project-level properties section; {@code <profiles>} is removed before this runs, so this is the module's own. */
@@ -67,28 +91,67 @@ final class PomCompilerLevel {
     /** A property chain can reference another property in turn; this bounds the chase before giving up. */
     private static final int MAX_RESOLUTION_PASSES = 10;
 
+    private static final Pattern BUILD_BLOCK = Pattern.compile("<build>(.*?)</build>", Pattern.DOTALL);
+
+    private static final Pattern PLUGIN_MANAGEMENT =
+            Pattern.compile("<pluginManagement>(.*?)</pluginManagement>", Pattern.DOTALL);
+
+    /** One {@code <plugin>} block; plugins never nest, so the first close is this plugin's. */
+    private static final Pattern PLUGIN_BLOCK = Pattern.compile("<plugin>(.*?)</plugin>", Pattern.DOTALL);
+
+    /** The artifact that makes a {@code <plugin>} block the compiler's; groupId is usually omitted. */
+    private static final Pattern COMPILER_ARTIFACT =
+            Pattern.compile("<artifactId>\\s*maven-compiler-plugin\\s*</artifactId>");
+
+    private static final Pattern CONFIGURATION_BLOCK =
+            Pattern.compile("<configuration>(.*?)</configuration>", Pattern.DOTALL);
+
+    /** Per-execution configuration: stripped before the plugin-level one is read, so an execution's {@code
+     *  <configuration>} cannot stand in for the level the plugin states for every compile. */
+    private static final Pattern EXECUTIONS_BLOCK = Pattern.compile("<executions>.*?</executions>", Pattern.DOTALL);
+
+    private static final Pattern RELEASE_TAG = Pattern.compile("<release>\\s*([^<]*?)\\s*</release>");
+
+    private static final Pattern SOURCE_TAG = Pattern.compile("<source>\\s*([^<]*?)\\s*</source>");
+
+    private static final Pattern TARGET_TAG = Pattern.compile("<target>\\s*([^<]*?)\\s*</target>");
+
     private PomCompilerLevel() {
     }
 
     /**
      * The level the module's POM chain declares for the compiler, or {@code null} when the chain states no level
-     * this reader resolves — no {@code maven.compiler.*} property, or one whose value is not a Java version or
-     * references something not in the chain. {@code null} is the caller's cue to compile at the reactor default.
+     * this reader resolves — neither a {@code maven.compiler.*} property nor a compiler-plugin configuration
+     * value, or a value whose reference is not in the chain. {@code null} is the caller's cue to compile at the
+     * reactor default.
      *
      * @param moduleDirectory the directory holding the module's {@code pom.xml}, as {@link ClasspathLock} takes it
      */
     static Level javaLevel(Path moduleDirectory) {
-        Map<String, String> properties = collectProperties(ClasspathLock.pomFiles(moduleDirectory));
-        Integer release = feature(resolve(properties.get("maven.compiler.release"), properties));
+        List<Path> poms = ClasspathLock.pomFiles(moduleDirectory);
+        Map<String, String> properties = collectProperties(poms);
+        // Nearest POM first, so the first resolved value of a parameter is the one the build merges last.
+        List<PluginConfig> configs = pluginConfigs(poms);
+
+        String pluginRelease = firstConfigValue(configs, "release", properties);
+        String propertyRelease = nonEmpty(resolve(properties.get("maven.compiler.release"), properties));
+        Integer release = feature(firstNonNull(pluginRelease, propertyRelease));
         if (release != null) {
-            return new Level(release, release);
+            return new Level(release, release,
+                    pluginRelease != null ? "maven-compiler-plugin <release>" : "maven.compiler.release");
         }
-        Integer source = feature(resolve(properties.get("maven.compiler.source"), properties));
-        if (source != null) {
-            Integer target = feature(resolve(properties.get("maven.compiler.target"), properties));
-            return new Level(source, target != null ? target : source);
+
+        String pluginSource = firstConfigValue(configs, "source", properties);
+        String propertySource = nonEmpty(resolve(properties.get("maven.compiler.source"), properties));
+        Integer source = feature(firstNonNull(pluginSource, propertySource));
+        if (source == null) {
+            return null;
         }
-        return null;
+        String pluginTarget = firstConfigValue(configs, "target", properties);
+        String propertyTarget = nonEmpty(resolve(properties.get("maven.compiler.target"), properties));
+        Integer target = feature(firstNonNull(pluginTarget, propertyTarget));
+        String declaredBy = pluginSource != null ? "maven-compiler-plugin <source>" : "maven.compiler.source";
+        return new Level(source, target != null ? target : source, declaredBy);
     }
 
     /**
@@ -99,10 +162,8 @@ final class PomCompilerLevel {
     private static Map<String, String> collectProperties(List<Path> poms) {
         Map<String, String> merged = new LinkedHashMap<>();
         for (int index = poms.size() - 1; index >= 0; index--) {
-            String content;
-            try {
-                content = Files.readString(poms.get(index), StandardCharsets.UTF_8);
-            } catch (IOException unreadable) {
+            String content = readPom(poms.get(index));
+            if (content == null) {
                 // A POM this reader cannot read contributes nothing; the level stays whatever nearer POMs say.
                 continue;
             }
@@ -116,6 +177,110 @@ final class PomCompilerLevel {
             }
         }
         return merged;
+    }
+
+    /**
+     * The compiler plugin's {@code <configuration>} per POM in the chain, nearest first: a direct
+     * {@code <build><plugins>} declaration and the POM's {@code <pluginManagement>} entry, the direct one merged
+     * over the managed one the way Maven merges them (the direct value wins per parameter). A POM that states
+     * nothing contributes nothing.
+     */
+    private static List<PluginConfig> pluginConfigs(List<Path> poms) {
+        List<PluginConfig> configs = new ArrayList<>();
+        for (Path pom : poms) {
+            String content = readPom(pom);
+            if (content == null) {
+                continue;
+            }
+            content = PROFILES_BLOCK.matcher(content).replaceAll("");
+            Matcher build = BUILD_BLOCK.matcher(content);
+            String buildSection = build.find() ? build.group(1) : "";
+            Matcher managed = PLUGIN_MANAGEMENT.matcher(buildSection);
+            String managedSection = managed.find() ? managed.group(1) : "";
+            String directSection = managedSection.isEmpty()
+                    ? buildSection
+                    : PLUGIN_MANAGEMENT.matcher(buildSection).replaceAll("");
+            PluginConfig merged = merge(configIn(directSection), configIn(managedSection));
+            if (merged != null) {
+                configs.add(merged);
+            }
+        }
+        return configs;
+    }
+
+    /** The compiler plugin's configuration in one section, or {@code null} when the section states none. */
+    private static PluginConfig configIn(String section) {
+        PluginConfig merged = null;
+        Matcher plugin = PLUGIN_BLOCK.matcher(section);
+        while (plugin.find()) {
+            String block = plugin.group(1);
+            if (!COMPILER_ARTIFACT.matcher(block).find()) {
+                continue;
+            }
+            Matcher configuration = CONFIGURATION_BLOCK.matcher(EXECUTIONS_BLOCK.matcher(block).replaceAll(""));
+            if (!configuration.find()) {
+                continue;
+            }
+            merged = merge(merged, new PluginConfig(
+                    tag(configuration.group(1), RELEASE_TAG),
+                    tag(configuration.group(1), SOURCE_TAG),
+                    tag(configuration.group(1), TARGET_TAG)));
+        }
+        return merged;
+    }
+
+    /** One {@code <tag>} value from a configuration block, trimmed, or {@code null} when the block omits it. */
+    private static String tag(String configuration, Pattern pattern) {
+        Matcher match = pattern.matcher(configuration);
+        return match.find() ? nonEmpty(match.group(1)) : null;
+    }
+
+    /** {@code left} over {@code right} per parameter; {@code null} when both are absent, so a POM without the
+     *  plugin contributes no entry to the chain walk. */
+    private static PluginConfig merge(PluginConfig left, PluginConfig right) {
+        if (left == null) {
+            return right;
+        }
+        if (right == null) {
+            return left;
+        }
+        return new PluginConfig(
+                firstNonNull(left.release(), right.release()),
+                firstNonNull(left.source(), right.source()),
+                firstNonNull(left.target(), right.target()));
+    }
+
+    /** The first configuration, nearest first, that states {@code parameter} with a value the chain resolves. */
+    private static String firstConfigValue(List<PluginConfig> configs, String parameter,
+            Map<String, String> properties) {
+        for (PluginConfig config : configs) {
+            String raw = switch (parameter) {
+                case "release" -> config.release();
+                case "source" -> config.source();
+                default -> config.target();
+            };
+            String resolved = nonEmpty(resolve(raw, properties));
+            if (resolved != null) {
+                return resolved;
+            }
+        }
+        return null;
+    }
+
+    private static String readPom(Path pom) {
+        try {
+            return Files.readString(pom, StandardCharsets.UTF_8);
+        } catch (IOException unreadable) {
+            return null;
+        }
+    }
+
+    private static String firstNonNull(String first, String second) {
+        return first != null ? first : second;
+    }
+
+    private static String nonEmpty(String value) {
+        return value == null || value.isEmpty() ? null : value;
     }
 
     /**

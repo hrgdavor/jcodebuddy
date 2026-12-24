@@ -991,6 +991,16 @@ public final class EcjIncrementalCompiler {
         return javaFeature <= 8 ? "1." + javaFeature : String.valueOf(javaFeature);
     }
 
+    /**
+     * The class file major version a Java feature number emits: 44 plus the feature (Java 8 -> 52, Java 17 -> 61,
+     * Java 21 -> 65, Java 25 -> 69). ECJ writes this number into bytes 6-7 of every class file it emits for the
+     * target; callers that report or verify a build's decided output version use it so the report and the bytecode
+     * cannot disagree about the mapping.
+     */
+    public static int classFileMajorVersion(int javaFeature) {
+        return 44 + javaFeature;
+    }
+
     // ── Classpath helper ──────────────────────────────────────────────────────
 
     /**

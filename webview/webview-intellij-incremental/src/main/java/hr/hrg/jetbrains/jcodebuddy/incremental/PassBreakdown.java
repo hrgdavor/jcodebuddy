@@ -11,10 +11,18 @@ import java.util.Map;
  *
  * <p>The line answers the question the latency plan is built on: where does the time between "fs-meta delivered
  * the change" and "class written" actually live? Every stage the plan names is accumulated here — {@code
- * changeSet}, {@code outputIncomplete}, {@code compilerLookup}, the ECJ phases, {@code publish}, {@code
- * saveHashes}, {@code rememberStamps}, {@code reportProblems}, {@code refreshHighlighting} and {@code log} — and
- * whatever wall time no stage claims is reported as {@code other}, so the stages always tile {@code passMs}
- * instead of quietly dropping the remainder.</p>
+ * changeSet}, {@code outputIncomplete}, {@code compilerLookup}, {@code postCompile}, the ECJ phases, {@code
+ * publish}, {@code saveHashes}, {@code memoryReport}, {@code refreshHighlighting}, {@code rememberPass} and
+ * {@code log} — and whatever wall time no stage claims is reported as {@code other}, so the stages always tile
+ * {@code passMs} instead of quietly dropping the remainder.</p>
+ *
+ * <p>The last three stages came from round 2 of the latency plan (plan/latency-investigation.md, thread A),
+ * which named the unattributed {@code other} residual's suspects down to the line: {@code postCompile} is the
+ * post-compile bookkeeping inside the root loop ({@code rememberHashes} + {@code clearProjectViewProblems}),
+ * {@code memoryReport} is the {@code logCompilerMemory} diagnostic whose {@code memoryStats()} walks the whole
+ * JAR index, and {@code rememberPass} is the in-memory pass snapshot. Note the plan's fourth suspect — the
+ * batch-marker write — turned out to stand OUTSIDE the measured window: the marker is saved by the caller
+ * after {@code apply()} returns, past the Change-to-disk line.</p>
  *
  * <p>The ECJ split is the compiler's own: {@link EcjIncrementalCompiler.PhaseTimings} carries ECJ's
  * parse/resolve/analyse/generate milliseconds and {@link EcjIncrementalCompiler.IoStats#writeClassNanos()} the
@@ -31,19 +39,23 @@ final class PassBreakdown {
     static final String CHANGE_SET = "changeSet";
     static final String OUTPUT_INCOMPLETE = "outputIncomplete";
     static final String COMPILER_LOOKUP = "compilerLookup";
+    static final String POST_COMPILE = "postCompile";
     static final String PUBLISH = "publish";
     static final String SAVE_HASHES = "saveHashes";
     static final String REMEMBER_STAMPS = "rememberStamps";
     static final String REPORT_PROBLEMS = "reportProblems";
+    static final String MEMORY_REPORT = "memoryReport";
     static final String REFRESH_HIGHLIGHTING = "refreshHighlighting";
+    static final String REMEMBER_PASS = "rememberPass";
     static final String LOG = "log";
 
     /** The stage order the breakdown line prints, ECJ excluded (it prints its own split inline). */
     private static final String[] STAGE_ORDER = {
-            CHANGE_SET, OUTPUT_INCOMPLETE, COMPILER_LOOKUP,
+            CHANGE_SET, OUTPUT_INCOMPLETE, COMPILER_LOOKUP, POST_COMPILE,
     };
     private static final String[] TAIL_STAGES = {
-            PUBLISH, SAVE_HASHES, REMEMBER_STAMPS, REPORT_PROBLEMS, REFRESH_HIGHLIGHTING, LOG,
+            PUBLISH, SAVE_HASHES, REMEMBER_STAMPS, REPORT_PROBLEMS, MEMORY_REPORT,
+            REFRESH_HIGHLIGHTING, REMEMBER_PASS, LOG,
     };
 
     private final String label;
@@ -69,6 +81,24 @@ final class PassBreakdown {
     /** Adds wall time to a stage; several calls to the same stage (one per root, one per log line) accumulate. */
     void add(String stage, long nanos) {
         stages.merge(stage, nanos, Long::sum);
+    }
+
+    /**
+     * Runs {@code work} and adds its wall time to {@code stage}, net of any {@link #LOG} time the work itself
+     * charged: {@code log()} self-charges through the {@code passTiming} ThreadLocal, so a stage wrapping a
+     * logging call would otherwise count the same nanos twice — once in the stage, once in {@code LOG} — and
+     * the tiling of {@code other} would drift. The net is never negative.
+     */
+    void measure(String stage, Runnable work) {
+        long logBefore = stages.getOrDefault(LOG, 0L);
+        long startedAt = System.nanoTime();
+        try {
+            work.run();
+        } finally {
+            long wall = System.nanoTime() - startedAt;
+            long logInside = stages.getOrDefault(LOG, 0L) - logBefore;
+            stages.merge(stage, Math.max(0L, wall - logInside), Long::sum);
+        }
     }
 
     /**
