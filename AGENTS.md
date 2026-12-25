@@ -454,6 +454,13 @@ satisfiable because the artifact was being installed. Either one alone would hav
     binary as `FSMETA_BIN`, then `../fs-meta/zig-out/bin/fsmeta`, then `fsmeta` on `PATH` — never a
     machine-specific default. Where the checkout currently sits does not change daemon discovery: the compiler
     asks `roots.json` for a daemon serving the **project root**, not for a tool path.
+  - **Local links are temporary; the end goal of that work is a properly published artifact.** A `link:` specifier
+    (the root `package.json`'s `wyhash`) or a local `mvn install` from a checkout exists only while dependent
+    modules are actively developed and tested against changes that are not yet published — it is never the state
+    of record, and the end goal of each such work is to finalize with properly published artifacts: a consumer
+    names the published version (`@hrg/wyhash` on npm, `hr.hrg:wyhash` and `hr.hrg:fs-meta` on Maven Central),
+    and the link or the local install comes out. Machine-specific paths — where a checkout sits, which junction
+    points where — stay out of committed files; a comment recording them goes stale the moment the checkout moves.
 
 - **`glob` is abandoned and strictly not supported; `wildmatch` is the only wildcard syntax.** The ecosystem rule, as
   given: wildcard file matching uses git's `wildmatch` semantics as implemented by the `gitignore` project
