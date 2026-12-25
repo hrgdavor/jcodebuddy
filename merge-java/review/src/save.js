@@ -16,6 +16,13 @@
 export const DECISIONS_ENDPOINT = '/api/decisions'
 
 /**
+ * The endpoint a served page asks the server to start an analysis: the folder to review and, optionally,
+ * a classpath file. `serve.js` owns the other side of it, and the standalone file has no other side — the
+ * launcher that posts here is part of the served enhancement, never of the page's contract.
+ */
+export const ANALYZE_ENDPOINT = '/api/analyze'
+
+/**
  * Whether this document is being served rather than opened from a file.
  *
  * <p>Asked of the protocol rather than of a flag the build would have to bake in: the same `review.js` is used
@@ -75,5 +82,36 @@ export async function saveDecisions(payload, {
       ok: false,
       detail: `could not reach the server (${failure.message}); the download still works`,
     }
+  }
+}
+
+/**
+ * Ask the server to start reviewing a folder, by the same transport rule as the decisions: POST when
+ * served, and nothing at all when the page is a file — there is no server there to ask, and pretending
+ * otherwise would report an analysis that cannot happen.
+ *
+ * @param {{folder: string, classpathFile?: string}} payload what to review
+ * @returns {Promise<{ok: boolean, detail: string}>}
+ */
+export async function startReview(payload, {
+  location = globalThis.location,
+  fetchImpl = globalThis.fetch,
+} = {}) {
+  if (!isServed(location)) {
+    return { ok: false, detail: 'the page is a file: there is no server to start an analysis on' }
+  }
+  try {
+    const response = await fetchImpl(ANALYZE_ENDPOINT, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(payload),
+    })
+    const text = await response.text()
+    return {
+      ok: response.ok,
+      detail: response.ok ? text.trim() : `the server refused it (HTTP ${response.status}): ${text.trim()}`,
+    }
+  } catch (failure) {
+    return { ok: false, detail: `could not reach the server (${failure.message})` }
   }
 }

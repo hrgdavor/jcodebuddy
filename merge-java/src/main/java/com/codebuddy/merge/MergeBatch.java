@@ -258,6 +258,7 @@ public final class MergeBatch {
         int manual = 0;
         int replayed = 0;
         int clean = 0;
+        int leftover = 0;
 
         for (MergeConflictResolver.MergeReport report : reports) {
             if (report.isClean()) {
@@ -270,24 +271,35 @@ public final class MergeBatch {
             review += report.getReviewResolutions().size();
             manual += report.getManualResolutions().size();
             replayed += report.getDeferredResolutions().size();
+            // A clean report cannot carry leftovers (isClean consults them), so the count belongs to the
+            // not-clean half of the loop.
+            leftover += report.getLeftoverBlocks().size();
         }
 
         return new Summary(files, clean, conflicts, auto, applicable, review, manual, replayed,
-            dryRun);
+            dryRun, leftover);
     }
 
     /**
      * Counts across a batch, plus the files that still need attention.
+     *
+     * @param leftoverBlocks blocks a marker-carrying run left marked that detection could not classify;
+     *                       zero for a batch built from three versions, where every block becomes a
+     *                       conflict entry or an applied resolution
      */
     public record Summary(int files, int cleanFiles, int conflicts, int autoResolutions,
                           int applicableResolutions, int reviewResolutions, int manualResolutions,
-                          int replayedDecisions, boolean dryRun) {
+                          int replayedDecisions, boolean dryRun, int leftoverBlocks) {
 
         /**
          * True when nothing is left for a human.
+         *
+         * <p>The leftover count is part of the question, not an aside: a block no detector classified is
+         * left for a person exactly as a manual conflict is, and a tally that ignored it would call a
+         * marked-up file fully resolved (observed 2026-12-24 on a real merge).
          */
         public boolean isFullyResolved() {
-            return reviewResolutions == 0 && manualResolutions == 0;
+            return reviewResolutions == 0 && manualResolutions == 0 && leftoverBlocks == 0;
         }
 
         /**
@@ -304,6 +316,7 @@ public final class MergeBatch {
                 .append(" (").append(applicableResolutions).append(")\n");
             text.append("  need review:            ").append(reviewResolutions).append('\n');
             text.append("  need a human:           ").append(manualResolutions).append('\n');
+            text.append("  left unclassified:      ").append(leftoverBlocks).append('\n');
             text.append("  decisions replayed:     ").append(replayedDecisions);
             return text.toString();
         }

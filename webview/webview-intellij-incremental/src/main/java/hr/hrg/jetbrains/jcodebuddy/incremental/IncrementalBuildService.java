@@ -2146,6 +2146,20 @@ public final class IncrementalBuildService implements Disposable {
         Map<Path, EcjIncrementalCompiler> created = new LinkedHashMap<>();
         Map<Path, String> groupClasspaths = new LinkedHashMap<>();
         java.util.Set<Path> lockedModules = new java.util.HashSet<>();
+        // The reactor's modules by the artifactId their POM declares for itself: a sibling dependency the IDE
+        // resolved to an installed jar is still an in-project dependency, and the lock must name the module's
+        // build output (a root-relative reference), not a coordinate that only resolves where mvn install ran.
+        Map<String, Path> reactorModules = new LinkedHashMap<>();
+        for (List<SourceRoot> group : groups) {
+            Path directory = moduleDirectory(group.get(0).root());
+            if (directory == null) {
+                continue;
+            }
+            String artifactId = ClasspathLock.artifactId(directory.resolve("pom.xml"));
+            if (artifactId != null) {
+                reactorModules.putIfAbsent(artifactId, directory);
+            }
+        }
         boolean indexed = false;
         // The project's own decided level — the root POM's chain — before the modules, so the base they inherit
         // from and the default they fall back to are on the line too.
@@ -2188,11 +2202,16 @@ public final class IncrementalBuildService implements Disposable {
             if (moduleDirectory != null && lockedModules.add(moduleDirectory)) {
                 try {
                     // The lock is the module's own resolved classpath, not the group's compiler classpath: the latter
-                    // also carries the reactor outputs, which are not dependencies of this module.
-                    int coordinates = ClasspathLock.writeWithHashes(moduleDirectory,
-                            new ArrayList<>(classpathFor(first.module())));
-                    log("Classpath lock [" + first.module().getName() + "]: " + coordinates
-                            + " coordinate(s) in " + ClasspathLock.file(moduleDirectory));
+                    // also carries the reactor outputs, which are not dependencies of this module. The reactor the
+                    // lock names comes from the module's POM chain as well as the imported groups: a submodule
+                    // checkout imported alone still names its siblings (nexios-server, 2026-12-24).
+                    Map<String, Path> lockReactor = new LinkedHashMap<>(ClasspathLock.reactorModules(moduleDirectory));
+                    lockReactor.putAll(reactorModules);
+                    int lockEntries = ClasspathLock.writeWithHashes(moduleDirectory,
+                            new ArrayList<>(classpathFor(first.module())), projectRoot, lockReactor,
+                            ClasspathLock.siblings(moduleDirectory));
+                    log("Classpath lock [" + first.module().getName() + "]: " + lockEntries
+                            + " entries in " + ClasspathLock.file(moduleDirectory));
                 } catch (IOException failed) {
                     log("Classpath lock not written for " + first.module().getName() + ": "
                             + failed.getMessage());

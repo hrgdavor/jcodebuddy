@@ -12,9 +12,10 @@
  */
 import { test } from 'bun:test'
 import assert from 'node:assert/strict'
-import { fileStatus, runStatus } from '../src/status.js'
+import { changeSuffixes, decisionTallies, fileStatus, runStatus } from '../src/status.js'
 import { acceptBlock, acceptAllResolved } from '../src/decisions.js'
 import { blocksOf } from '../src/blocks.js'
+import { jumpEntries } from '../src/sourcePanes.js'
 
 const conflict = (type, startLine, endLine) => ({
   type,
@@ -40,6 +41,30 @@ const unanswered = (type, startLine, endLine) => ({
   ...conflict(type, startLine, endLine),
   kind: 'MANUAL',
   resolvedCode: '',
+})
+
+test('changeSuffixes marks the dropdown entry of an accepted or refused block', () => {
+  const file = {
+    filePath: 'a.java',
+    conflicts: [conflict('IMPORT_ADD', 3, 6)],
+    resolutions: [answered('IMPORT_ADD', 3, 6)],
+  }
+  const [entry] = jumpEntries(file)
+  // No decisions yet: no suffix anywhere.
+  assert.deepEqual(changeSuffixes(file, [], []), {})
+  // The block's conflict taken by identity: the entry says accepted.
+  const accepted = [{ filePath: 'a.java', conflict: file.conflicts[0], resolvedCode: 'x' }]
+  assert.deepEqual(changeSuffixes(file, accepted, []), { [entry.id]: 'accepted' })
+  // A refusal (which carries the signature, not the conflict object) says rejected.
+  const rejected = [{ filePath: 'a.java', signature: file.conflicts[0].signature }]
+  assert.deepEqual(changeSuffixes(file, [], rejected), { [entry.id]: 'rejected' })
+  // Acceptance wins over a refusal of the same block.
+  assert.deepEqual(changeSuffixes(file, accepted, rejected), { [entry.id]: 'accepted' })
+  // Another file's decision is not this block's.
+  assert.deepEqual(changeSuffixes(file, [{ filePath: 'b.java', conflict: file.conflicts[0] }], []), {})
+  // A hunk carries no suffix: a clean-merged file has no decisions to take.
+  const clean = { filePath: 'c.java', conflicts: [], resolutions: [], changes: [{ kind: 'INSERTION', oursStart: 0, oursEnd: 0, theirsStart: 0, theirsEnd: 1, oursLines: [], theirsLines: ['x'] }] }
+  assert.deepEqual(changeSuffixes(clean, accepted, rejected), {})
 })
 
 /** A report file: `conflicts` and `resolutions` are index-parallel. */
@@ -172,4 +197,46 @@ test('a file with no blocks is empty rather than an error', () => {
   assert.equal(status.blocks, 0)
   assert.equal(status.open, 0)
   assert.equal(status.finishedHere, true, 'nothing to do is finished, and it says so without claiming a merge')
+})
+
+test('a block left unclassified counts as open work, not as an empty finished file', () => {
+  // The false clean this test exists for, on the page side: an unclassified block carries NO conflict
+  // entry, so a status computed from the blocks loop alone saw nothing and called the file done while
+  // its markers were still on disk (2026-12-24, real merge: the review page showed the file as finished).
+  const left = {
+    filePath: 'src/W.java',
+    branchName: 'feature',
+    conflicts: [],
+    resolutions: [],
+    leftoverBlocks: [
+      { startLine: 10, endLine: 15, outcome: 'LEFT_UNCLASSIFIED', explanation: 'no resolver recognised this shape' },
+      { startLine: 29, endLine: 34, outcome: 'LEFT_UNCLASSIFIED', explanation: 'no resolver recognised this shape' },
+    ],
+  }
+  const status = fileStatus(left, [])
+  assert.equal(status.leftover, 2)
+  assert.equal(status.open, 2, 'the markers are still on disk and need a person')
+  assert.equal(status.total, 2)
+  assert.equal(status.finishedHere, false, 'the page must not call this file done')
+
+  // And the run total carries them, so the file list shows the work instead of hiding it.
+  const run = runStatus([left], [])
+  assert.equal(run.open, 2)
+})
+
+test('the summary rows count accepted and rejected per file, from the two lists the page holds', () => {
+  const file = { filePath: 'src/W.java' }
+  const accepted = [
+    { filePath: 'src/W.java' },
+    { filePath: 'src/W.java' },
+    { filePath: 'src/Other.java' },
+  ]
+  const rejected = [{ filePath: 'src/W.java' }]
+  assert.deepEqual(decisionTallies(file, accepted, rejected), { accepted: 2, rejected: 1 })
+  // One list absent is a complete pair, not a crash: a reviewer who refused nothing still has a row.
+  assert.deepEqual(decisionTallies(file, accepted), { accepted: 2, rejected: 0 })
+  assert.deepEqual(decisionTallies(file), { accepted: 0, rejected: 0 })
+  // A file nothing was decided on is zeros, and a missing file is zeros rather than a throw.
+  assert.deepEqual(decisionTallies({ filePath: 'src/Other.java' }, accepted, rejected), { accepted: 1, rejected: 0 })
+  assert.deepEqual(decisionTallies(undefined, accepted, rejected), { accepted: 0, rejected: 0 })
 })

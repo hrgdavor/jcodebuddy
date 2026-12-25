@@ -4,7 +4,9 @@ package com.codebuddy.merge;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -24,6 +26,7 @@ public final class FixPath {
     private final String justification;
     private final String impact;
     private final String recommended;
+    private final Map<String, String> optionCodes;
 
     private FixPath(Builder builder) {
         this.conflictType = builder.conflictType;
@@ -33,6 +36,7 @@ public final class FixPath {
         this.justification = builder.justification;
         this.impact = builder.impact;
         this.recommended = builder.recommended;
+        this.optionCodes = Collections.unmodifiableMap(new LinkedHashMap<>(builder.optionCodes));
     }
 
     /**
@@ -92,6 +96,24 @@ public final class FixPath {
         return recommended != null && !recommended.isBlank();
     }
 
+    /**
+     * The code choosing {@code option} would apply, or {@code null} when the code is not derivable.
+     *
+     * <p>A fix path's single {@link #getSuggested()} covers the proposal channel; the options are the
+     * reviewer's own choices, and an option whose code is known ("Apply branch 1" is branch 1's text,
+     * "Keep the union of members" is the deduplicated union) should fill the editor with it so choosing
+     * is a decision rather than a transcription of a side out of a {@code <pre>} block. Options whose
+     * answer a reviewer must write ("Merge member by member", "Rewrite by hand") carry no entry.
+     */
+    public String getOptionCode(String option) {
+        return optionCodes.get(option);
+    }
+
+    /** The derivable option codes, in declaration order; never {@code null}, possibly empty. */
+    public Map<String, String> getOptionCodes() {
+        return optionCodes;
+    }
+
     @Override
     public boolean equals(Object o) {
         if (this == o) {
@@ -105,12 +127,14 @@ public final class FixPath {
             && options.equals(other.options)
             && Objects.equals(justification, other.justification)
             && Objects.equals(impact, other.impact)
-            && Objects.equals(recommended, other.recommended);
+            && Objects.equals(recommended, other.recommended)
+            && optionCodes.equals(other.optionCodes);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(conflictType, description, options, justification, impact, recommended);
+        return Objects.hash(conflictType, description, options, justification, impact, recommended,
+            optionCodes);
     }
 
     @Override
@@ -133,6 +157,7 @@ public final class FixPath {
         private String justification = "";
         private String impact = "";
         private String recommended;
+        private final Map<String, String> optionCodes = new LinkedHashMap<>();
 
         public Builder conflictType(ConflictType conflictType) {
             this.conflictType = conflictType;
@@ -173,6 +198,17 @@ public final class FixPath {
 
         public Builder recommended(String recommended) {
             this.recommended = recommended;
+            return this;
+        }
+
+        /**
+         * The code {@code option} fills the editor with when chosen. An option without an entry is one
+         * whose answer the reviewer writes.
+         */
+        public Builder optionCode(String option, String code) {
+            if (option != null && code != null) {
+                this.optionCodes.put(option, code);
+            }
             return this;
         }
 

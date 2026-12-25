@@ -122,7 +122,11 @@ export function fixPathOptions(resolution) {
  */
 export function codeForOption(resolution, option) {
   const carrier = (resolution.fixPaths ?? []).find((fixPath) => (fixPath.options ?? []).includes(option))
-  return carrier?.suggestedCode || ''
+  // Per-option codes first: "Apply branch 1" knows branch 1's text even when the fix path carries no
+  // single proposal (a manual resolution has none). The fix path's suggestedCode stays as the
+  // fallback for paths that only offer a proposal. An option with neither is one the reviewer
+  // writes, and '' says so without pretending a choice was made.
+  return carrier?.optionCodes?.[option] || carrier?.suggestedCode || ''
 }
 /** Whether a resolution is one a reviewer can act on: anything not already applied automatically, or anything
  * that offers fix paths to choose between. */
@@ -180,7 +184,11 @@ export function proposedCodeFor(resolution) {
   if (suggestion) {
     return suggestion.code ?? ''
   }
-  return resolution?.resolvedCode ?? ''
+  // U2: the engine's manual marker is the ABSENCE of an answer, not one. Prefilling it into the
+  // editor made the manual card look answered — a reviewer who pressed Accept exported the 46-char
+  // marker as resolved code (observed 2026-12-24, real merge). An unanswered resolution prefills
+  // empty, and the empty box says "write the code" honestly.
+  return isResolved(resolution) ? (resolution.resolvedCode ?? '') : ''
 }
 
 /**

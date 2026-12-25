@@ -10,6 +10,7 @@ import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -122,6 +123,32 @@ class ApiIncompatibilityConflictResolverTest extends AbstractResolverTest {
         Set<String> edits = ApiIncompatibilityConflictResolver.describeBreakingEdits(conflict);
 
         assertFalse(edits.isEmpty(), "a reviewer must never be told nothing");
+    }
+    //#endregion
+
+    //#region option-codes-fill-the-editor
+    @Test
+    @DisplayName("each keep-signature option carries the side's text as its code")
+    void keepOptionsCarryTheirSide() {
+        FixPath primary = resolver
+            .getFixPaths(ConflictFixtures.sample(ConflictType.API_INCOMPATIBILITY)).get(0);
+
+        // The fixture's base is known, so all three keeps have a derivable code (A3): choosing one
+        // prefills the editor with the side it keeps instead of an empty box.
+        assertEquals(ConflictFixtures.API_INCOMPATIBILITY_BRANCH1,
+            primary.getOptionCode("Keep branch 1's signature"));
+        assertEquals(ConflictFixtures.API_INCOMPATIBILITY_BRANCH2,
+            primary.getOptionCode("Keep branch 2's signature"));
+        assertEquals(ConflictFixtures.API_INCOMPATIBILITY_BASE,
+            primary.getOptionCode("Keep the base signature"));
+
+        // Without a base, "Keep the base signature" has no derivable code — an option whose answer
+        // cannot be spelled carries no entry rather than an empty one the page would read as
+        // "apply nothing".
+        Conflict noBase = new Conflict(ConflictType.API_INCOMPATIBILITY, ConflictFixtures.FILE,
+            "no base", "", "public int process() { }", "public long process() { }");
+        assertNull(resolver.getFixPaths(noBase).get(0).getOptionCode("Keep the base signature"),
+            "an unknown base signature cannot be prefilled");
     }
     //#endregion
 

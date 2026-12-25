@@ -34,15 +34,18 @@ Both branches kept the base constant and each added a different one
 
 [../../../src/test/java/com/codebuddy/merge/ConflictFixtures.java](../../../src/test/java/com/codebuddy/merge/ConflictFixtures.java#constant-add-sample)
 ```java
+    //#region constant-add-sample
     static final String CONSTANT_ADD_BASE = "static final int MAX_RETRIES = 3;";
     static final String CONSTANT_ADD_BRANCH1 = "static final int MAX_RETRIES = 3;\nstatic final int TIMEOUT_MS = 500;";
     static final String CONSTANT_ADD_BRANCH2 = "static final int MAX_RETRIES = 3;\nstatic final int RETRY_DELAY_MS = 250;";
+    //#endregion
 ```
 
 The two additions are independent, so both are kept automatically:
 
 [../../../src/test/java/com/codebuddy/merge/ConstantAddConflictResolverTest.java](../../../src/test/java/com/codebuddy/merge/ConstantAddConflictResolverTest.java#keeps-independent-constants)
 ```java
+    //#region keeps-independent-constants
     @Test
     @DisplayName("keeps constants that were added independently on each branch")
     void keepsIndependentConstants() {
@@ -53,6 +56,7 @@ The two additions are independent, so both are kept automatically:
         assertTrue(resolution.getResolvedCode().contains("TIMEOUT_MS"));
         assertTrue(resolution.getResolvedCode().contains("RETRY_DELAY_MS"));
     }
+    //#endregion
 ```
 
 ## Example: the same name with different values
@@ -63,6 +67,7 @@ twice. This escalates, and the explanation names the constant:
 
 [../../../src/test/java/com/codebuddy/merge/ConstantAddConflictResolverTest.java](../../../src/test/java/com/codebuddy/merge/ConstantAddConflictResolverTest.java#escalates-on-differing-values)
 ```java
+    //#region escalates-on-differing-values
     @Test
     @DisplayName("escalates when both branches define the same constant differently")
     void escalatesOnDifferingValues() {
@@ -79,6 +84,7 @@ twice. This escalates, and the explanation names the constant:
         assertTrue(resolution.getExplanation().contains("LIMIT"),
             "the explanation must name the offending constant: " + resolution.getExplanation());
     }
+    //#endregion
 ```
 
 ## Example: an identically-defined constant is a duplicate
@@ -88,6 +94,7 @@ conflict — it stays `AUTO`:
 
 [../../../src/test/java/com/codebuddy/merge/ConstantAddConflictResolverTest.java](../../../src/test/java/com/codebuddy/merge/ConstantAddConflictResolverTest.java#treats-identical-definition-as-duplicate)
 ```java
+    //#region treats-identical-definition-as-duplicate
     @Test
     @DisplayName("treats an identically-defined constant as a duplicate")
     void treatsIdenticalDefinitionAsDuplicate() {
@@ -100,6 +107,7 @@ conflict — it stays `AUTO`:
         assertEquals(ConflictResolution.ResolutionKind.AUTO, resolver.resolve(conflict).getKind(),
             "identical additions need no human decision");
     }
+    //#endregion
 ```
 
 ## Example: enum members count as constants
@@ -109,6 +117,7 @@ branches extending the same enum with different members compose:
 
 [../../../src/test/java/com/codebuddy/merge/ConstantAddConflictResolverTest.java](../../../src/test/java/com/codebuddy/merge/ConstantAddConflictResolverTest.java#extracts-enum-members)
 ```java
+    //#region extracts-enum-members
     @Test
     @DisplayName("extracts enum members")
     void extractsEnumMembers() {
@@ -118,6 +127,7 @@ branches extending the same enum with different members compose:
         assertTrue(constants.containsKey("PENDING"), "was " + constants.keySet());
         assertTrue(constants.containsKey("ACTIVE"), "was " + constants.keySet());
     }
+    //#endregion
 ```
 
 ## When it declines
@@ -126,6 +136,7 @@ Sides with no constant declarations at all are not this resolver's conflict:
 
 [../../../src/test/java/com/codebuddy/merge/ConstantAddConflictResolverTest.java](../../../src/test/java/com/codebuddy/merge/ConstantAddConflictResolverTest.java#declines-when-no-constants-present)
 ```java
+    //#region declines-when-no-constants-present
     @Test
     @DisplayName("declines when neither side adds a constant")
     void declinesWhenNoConstantsPresent() {
@@ -134,6 +145,7 @@ Sides with no constant declarations at all are not this resolver's conflict:
 
         assertEquals(ConflictResolution.ResolutionKind.MANUAL, resolver.resolve(conflict).getKind());
     }
+    //#endregion
 ```
 
 ## What it emits
@@ -153,6 +165,7 @@ Sides with no constant declarations at all are not this resolver's conflict:
 
 [../../../src/test/java/com/codebuddy/merge/ConstantAddConflictResolverTest.java](../../../src/test/java/com/codebuddy/merge/ConstantAddConflictResolverTest.java#recommends-keeping-both)
 ```java
+    //#region recommends-keeping-both
     @Test
     @DisplayName("recommends keeping both when nothing collides")
     void recommendsKeepingBoth() {
@@ -160,6 +173,7 @@ Sides with no constant declarations at all are not this resolver's conflict:
             resolver.getFixPaths(ConflictFixtures.sample(ConflictType.CONSTANT_ADD)).get(0);
         assertEquals("Keep both", primary.getRecommended());
     }
+    //#endregion
 ```
 
 ## See also

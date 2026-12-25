@@ -7,6 +7,7 @@ import org.junit.rules.TemporaryFolder;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotEquals;
@@ -37,7 +38,7 @@ public class ClasspathLockTest {
     @Test
     public void theWrittenLockIsSortedAndIndependentOfTheClasspathOrder() throws Exception {
         Path module = temporary.newFolder("module").toPath();
-        ClasspathLock.write(module, List.of(ZETA, ALPHA, MIDDLE));
+        ClasspathLock.write(module, List.of(ZETA, ALPHA, MIDDLE), null);
         Path lock = ClasspathLock.file(module);
 
         assertEquals(List.of("com.a:alpha:2.0", "com.m:middle:3.1", "com.z:zeta:1.0"),
@@ -46,8 +47,42 @@ public class ClasspathLockTest {
 
         // A second resolution that lists the same jars in another order must produce the same bytes, which is what
         // keeps a commit of this file meaningful.
-        ClasspathLock.write(module, List.of(MIDDLE, ZETA, ALPHA));
+        ClasspathLock.write(module, List.of(MIDDLE, ZETA, ALPHA), null);
         assertEquals(firstWrite, Files.readString(lock));
+    }
+
+    @Test
+    public void projectSubmoduleDependenciesLeaveTheLockAsRelativeReferences() throws Exception {
+        // Observed 2026-12-24: a lock of bare coordinates left a runner outside the IDE unable to rebuild the
+        // module's classpath — the sibling modules' build outputs, the entries type resolution actually needs,
+        // were the ones the writer dropped. They leave the file as references relative to the project root,
+        // in one sorted list with the coordinates, so the committed bytes stay stable.
+        Path root = temporary.newFolder("project").toPath();
+        Path module = Files.createDirectories(root.resolve("modules").resolve("campaign"));
+        Path api = Files.createDirectories(root.resolve("modules").resolve("api"));
+        Path sibling = Files.createDirectories(api.resolve("target").resolve("classes"));
+        Path own = Files.createDirectories(module.resolve("target").resolve("classes"));
+        Path outside = temporary.newFolder("sdk").toPath().resolve("classes");
+        // A sibling the IDE resolved to an installed jar: a coordinate, but an in-project one.
+        String apiJar = "/home/u/.m2/repository/com/a/api/2.0/api-2.0.jar";
+        Map<String, Path> reactor = Map.of("api", api);
+
+        assertEquals("the sibling's build output as a root-relative reference",
+                List.of("modules/api/target/classes"),
+                ClasspathLock.lines(module, List.of(sibling.toString()), root, reactor));
+        assertEquals("an installed jar of a reactor module is the module's build output, not a coordinate",
+                List.of("modules/api/target/classes"),
+                ClasspathLock.lines(module, List.of(apiJar), root, reactor));
+        assertEquals("without the reactor map the coordinate stands, as it always has",
+                List.of("com.a:api:2.0"),
+                ClasspathLock.lines(module, List.of(apiJar), root, Map.of()));
+
+        ClasspathLock.write(module, List.of(ZETA, sibling.toString(), apiJar, own.toString(), outside.toString()),
+                root, reactor);
+        assertEquals("the sibling and its installed jar are one reference; the module's own output and anything "
+                        + "outside the project stay out; coordinates and references share one sorted list",
+                List.of("com.z:zeta:1.0", "modules/api/target/classes"),
+                Files.readAllLines(ClasspathLock.file(module)));
     }
 
     @Test
@@ -107,11 +142,91 @@ public class ClasspathLockTest {
     public void writeWithHashesWritesTheLockAndItsCompanion() throws Exception {
         Path module = temporary.newFolder("mod").toPath();
         Files.writeString(module.resolve("pom.xml"), "<project/>");
-        int entries = ClasspathLock.writeWithHashes(module, List.of(ALPHA, MIDDLE));
+        int entries = ClasspathLock.writeWithHashes(module, List.of(ALPHA, MIDDLE), null);
         assertEquals(2, entries);
         assertEquals(List.of("com.a:alpha:2.0", "com.m:middle:3.1"),
                 Files.readAllLines(ClasspathLock.file(module)));
         assertTrue(Files.isRegularFile(ClasspathLock.hashFile(module)));
         assertEquals(ClasspathLock.pomHashes(module), Files.readString(ClasspathLock.hashFile(module)));
+    }
+
+    @Test
+    public void aSubmoduleCheckoutLearnsItsSiblingsFromThePomChain() throws Exception {
+        // Observed 2026-12-24: nexios-server opened alone — the IDE imported one module, its aggregator sits in
+        // modules_parent/ and the siblings under modules/. The lock must still name the siblings, and the POM
+        // chain says where they are: the module's <parent> relativePath leads to the aggregator, whose
+        // <modules> list — relative to the aggregator's directory — names them.
+        Path server = temporary.newFolder("nexios-server").toPath().toAbsolutePath().normalize();
+        Path aggregator = Files.createDirectories(server.resolve("modules_parent"));
+        Path api = Files.createDirectories(server.resolve("modules").resolve("api"));
+        Files.writeString(server.resolve("pom.xml"),
+                "<project><parent><relativePath>modules_parent/pom.xml</relativePath></parent>"
+                        + "<artifactId>nexios-server</artifactId></project>\n");
+        Files.writeString(aggregator.resolve("pom.xml"),
+                "<project><artifactId>nexios-app</artifactId><modules>"
+                        + "<module>../pom.xml</module><module>../modules/api</module></modules></project>\n");
+        Files.writeString(api.resolve("pom.xml"),
+                "<project><artifactId>nexios-api</artifactId></project>\n");
+
+        assertEquals("the reactor is the aggregator's <modules>, relative to the aggregator's directory",
+                Map.of("nexios-server", server, "nexios-app", aggregator, "nexios-api", api),
+                ClasspathLock.reactorModules(server));
+
+        String apiJar = "/home/u/.m2/repository/com/hrg/ucc/nexios-api/1.0-SNAPSHOT/nexios-api-1.0-SNAPSHOT.jar";
+        assertEquals("the sibling jar leaves as the sibling's build output, root-relative",
+                List.of("modules/api/target/classes"),
+                ClasspathLock.lines(server, List.of(apiJar), server, ClasspathLock.reactorModules(server)));
+    }
+
+    @Test
+    public void thePomPropertyOverridesSiblingsToCoordinates() throws Exception {
+        // The default can be overridden per module: jcodebuddy.classpath-lock.siblings=coordinate in the module's
+        // or an inherited POM's <properties> makes in-project deps leave the lock as coordinates like every
+        // other dependency — the shape a runner that installs the reactor itself expects.
+        Path server = temporary.newFolder("server").toPath().toAbsolutePath().normalize();
+        Path aggregator = Files.createDirectories(server.resolve("modules_parent"));
+        Path api = Files.createDirectories(server.resolve("modules").resolve("api"));
+        String property = "<properties><jcodebuddy.classpath-lock.siblings>coordinate</jcodebuddy.classpath-lock.siblings></properties>";
+        Files.writeString(aggregator.resolve("pom.xml"),
+                "<project><groupId>com.hrg.ucc</groupId><version>1.0-SNAPSHOT</version>"
+                        + "<artifactId>nexios-app</artifactId><modules>"
+                        + "<module>../modules/api</module></modules></project>\n");
+        Files.writeString(server.resolve("pom.xml"),
+                "<project><parent><relativePath>modules_parent/pom.xml</relativePath></parent>"
+                        + "<artifactId>nexios-server</artifactId>" + property + "</project>\n");
+        Files.writeString(api.resolve("pom.xml"),
+                "<project><parent><relativePath>../../pom.xml</relativePath></parent>"
+                        + "<artifactId>nexios-api</artifactId></project>\n");
+        assertEquals("the property is read from the module's POM", ClasspathLock.Siblings.COORDINATE,
+                ClasspathLock.siblings(server));
+
+        String apiJar = "/home/u/.m2/repository/com/hrg/ucc/nexios-api/1.0-SNAPSHOT/nexios-api-1.0-SNAPSHOT.jar";
+        assertEquals("the sibling jar stays a coordinate, like every other dependency",
+                List.of("com.hrg.ucc:nexios-api:1.0-SNAPSHOT"),
+                ClasspathLock.lines(server, List.of(apiJar), server, ClasspathLock.reactorModules(server),
+                        ClasspathLock.Siblings.COORDINATE));
+
+        // A sibling on the classpath as a build output directory leaves as the coordinate its POM declares,
+        // the groupId and version inherited from the parent chain when its own POM does not name them.
+        assertEquals("com.hrg.ucc:nexios-api:1.0-SNAPSHOT", ClasspathLock.moduleCoordinate(api));
+        assertEquals(List.of("com.hrg.ucc:nexios-api:1.0-SNAPSHOT"),
+                ClasspathLock.lines(server, List.of(api.resolve("target").resolve("classes").toString()), server,
+                        Map.of(), ClasspathLock.Siblings.COORDINATE));
+
+        // The default keeps the reference form, and a property the module inherits overrides too.
+        assertEquals("without the property the sibling output is a reference",
+                List.of("modules/api/target/classes"),
+                ClasspathLock.lines(server, List.of(api.resolve("target").resolve("classes").toString()), server,
+                        Map.of()));
+        Files.writeString(server.resolve("pom.xml"),
+                "<project><parent><relativePath>modules_parent/pom.xml</relativePath></parent>"
+                        + "<artifactId>nexios-server</artifactId></project>\n");
+        assertEquals(ClasspathLock.Siblings.REFERENCE, ClasspathLock.siblings(server));
+        Files.writeString(aggregator.resolve("pom.xml"),
+                "<project><groupId>com.hrg.ucc</groupId><version>1.0-SNAPSHOT</version>"
+                        + "<artifactId>nexios-app</artifactId><modules>"
+                        + "<module>../modules/api</module></modules>" + property + "</project>\n");
+        assertEquals("a property the module inherits overrides too", ClasspathLock.Siblings.COORDINATE,
+                ClasspathLock.siblings(server));
     }
 }

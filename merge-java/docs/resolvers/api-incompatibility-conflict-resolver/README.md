@@ -40,15 +40,18 @@ lines of a side):
 
 [../../../src/test/java/com/codebuddy/merge/ConflictFixtures.java](../../../src/test/java/com/codebuddy/merge/ConflictFixtures.java#api-incompatibility-sample)
 ```java
+    //#region api-incompatibility-sample
     static final String API_INCOMPATIBILITY_BASE = "public void process() throws IOException { }";
     static final String API_INCOMPATIBILITY_BRANCH1 = "public int process() { }";
     static final String API_INCOMPATIBILITY_BRANCH2 = "public long process() { }";
+    //#endregion
 ```
 
 No automatic answer, nothing applied, nothing replayed:
 
 [../../../src/test/java/com/codebuddy/merge/ApiIncompatibilityConflictResolverTest.java](../../../src/test/java/com/codebuddy/merge/ApiIncompatibilityConflictResolverTest.java#never-automatically-resolves)
 ```java
+    //#region never-automatically-resolves
     @Test
     @DisplayName("never changes a public contract automatically")
     void neverAutomaticallyResolves() {
@@ -59,12 +62,14 @@ No automatic answer, nothing applied, nothing replayed:
         assertEquals(ConflictResolution.MANUAL_MARKER, resolution.getResolvedCode());
         assertFalse(resolution.isReplayable());
     }
+    //#endregion
 ```
 
 The return-type break is named explicitly:
 
 [../../../src/test/java/com/codebuddy/merge/ApiIncompatibilityConflictResolverTest.java](../../../src/test/java/com/codebuddy/merge/ApiIncompatibilityConflictResolverTest.java#names-return-type-difference)
 ```java
+    //#region names-return-type-difference
     @Test
     @DisplayName("names the return type difference")
     void namesReturnTypeDifference() {
@@ -74,6 +79,7 @@ The return-type break is named explicitly:
         assertTrue(edits.stream().anyMatch(edit -> edit.contains("return type")),
             "the return type change must be named: " + edits);
     }
+    //#endregion
 ```
 
 ## Example: each contract element is classified
@@ -82,6 +88,7 @@ A narrowed visibility:
 
 [../../../src/test/java/com/codebuddy/merge/ApiIncompatibilityConflictResolverTest.java](../../../src/test/java/com/codebuddy/merge/ApiIncompatibilityConflictResolverTest.java#names-narrowed-visibility)
 ```java
+    //#region names-narrowed-visibility
     @Test
     @DisplayName("names a narrowed visibility")
     void namesNarrowedVisibility() {
@@ -96,12 +103,14 @@ A narrowed visibility:
         assertTrue(edits.stream().anyMatch(edit -> edit.contains("visibility")),
             "the visibility change must be named: " + edits);
     }
+    //#endregion
 ```
 
 A dropped checked exception:
 
 [../../../src/test/java/com/codebuddy/merge/ApiIncompatibilityConflictResolverTest.java](../../../src/test/java/com/codebuddy/merge/ApiIncompatibilityConflictResolverTest.java#names-dropped-exception)
 ```java
+    //#region names-dropped-exception
     @Test
     @DisplayName("names a dropped checked exception")
     void namesDroppedException() {
@@ -116,12 +125,14 @@ A dropped checked exception:
         assertTrue(edits.stream().anyMatch(edit -> edit.contains("exception")),
             "the dropped exception must be named: " + edits);
     }
+    //#endregion
 ```
 
 A changed parameter list:
 
 [../../../src/test/java/com/codebuddy/merge/ApiIncompatibilityConflictResolverTest.java](../../../src/test/java/com/codebuddy/merge/ApiIncompatibilityConflictResolverTest.java#names-parameter-change)
 ```java
+    //#region names-parameter-change
     @Test
     @DisplayName("names a parameter list change")
     void namesParameterChange() {
@@ -136,6 +147,7 @@ A changed parameter list:
         assertTrue(edits.stream().anyMatch(edit -> edit.contains("parameters")),
             "the parameter change must be named: " + edits);
     }
+    //#endregion
 ```
 
 And when nothing parses, the reviewer is still told something — never handed an
@@ -143,6 +155,7 @@ empty report:
 
 [../../../src/test/java/com/codebuddy/merge/ApiIncompatibilityConflictResolverTest.java](../../../src/test/java/com/codebuddy/merge/ApiIncompatibilityConflictResolverTest.java#always-reports-something)
 ```java
+    //#region always-reports-something
     @Test
     @DisplayName("always reports something, even for an unparsable declaration")
     void alwaysReportsSomething() {
@@ -153,6 +166,7 @@ empty report:
 
         assertFalse(edits.isEmpty(), "a reviewer must never be told nothing");
     }
+    //#endregion
 ```
 
 ## What it emits
@@ -168,6 +182,7 @@ empty report:
 
 [../../../src/test/java/com/codebuddy/merge/ApiIncompatibilityConflictResolverTest.java](../../../src/test/java/com/codebuddy/merge/ApiIncompatibilityConflictResolverTest.java#warns-about-callers)
 ```java
+    //#region warns-about-callers
     @Test
     @DisplayName("warns that callers outside the merge may break")
     void warnsAboutCallers() {
@@ -177,6 +192,7 @@ empty report:
         assertTrue(primary.getImpact().contains("Callers"),
             "the impact must warn about external callers: " + primary.getImpact());
     }
+    //#endregion
 ```
 
   A second path proposes preserving compatibility with a bridge — an overload

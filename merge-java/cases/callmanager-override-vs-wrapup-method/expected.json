@@ -1,0 +1,46 @@
+{
+  "slug": "callmanager-override-vs-wrapup-method",
+  "source": "nexios-server merge TASK-10087-missed-calls-widget-save-selectted-widget-and-display-pending-calls-only into DEV, 2026-12-24: src/main/java/com/hrg/ucc/server/core/CallManagerImpl.java lines 890-905. The fixture reproduces the conflict block verbatim in a minimal file. Direction settled by the repository, not by reading: the merge-base 3b03cda carries no @Override above checkMissed; commit baba8891d (HEAD branch only) added it; the DEV branch added reloadWrapupSettings at the same point. Both sides therefore inserted at the same point, and the shape is provable: an annotation-only insertion and a member insertion that do not overlap.",
+  "summary": {
+    "conflicts": 1,
+    "autoResolutions": 1,
+    "applicableResolutions": 1,
+    "manualResolutions": 0,
+    "leftoverBlocks": 0,
+    "exitCode": 0
+  },
+  "conflicts": [
+    {
+      "type": "STRUCTURAL_CHANGE",
+      "shape": "UNKNOWN",
+      "state": "RESOLVED",
+      "region": [9, 24],
+      "sides": {
+        "base": "",
+        "branch1": "\t@Override",
+        "branch2": "\tprivate void reloadWrapupSettings(PhoneCall call) {\n\t\tLong instanceId = call.getCallData().getInstanceId();\n\t\tint maxWrapupTime = infoManager.maxWrapupTime(call.getCallData().getOrgId(), instanceId);\n\t\tint auxiliaryTime = infoManager.auxiliaryTime(call.getCallData().getOrgId(), instanceId);\n\t\tcall.getConversation().setMaxWrapupTime(maxWrapupTime);\n\t\tcall.getConversation().setAuxiliaryTime(auxiliaryTime);\n\t\tcall.getConversation().logCallStatus(call.getUuid(), \"WRAPUP_SETTINGS_RELOADED\",\n\t\t\t\t\"instanceId\", instanceId,\n\t\t\t\t\"maxWrapupTime\", maxWrapupTime,\n\t\t\t\t\"auxiliaryTime\", auxiliaryTime);\n\t}\n"
+      },
+      "resolution": {
+        "kind": "AUTO",
+        "strategy": "KEEP_BOTH",
+        "verification": "PASSED",
+        "analysisLevel": "STRUCTURE",
+        "resolvedCode": "\tprivate void reloadWrapupSettings(PhoneCall call) {\n\t\tLong instanceId = call.getCallData().getInstanceId();\n\t\tint maxWrapupTime = infoManager.maxWrapupTime(call.getCallData().getOrgId(), instanceId);\n\t\tint auxiliaryTime = infoManager.auxiliaryTime(call.getCallData().getOrgId(), instanceId);\n\t\tcall.getConversation().setMaxWrapupTime(maxWrapupTime);\n\t\tcall.getConversation().setAuxiliaryTime(auxiliaryTime);\n\t\tcall.getConversation().logCallStatus(call.getUuid(), \"WRAPUP_SETTINGS_RELOADED\",\n\t\t\t\t\"instanceId\", instanceId,\n\t\t\t\t\"maxWrapupTime\", maxWrapupTime,\n\t\t\t\t\"auxiliaryTime\", auxiliaryTime);\n\t}\n\n\t@Override",
+        "fixPaths": [
+          {
+            "options": ["Apply branch 1", "Apply branch 2"],
+            "recommended": null
+          },
+          {
+            "options": ["Merge member by member", "Keep the union of members"],
+            "recommended": "Keep the union of members"
+          },
+          {
+            "options": ["Apply branch 1", "Apply branch 2", "Merge both", "Rewrite"],
+            "recommended": null
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -13,7 +13,7 @@
 import { test } from 'bun:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { DECISIONS_ENDPOINT, downloadDecisions, isServed, saveDecisions } from '../src/save.js'
+import { ANALYZE_ENDPOINT, DECISIONS_ENDPOINT, downloadDecisions, isServed, saveDecisions, startReview } from '../src/save.js'
 
 const FILE_URL = { protocol: 'file:' }
 const HTTP_URL = { protocol: 'http:' }
@@ -135,6 +135,51 @@ test('the endpoint constant matches what serve.js exposes', () => {
   const declared = serve.match(/const DECISIONS_ENDPOINT = '([^']+)'/)
   assert.ok(declared, 'serve.js must declare the endpoint for this test to compare')
   assert.equal(declared[1], DECISIONS_ENDPOINT)
+  const analyzeDeclared = serve.match(/const ANALYZE_ENDPOINT = '([^']+)'/)
+  assert.ok(analyzeDeclared, 'serve.js must declare the analyze endpoint for this test to compare')
+  assert.equal(analyzeDeclared[1], ANALYZE_ENDPOINT)
+})
+
+test('startReview POSTs the payload to the analyze endpoint, and reports success', async () => {
+  const calls = []
+  const result = await startReview({ folder: 'D:/wrk/sync/git/nexios-server' }, {
+    location: HTTP_URL,
+    fetchImpl: async (url, init) => {
+      calls.push({ url, init })
+      return { ok: true, status: 200, text: async () => 'analyzed 5 file(s)\n' }
+    },
+  })
+
+  assert.equal(result.ok, true)
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].url, ANALYZE_ENDPOINT)
+  assert.equal(calls[0].init.method, 'POST')
+  assert.deepEqual(JSON.parse(calls[0].init.body), { folder: 'D:/wrk/sync/git/nexios-server' })
+  assert.match(result.detail, /analyzed 5 file/)
+})
+
+test('a refused analyze is reported, not swallowed', async () => {
+  const result = await startReview({ folder: 'D:/nope' }, {
+    location: HTTP_URL,
+    fetchImpl: async () => ({ ok: false, status: 400, text: async () => 'the folder does not exist' }),
+  })
+
+  assert.equal(result.ok, false)
+  assert.match(result.detail, /refused/)
+  assert.match(result.detail, /400/)
+  assert.match(result.detail, /the folder does not exist/)
+})
+
+test('a file:// page says there is no server, and never tries to reach one', async () => {
+  const result = await startReview({ folder: 'repo' }, {
+    location: FILE_URL,
+    fetchImpl: async () => {
+      throw new Error('a file:// page must not try to reach a server')
+    },
+  })
+
+  assert.equal(result.ok, false)
+  assert.match(result.detail, /no server/)
 })
 
 test('downloadDecisions sets the file name it was given', () => {

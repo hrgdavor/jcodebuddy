@@ -1190,6 +1190,58 @@ class MergeFileToolTest {
             "and spans the block");
     }
 
+    @Test
+    @DisplayName("a block no detector classifies is reported as leftover, not as a clean file")
+    void unclassifiedBlockIsReportedAsLeftover() throws Exception {
+        Path file = write("OrderService.java", UNCLASSIFIED_FILE);
+        Path report = tempDir.resolve("merge-report.json");
+
+        MergeFileTool.Result result = toolFor(file).reportPath(report).run();
+
+        assertEquals(1, result.exitCode(), "the file still carries markers");
+        String json = read(report);
+        ObjectMapper mapper = new ObjectMapper();
+        JsonNode section = mapper.readTree(json).path("files").get(0);
+
+        // The false clean this test exists for. An unclassified block leaves NO conflict entry — that
+        // absence is the whole problem — so a report read through the conflicts list alone called such a
+        // file clean while its markers were still on disk (observed 2026-12-24 on a real mid-merge
+        // repository, nexios-server: two LEFT_UNCLASSIFIED blocks, report saying "no conflicts detected",
+        // review page showing the file as done).
+        assertEquals(0, section.path("conflicts").size(),
+            "detection recognised nothing, so there is no conflict entry: " + json);
+        assertFalse(section.path("clean").asBoolean(),
+            "the file is not clean: its markers are still on disk: " + json);
+
+        JsonNode leftover = section.path("leftoverBlocks");
+        assertEquals(1, leftover.size(), "the block the tool left marked is in the report: " + json);
+        assertEquals(result.outcomes().get(0).markerRegion().startLine(),
+            leftover.get(0).path("startLine").asInt(), "the leftover names the block's place");
+        assertEquals(result.outcomes().get(0).markerRegion().endLine(),
+            leftover.get(0).path("endLine").asInt(), "and spans it");
+        assertEquals("LEFT_UNCLASSIFIED", leftover.get(0).path("outcome").asText(),
+            "and says what left it marked");
+
+        // The sides travel with the leftover: a leftover is the one block a reviewer resolves by hand, and
+        // the page shows what each branch carries there. Without them the card said "left marked" and
+        // nothing else — no useful information for the decision in front of the reviewer (2026-12-24).
+        JsonNode sides = leftover.get(0).path("sides");
+        assertTrue(sides.path("base").isNull(),
+            "the fixture block carries no diff3 base, so the base side is null: " + json);
+        assertTrue(sides.path("branch1").asText().contains("computeTotal"),
+            "branch 1 carries the ours text: " + json);
+        assertTrue(sides.path("branch2").asText().contains("computeSurplus"),
+            "branch 2 carries the theirs text: " + json);
+
+        JsonNode summary = mapper.readTree(json).path("summary");
+        assertEquals(1, summary.path("leftoverBlocks").asInt(),
+            "the run's tally counts the leftover block: " + json);
+        assertFalse(summary.path("fullyResolved").asBoolean(),
+            "a block left for a human is not fully resolved: " + json);
+        assertEquals(0, summary.path("cleanFiles").asInt(),
+            "and the file is not one of the clean ones: " + json);
+    }
+
     /**
      * The round trip the review flow depends on, end to end and without a browser: the tool writes the report the
      * page renders, the page's export is built from that report's own facts (signature, type, filePath, sides -

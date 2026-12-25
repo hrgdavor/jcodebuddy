@@ -1,5 +1,5 @@
 import { insert } from '@jsx6/jsx6'
-import { signal } from '@jsx6/signal'
+import { signal, subscribe, $C } from '@jsx6/signal'
 import { report, reportSource, isSample, repoRoot } from '../.generated/report.js'
 import {
   acceptAllResolved,
@@ -11,15 +11,38 @@ import {
   fixPathOptions,
   codeForOption,
   isActionable,
+  MANUAL_MARKER,
   mergeAccepted,
   proposedCodeFor,
   rejectionFor,
   suggestionOf,
 } from './decisions.js'
-import { blockLabel, blockNote, blocksOf } from './blocks.js'
-import { lineRows } from './lineViewer.js'
-import { fileStatus, runStatus } from './status.js'
-import { isServed, saveDecisions } from './save.js'
+import { blocksOf } from './blocks.js'
+import {
+  CLEAN_NO_CHANGES_NOTE,
+  CONFLICT_NO_CHANGES_NOTE,
+  changesFor,
+  hunkCardId,
+  hunkLabel,
+  hunkLines,
+} from './changes.js'
+import { changeSuffixes, decisionTallies, fileBadge, fileStatus, runStatus } from './status.js'
+import { isServed, saveDecisions, startReview } from './save.js'
+import { analyzePayload } from './launcher.js'
+import { changeAtLine, hunkEntryFor, jumpEntries, selectionModelFor, tagIndex, wheelStep } from './sourcePanes.js'
+import { DEFAULT_LAYOUT, initialView, LAYOUTS, normalizeLayout, setClass } from './views.js'
+import {
+  currentDimming,
+  currentRenderMode,
+  getBlockCode,
+  lineAtClientYOf,
+  mountCodeEditor,
+  pruneEditors,
+  setBlockCode,
+  setDimming,
+  setRenderMode,
+  setScrollLayout,
+} from './codeEditor.js'
 
 /**
  * The merge-java resolution review page (plan step 4.2), as a jsx6 app.
@@ -33,8 +56,9 @@ import { isServed, saveDecisions } from './save.js'
  * Two deliberate behaviours worth keeping:
  *  - **the data's origin is on the page** — the source path, and a `sample` badge when the build had
  *    no real report to inline, so a screenshot can never be mistaken for a run's evidence;
- *  - **a missing field is said out loud** — a report that does not carry the three sides yet renders
- *    a note pointing at 4.2 instead of silently showing one column.
+ *  - **a missing field is said out loud** — a pane whose side carries no text says so beside it, and
+ *    a report without whole-file sources renders the sides' own text rather than dimming against a
+ *    file that is not there.
  */
 
 const percent = (part, whole) => (whole === 0 ? 0 : Math.round((part / whole) * 100))
@@ -56,6 +80,115 @@ const $accepted = signal([])
  * again. Step 4.17 is what acts on it; recording it starts here.
  */
 const $rejected = signal([])
+
+/**
+ * The per-card UI state a reviewer builds while the page is open: the code in each editor, the
+ * fix-path choice, a refusal's reason, a side's collapse, the line viewer's cursor, the block
+ * confirm box.
+ *
+ * <p>It is a PLAIN Map keyed by card, and the interactive parts of a card update the DOM
+ * imperatively from their handlers — not through a signal binding. Measured on 2026-12-24: a
+ * signal read inside a subtree the renderer may rebuild leaks one subscription per rebuild
+ * (the framework does not dispose the old binding), and a write then iterates a listener set
+ * that grows as it goes — the click that hangs the page. A plain Map survives any rebuild, and
+ * an imperative update touches exactly the nodes the handler captured, so nothing subscribes
+ * what a rebuild can multiply.
+ */
+const cardUi = new Map()
+
+/** The field of one card's state, or `fallback` when the card has not touched it yet. */
+const uiOf = (key, field, fallback) => {
+  const value = cardUi.get(key)?.[field]
+  return value === undefined ? fallback : value
+}
+
+/** Write one field of one card's state (plain Map: no publisher, no subscribers). */
+const setUi = (key, field, value) => {
+  cardUi.set(key, { ...(cardUi.get(key) ?? {}), [field]: value })
+}
+
+/**
+ * The widgets a decision's handlers repaint imperatively, keyed by the decision key: the refusal
+ * note, which lives in Actions while the result pane's change handler (in EditorSet) needs to
+ * clear it when the reviewer edits fresh code over a stale refusal.
+ *
+ * <p>Plain Map and imperative updates, for the reason spelled out at `cardUi` above: a card can
+ * be rebuilt, and a widget this Map holds is the one its handlers captured — nothing subscribes
+ * what a rebuild can multiply. The result pane is the decision's only code widget now (the
+ * textarea went with the detail rebuild), so there is no cross-widget code sync left to keep —
+ * the pane records the block's text into the card state, and the card state prefills it.</p>
+ */
+const codeSync = new Map()
+
+/** Clear one decision's refusal note, wherever it is: the state and the node that shows it. */
+const clearBlocked = (key) => {
+  setUi(key, 'blocked', '')
+  const el = codeSync.get(key)?.blockedEl
+  if (el && el.style.display !== 'none') {
+    el.textContent = ''
+    el.style.display = 'none'
+  }
+}
+
+/**
+ * The layout every card's panes are arranged in: one selector in the detail view's top bar
+ * instead of one per card. A plain module variable, not a signal, for the reason at `cardUi` —
+ * and the select's handler repaints the mounted `.panes-body` containers directly, so switching
+ * between pane layouts moves boxes without re-creating a single editor. Cards built after the
+ * switch read the variable at construction.
+ *
+ * <p>The fourth layout, `diff`, is the one switch that DOES re-create the card: it replaces the
+ * panes with the file's changes strip, so the editors unmount — and coming back re-mounts them.
+ * That boundary is what {@link layoutGen} counts.</p>
+ */
+let detailLayout = DEFAULT_LAYOUT
+
+/**
+ * Bumped only when the layout crosses the pane↔diff boundary: the detail section's one
+ * subscription to the layout. Pane-to-pane switches do not bump it — their boxes are repainted
+ * in place — so the editors survive them exactly as the detail rebuild promised.
+ */
+const layoutGen = signal(0)
+
+/**
+ * Which file is open. Module-level for the same reason as the card state: the selection drives a
+ * computed child that rebuilds the whole file section, and a selection made during a rebuild must
+ * not write a signal belonging to the previous generation. A `?file=<path>` query deep-links into
+ * the run; an unknown or absent path falls back to the first file.
+ */
+/** The `?file=` deep-link parameter, or null when this document has no usable query. */
+const fileParamFromLocation = () => {
+  try {
+    return new URLSearchParams(window.location.search).get('file')
+  } catch {
+    // A file:// document has no usable query; the first file is the answer there.
+    return null
+  }
+}
+const initialFile = () => {
+  const candidates = report.files ?? []
+  const wanted = fileParamFromLocation()
+  if (wanted && candidates.some((file) => file.filePath === wanted)) {
+    return wanted
+  }
+  return candidates[0]?.filePath ?? ''
+}
+const $selected = signal(initialFile())
+
+/**
+ * The change the detail view's ONE editor set is showing (Task-5): a selection entry in the shape
+ * `jumpEntries` lists (`{id, label, difficulty, kind, selKind, index}`), written by the jump
+ * dropdown and by the strip's hunk clicks. Opening a file selects its first change; a file with
+ * no changes selects nothing, and the set shows the full sources undimmed (or nothing, without
+ * sources). App's `$section` subscribes it — a selection change rebuilds the section, which is
+ * how the set re-decorates, recomputes its result document, and re-scrolls.
+ */
+const firstSelectionFor = (filePath) => {
+  const files = report.files ?? []
+  const file = files.find((candidate) => candidate.filePath === filePath) ?? files[0] ?? null
+  return file ? jumpEntries(file)[0] ?? null : null
+}
+const $change = signal(firstSelectionFor(initialFile()))
 
 /** Record a refusal, replacing any earlier refusal of the same conflict. */
 function reject(filePath, resolution, conflict) {
@@ -80,21 +213,59 @@ async function deliverDecisions(payload, $outcome) {
 }
 
 /**
- * What a reviewer does with one resolution: pick a fix path (or keep the result), edit the code that will be
- * accepted, and accept it. Nothing here is applied to the repository — an accepted decision is data until
- * `DecisionRecorder` records it, which is what keeps the page unable to change a branch on its own.
+ * What a reviewer does with one resolution: pick a fix path (or keep the result), and accept the
+ * code — which now lives in the result PANE, the whole file with the block spliced over it, so
+ * what is accepted is the block's CURRENT text read out of that document. Nothing here is applied
+ * to the repository — an accepted decision is data until `DecisionRecorder` records it, which is
+ * what keeps the page unable to change a branch on its own.
+ *
+ * <p>The detail rebuild reduced this to the action row: the fix-path select (whose options still
+ * prefill the result editor — a decision should not be a transcription), Accept/Reject, and ONE
+ * muted line carrying the type/state/verification meta and the resolution's explanation. The
+ * textarea, the suggestion badge row and the labels went with the chrome; the refusal note stays,
+ * because a refused accept must be said out loud (U2, 2026-12-24).</p>
  */
 function Actions({ filePath, resolution, conflict }) {
   const options = fixPathOptions(resolution)
   const suggestion = suggestionOf(resolution)
-  const $choice = signal('keep')
   // Prefilled from the PROPOSED result, which is the suggestion when there is one. Reading `resolvedCode` alone
   // was a real defect once step 4.15 moved the answers onto the channel: that field is deliberately empty on a
   // suggestion, so a reviewer was shown an empty editor and told to write code the tool had already worked out.
-  const $code = signal(proposedCodeFor(resolution))
+  const prefill = proposedCodeFor(resolution)
+  // The card's identity in the shared UI-state Map: the same key the decision is recorded under —
+  // and the key the result pane is mounted with — so a rebuild reads back exactly what its
+  // predecessor held, and getBlockCode reads the pane this card's buttons act on.
+  const stateKey = decisionKey(filePath, resolution, conflict)
+  const choiceOf = () => uiOf(stateKey, 'choice', 'keep')
+  const codeOf = () => uiOf(stateKey, 'code', prefill)
+  // U2: why an accept was refused, said on the card instead of silently doing nothing. The refusal
+  // exists because the engine's manual marker used to prefill the editor, so a reviewer who pressed
+  // Accept exported "<<< MERGE-JAVA: MANUAL RESOLUTION REQUIRED >>>" as the resolution (2026-12-24).
+  const blockedOf = () => uiOf(stateKey, 'blocked', '')
+  // The refusal note's element: shown and filled imperatively, never through a binding — see the
+  // note on cardUi above for why a signal read inside a rebuildable subtree is a subscription leak.
+  const $blockedEl = { el: null }
+  const paintBlocked = (el) => {
+    const reason = blockedOf()
+    el.textContent = reason
+    el.style.display = reason ? '' : 'none'
+  }
 
   const accept = () => {
-    const chosen = $choice()
+    // The result pane is the editor: the block's current text in its whole-file document is the
+    // code being accepted. The card state holds the same text (the pane's change handler records
+    // it), and the prefill is the fallback when no pane mounted (a headless render, or a pane the
+    // report could not give a block range to).
+    const code = getBlockCode(stateKey) ?? codeOf()
+    if (code.includes(MANUAL_MARKER)) {
+      setUi(stateKey, 'blocked',
+        'this code still carries the engine\'s manual marker — the tool refused to decide here. '
+        + 'Write the resolution, or pick a fix-path option that prefills one.')
+      if ($blockedEl.el) paintBlocked($blockedEl.el)
+      return
+    }
+    clearBlocked(stateKey)
+    const chosen = choiceOf()
     const entry = {
 
       filePath,
@@ -102,7 +273,7 @@ function Actions({ filePath, resolution, conflict }) {
       resolution,
 
       conflict,
-      resolvedCode: $code(),
+      resolvedCode: code,
       explanation:
         chosen === 'keep'
           ? 'reviewer accepted the resolved result'
@@ -114,47 +285,34 @@ function Actions({ filePath, resolution, conflict }) {
     const others = $accepted().filter((existing) => decisionKey(existing.filePath, existing.resolution) !== key)
     $accepted([...others, entry])
   }
-  const accepted = () =>
+  // jsx6 reactivity binds SIGNALS, not plain functions: observe() subscribes only objects carrying
+  // `subscribeSymbol`, and a bare arrow is a static value — rendered as its own source text, or
+  // applied once and never again (found 2026-12-24: the file list ignored clicks because its class
+  // was computed once at mount). Every dynamic site below is therefore a `$C` computed: derived,
+  // lazily evaluated, and subscribed by the DOM binding that displays it.
+  const $acceptedFlag = $C(() =>
     $accepted().some(
       (existing) => decisionKey(existing.filePath, existing.resolution) === decisionKey(filePath, resolution, conflict),
-    )
-
+    ),
+  )
+  const $acceptedBadge = $C(() =>
+    ($acceptedFlag() ? <span class="badge">accepted — export to apply</span> : null),
+  )
+  const region = resolution.region
   return (
-    <div class={`actions${accepted() ? ' accepted' : ''}`}>
-      <div class="label">
-        your decision{' '}
-        {accepted() ? <span class="badge">accepted — export to apply</span> : null}
-      </div>
-      {suggestion ? (
-        // The basis beside the answer, not only in the JSON. A suggestion whose provenance is invisible is one
-        // that invites blind acceptance, and "the word-level comparison produced this" and "a model proposed
-        // this" deserve different amounts of trust from the person reading them (SUGGESTIONS.md § 3).
-        <div class={`suggestion${suggestion.failed ? ' failed' : ''}`}>
-          <span class="badge">{suggestion.confidence}</span>
-          <span class="provenance">proposed by {suggestion.provenance}</span>
-          <span class="evidence">evidence: {suggestion.analysisLevel || 'not recorded'}</span>
-          {suggestion.failed ? (
-            <span class="verdict">
-              verification failed: {suggestion.verificationDetail || 'no detail'}
-            </span>
-          ) : (
-            <span class="verdict">verification: {suggestion.verification}</span>
-          )}
-        </div>
-      ) : null}
-      {suggestion ? (
-        // Prefilled above; this is the editable copy the reviewer accepts as it stands or changes.
-        <div class="label">the proposed result — accept it, edit it, or reject it</div>
-      ) : null}
+    <div class="cardactions">
       {options.length ? (
         <select
           onchange={(event) => {
-            $choice(event.target.value)
-            // A fix path that carries code (a proposal) fills the editor: accepting it should be a decision,
-            // not a transcription.
+            setUi(stateKey, 'choice', event.target.value)
+            clearBlocked(stateKey)
+            // A fix path that carries code (a proposal) fills the result editor — spliced into the
+            // block's range of the whole-file document, which is where the block is now: accepting
+            // it should be a decision, not a transcription.
             const suggested = codeForOption(resolution, event.target.value)
             if (suggested) {
-              $code(suggested)
+              setUi(stateKey, 'code', suggested)
+              setBlockCode(stateKey, suggested)
             }
           }}
         >
@@ -167,25 +325,113 @@ function Actions({ filePath, resolution, conflict }) {
           ))}
         </select>
       ) : null}
-      <textarea
-        rows="3"
-        placeholder="the code to accept — edit the resolved result if the fix path needs it"
-        oninput={(event) => $code(event.target.value)}
-      >
-        {$code}
-      </textarea>
-      <div>
-        <button onclick={accept}>Accept</button>
-        {suggestion ? (
-          // An explicit refusal, recorded rather than merely "not accepted": a suggestion that comes back after
-          // being rejected is the channel making the tool worse, and the recorder suppresses it per
-          // (signature, provenance) on the next run (SUGGESTIONS.md § 5 rule 4).
-          <button class="reject" onclick={() => reject(filePath, resolution, conflict)}>
-            Reject
-          </button>
-        ) : null}
-        <span class="note">{options.length ? 'the choice is recorded with the code above' : ''}</span>
+      <button onclick={accept}>Accept</button>
+      {suggestion ? (
+        // An explicit refusal, recorded rather than merely "not accepted": a suggestion that comes back after
+        // being rejected is the channel making the tool worse, and the recorder suppresses it per
+        // (signature, provenance) on the next run (SUGGESTIONS.md § 5 rule 4).
+        <button class="reject" onclick={() => reject(filePath, resolution, conflict)}>
+          Reject
+        </button>
+      ) : null}
+      {$acceptedBadge}
+      <div
+        class="note blocked"
+        oncreate={(el) => {
+          $blockedEl.el = el
+          codeSync.set(stateKey, { ...codeSync.get(stateKey), blockedEl: el })
+          paintBlocked(el)
+        }}
+      />
+      {/* The ONE muted line: the type/state/verification meta and the resolution's explanation —
+          the user asked for a real plain sentence here, and for nothing else beside it. */}
+      <div class="cardmeta">
+        {resolution.type}
+        {resolution.kind ? ` · ${resolution.kind}` : ''}
+        {conflict?.state && conflict.state !== 'OPEN'
+          ? ` · ${STATE[conflict.state] ?? conflict.state}`
+          : ''}
+        {resolution.verification ? ` · verified: ${resolution.verification}` : ''}
+        {region ? ` · lines ${region.startLine}–${region.endLine}` : ''}
+        {resolution.explanation ? ` — ${resolution.explanation}` : ''}
       </div>
+    </div>
+  )
+}
+
+/**
+ * Start a review from the served page (2026-12-24): the folder to review and, optionally, a classpath
+ * file, behind one button. The analysis itself is the server's — {@link startReview} posts, the server
+ * runs the folder-level review tool and rebuilds the page with its combined report, and the reload
+ * shows the fresh review. A `file://` page has no server to ask, so the launcher is part of the served
+ * enhancement only (save.js) and never of the standalone page's contract.
+ *
+ * <p>Imperative like the rest of the interactive parts: the inputs are uncontrolled, the status line is
+ * written by the handler, and nothing here subscribes a signal.</p>
+ */
+function Launcher() {
+  const refs = { folder: null, classpath: null, button: null, status: null }
+  const setStatus = (text, tone) => {
+    if (!refs.status) return
+    refs.status.textContent = text
+    refs.status.dataset.tone = tone ?? ''
+  }
+  const start = async () => {
+    let payload
+    try {
+      payload = analyzePayload(refs.folder?.value, refs.classpath?.value)
+    } catch (failure) {
+      setStatus(failure.message, 'error')
+      return
+    }
+    setStatus(`analyzing ${payload.folder || payload.classpathFile} — this takes a few seconds`, 'busy')
+    if (refs.button) refs.button.disabled = true
+    const result = await startReview(payload)
+    if (refs.button) refs.button.disabled = false
+    if (result.ok) {
+      setStatus('review finished — reloading the page with the fresh report', 'done')
+      location.reload()
+      return
+    }
+    setStatus(result.detail, 'error')
+  }
+  return (
+    <div class="launcher">
+      <label>
+        folder to review
+        <input
+          type="text"
+          placeholder="the repository mid-merge, e.g. D:/wrk/sync/git/nexios-server — optional when a classpath file is given"
+          oncreate={(el) => {
+            refs.folder = el
+          }}
+        />
+      </label>
+      <label>
+        classpath file (optional)
+        <input
+          type="text"
+          placeholder="one entry per line: a path, or a Maven coordinate group:artifact:version"
+          oncreate={(el) => {
+            refs.classpath = el
+          }}
+        />
+      </label>
+      <button
+        type="button"
+        onclick={start}
+        oncreate={(el) => {
+          refs.button = el
+        }}
+      >
+        Start analysis
+      </button>
+      <div
+        class="launcher-status"
+        oncreate={(el) => {
+          refs.status = el
+        }}
+      />
     </div>
   )
 }
@@ -213,6 +459,11 @@ function Summary({ summary }) {
         <Chip label="auto" value={summary.autoResolutions ?? 0} tone="var(--auto)" />
         <Chip label="review" value={summary.reviewResolutions ?? 0} tone="var(--review)" />
         <Chip label="manual" value={summary.manualResolutions ?? 0} tone="var(--manual)" />
+        {/* The run-level completeness fact: blocks whose markers are still on disk, whatever left them
+            there. The per-file cards below name the subset the tool could not CLASSIFY; this chip names
+            the whole leftover set, which is why it can exceed the card count (every manual block also
+            keeps its markers). */}
+        <Chip label="left marked" value={summary.leftoverBlocks ?? 0} tone="var(--manual)" />
         <Chip label="replayed" value={summary.replayedDecisions ?? 0} />
         <Chip label="dry run" value={String(summary.dryRun ?? false)} />
         <Chip label="fully resolved" value={String(summary.fullyResolved ?? false)} />
@@ -226,232 +477,23 @@ function Summary({ summary }) {
   )
 }
 
-function Side({ label, text, resolved }) {
-  return (
-    <div class={resolved ? 'side resolved' : 'side'}>
-      <div class="label">{label}</div>
-      <pre>{text ?? '—'}</pre>
-    </div>
-  )
-}
-
-function Sides({ resolution }) {
-  const sides = resolution.sides
-  if (!sides) {
-    return (
-      <div class="note">
-        This report carries only the resolved side. The three sides beside it are what step 4.2 is for, and they
-        need `MergeReportWriter` to emit them from the `Conflict` it already holds.
-      </div>
-    )
-  }
-  return (
-    <div class="sides">
-      <Side label="base" text={sides.base} />
-      <Side label="branch 1" text={sides.branch1} />
-      <Side label="branch 2" text={sides.branch2} />
-      <Side label="resolved" text={resolution.resolvedCode} resolved />
-    </div>
-  )
-}
-
 /**
- * The current-line viewer (quality plan Phase 5, note 3): the local / final / incoming
- * three-row view of one line, navigated over the local side.
+ * What became of a conflict in the resolution pass, in the page's words (U4, plan step 4.20).
  *
- * <p>The rules — which segment a line belongs to, which rows show what, which degradations to
- * say — live in `lineViewer.js` so they can be tested without a DOM; this component renders
- * them (DEC-027: the page presents facts, it does not recompute them). The local row lists
- * every local line so the changed stretch is visible in context, and the current line is
- * clickable to move — "cursor or selection" in the plan's words.
- *
- * <p>A report that carries no composition, or a block with no base side, gets the note the
- * rules say — never an empty column pretending a comparison happened.
+ * <p>The state was in the report and never on the page: a conflict another claim settled reads
+ * `RESOLVED` with no resolution of its own, and without the chip a reviewer sees the conflict card
+ * and has no way to know it was already taken care of. The wording is the page's (DEC-027); the
+ * report carries the enum name.
  */
-function LineViewer({ conflict, resolution }) {
-  const $line = signal(0)
-  const sides = conflict?.sides ?? resolution?.sides ?? null
-  // Without sides there is nothing to show per line; the Sides component above already says
-  // what is missing, so this viewer stays silent rather than repeating the note.
-  if (!sides) return null
-  const rows = lineRows({ sides, composition: conflict?.composition ?? null, resolution }, $line())
-  const inStretch = (index) =>
-    rows.changed && rows.segmentStart !== null
-      && index >= rows.segmentStart && index < rows.segmentEnd
-
-  return (
-    <div class="line-viewer">
-      <div class="line-viewer-head">
-        <b>current line</b>
-        <button onclick={() => $line(Math.max(0, rows.current - 1))}>prev</button>
-        <span>{rows.current + 1} / {rows.lineCount}</span>
-        <button onclick={() => $line(Math.min(rows.lineCount - 1, rows.current + 1))}>next</button>
-        {rows.changed ? <span class="badge changed">changed stretch</span> : null}
-      </div>
-      {rows.note ? <div class="note">{rows.note}</div> : null}
-      <div class="line-row">
-        <span class="row-label">local (branch 1)</span>
-        <div class="code">
-          {rows.localLines.map((line, index) => (
-            <div
-              class={`line ${index === rows.current ? 'current' : ''} ${inStretch(index) ? 'changed' : ''}`}
-              onclick={() => $line(index)}
-            >{line}</div>
-          ))}
-        </div>
-      </div>
-      <div class="line-row">
-        <span class="row-label">final</span>
-        <div class="code">
-          {rows.finalNote ? <div class="note">{rows.finalNote}</div> : null}
-          {rows.finalLines.map((line) => <div class="line">{line}</div>)}
-        </div>
-      </div>
-      <div class="line-row">
-        <span class="row-label">incoming (branch 2)</span>
-        <div class="code">
-          {rows.incomingLines.length
-            ? rows.incomingLines.map((line) => <div class="line">{line}</div>)
-            : <div class="note">(no incoming line here)</div>}
-        </div>
-      </div>
-    </div>
-  )
-}
-
-function FixPath({ fixPath }) {
-  return (
-    <div class="fixpath">
-      <div class="desc">{fixPath.description}</div>
-      {fixPath.options?.length ? (
-        <ul class="options">
-          {fixPath.options.map((option) => (
-            <li>
-              <code>{option}</code>
-              {option === fixPath.recommended ? <span class="badge">recommended</span> : null}
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      {fixPath.justification ? (
-        <div class="kv">
-          <b>why:</b> {fixPath.justification}
-        </div>
-      ) : null}
-      {fixPath.impact ? (
-        <div class="kv">
-          <b>impact:</b> {fixPath.impact}
-        </div>
-      ) : null}
-    </div>
-  )
-}
-
-/**
- * What each analysis level actually read, in words a reviewer can act on.
- *
- * The report carries the level's name and the page owns the wording, because presenting it is the
- * renderer's job (DEC-027) — and because a bare `STRUCTURE` tells a reviewer nothing while "recognised
- * declarations" tells them why this resolution could outrank the one beside it.
- */
-const EVIDENCE = {
-  TEXT_LOCAL: "the block's own lines",
-  // Step 4.11's level: the ported pass reads within the block, so it is still "the block's own lines" seen more
-  // closely - and the page must not claim it read the file around the change.
-  TEXT_INTRALINE: "the block's own lines, word by word",
-  TEXT_FILE: 'the file around the change',
-  STRUCTURE: 'recognised declarations',
-  PLATFORM_TYPES: 'resolved platform types',
-  PROJECT_TYPES: 'resolved project types'
-}
-
-/**
- * What kind of change a conflict is, in the page's own words (plan step 4.12).
- *
- * <p>Beside the domain type, never instead of it: "import addition, both sides inserted" is two facts a reviewer
- * needs, and the second says whether anything needs choosing at all.
- */
-const SHAPE = {
-  INSERTED: 'inserted',
-  DELETED: 'deleted',
-  MODIFIED: 'changed',
-  CONFLICT: 'both sides changed it'
-}
-
-/**
- * How the comparison treated whitespace, in the page's words (plan step 4.10).
- *
- * <p>Only the lenient policies need a phrase: `DEFAULT` is what a reader assumes when nothing is said, so saying it
- * would add a line to every card and train the reader to skip the line that matters.
- */
-const POLICY = {
-  TRIM_WHITESPACES: 'ignoring line edges',
-  IGNORE_WHITESPACES: 'ignoring whitespace'
-}
-
-function Resolution({ resolution, filePath, conflict }) {
-  const region = resolution.region
-  return (
-    <div class={`card ${resolution.kind}`}>
-      <div class="top">
-        <span class="type">{resolution.type}</span>
-        {/* The SHAPE beside the domain type (plan step 4.12): "import addition, both sides inserted" is two facts,
-            and the second is what tells a reviewer whether anything needs choosing. The wording is the page's
-            (DEC-027); the report carries the name. */}
-        {conflict?.shape && conflict.shape !== 'UNKNOWN' ? (
-          <span class="shape">{SHAPE[conflict.shape] ?? conflict.shape}</span>
-        ) : null}
-        <span class="badge">{resolution.kind}</span>
-        <span class="tail">
-          {resolution.strategy}
-          {resolution.analysisLevel
-            ? ` · evidence: ${EVIDENCE[resolution.analysisLevel] ?? resolution.analysisLevel}`
-            : ''}
-          {resolution.verification ? ` · verified: ${resolution.verification}` : ''}
-          {/* The comparison policy, shown only when it was LENIENT (plan step 4.10). A decision reached while
-              ignoring whitespace is a different answer from the strict one, so a reviewer reading it must know —
-              and under the strict default there is nothing to say, which is why this is not on every card: a fact
-              shown everywhere stops being read. The wording is the page's (DEC-027). */}
-          {resolution.whitespacePolicy && resolution.whitespacePolicy !== 'DEFAULT'
-            ? ` · compared ${POLICY[resolution.whitespacePolicy] ?? resolution.whitespacePolicy}`
-            : ''}
-          {region ? ` · lines ${region.startLine}–${region.endLine}` : ''}
-          {resolution.sticky ? ' · sticky (a recorded decision)' : ''}
-          {resolution.independentlyApplicable === false ? ' · not independently applicable' : ''}
-        </span>
-      </div>
-      {resolution.explanation ? <div class="explanation">{resolution.explanation}</div> : null}
-      {resolution.warnings?.length ? (
-        <ul class="warnings">
-          {resolution.warnings.map((warning) => (
-            <li>{warning}</li>
-          ))}
-        </ul>
-      ) : null}
-      <Sides resolution={resolution} />
-      <LineViewer conflict={conflict} resolution={resolution} />
-      {resolution.fixPaths?.length ? (
-        <div>
-          <h3 style="margin-top:12px">Fix paths</h3>
-          {resolution.fixPaths.map((fixPath) => (
-            <FixPath fixPath={fixPath} />
-          ))}
-        </div>
-      ) : null}
-      {isActionable(resolution) ? <Actions filePath={filePath} resolution={resolution} conflict={conflict} /> : null}
-    </div>
-  )
+const STATE = {
+  OPEN: 'open',
+  RESOLVED: 'settled by a stronger claim',
+  PARTIAL: 'partially settled — the remainder is open'
 }
 
 
-/**
- * One conflict block of a file, with the resolutions that answer it.
- *
- * A block, not a conflict, is the unit a reviewer works in: a block can disagree in more than one way at once, the
- * tool refuses to compose several conflicts of one block into a single answer, and an answer is written back to the
- * file per block. Reading the report flat is what let a reviewer accept everything and still find the block there,
- * with nothing saying why.
- */
+
+
 /**
  * The block's own actions (plan step 4.13, deliverable 1): **apply resolved** for what is already settled, and
  * **accept the whole block** in one action.
@@ -465,18 +507,30 @@ function Resolution({ resolution, filePath, conflict }) {
  * <p>When the block cannot be taken the reason is shown instead of a button that would refuse: which conflict
  * has no answer, in the words of the refusal `acceptBlock` throws.</p>
  */
-function BlockActions({ block, filePath }) {
-  const $confirming = signal(false)
+function BlockActions({ block, filePath, stateKey }) {
+  // The confirm box lives in the shared UI-state Map, for the reason in Side.
+  const confirmingOf = () => uiOf(stateKey, 'confirming', false)
   const claim = blockClaim(block, filePath)
   const ready = claim.blocked.length === 0 && block.entries.length > 0
   const resolvedOnly = acceptAllResolved([{ filePath, conflicts: block.entries.map((e) => e.conflict), resolutions: block.entries.map((e) => e.resolution) }])
+  // The box is rendered once and shown/hidden imperatively: its content never changes, and a
+  // binding that read the Map would subscribe it to a signal whose writes rebuild subtrees.
+  const refs = { confirm: null }
+  const paintConfirm = (el) => {
+    el.style.display = confirmingOf() ? '' : 'none'
+  }
+  const toggleConfirm = () => {
+    setUi(stateKey, 'confirming', !confirmingOf())
+    if (refs.confirm) paintConfirm(refs.confirm)
+  }
 
   const applyResolved = () => {
     $accepted(mergeAccepted($accepted(), resolvedOnly))
   }
   const acceptAll = () => {
     $accepted(mergeAccepted($accepted(), acceptBlock(block, filePath)))
-    $confirming(false)
+    setUi(stateKey, 'confirming', false)
+    if (refs.confirm) paintConfirm(refs.confirm)
   }
 
   return (
@@ -487,7 +541,7 @@ function BlockActions({ block, filePath }) {
         </button>
       ) : null}
       {ready ? (
-        <button type="button" class="acceptblock" onclick={() => $confirming(!$confirming())}>
+        <button type="button" class="acceptblock" onclick={toggleConfirm}>
           {block.entries.length === 1 ? 'Accept this block' : `Accept this block (${block.entries.length} conflicts)`}
         </button>
       ) : (
@@ -495,8 +549,13 @@ function BlockActions({ block, filePath }) {
           cannot be accepted in one action: {claim.blocked.join('; ')}
         </span>
       )}
-      {$confirming() ? (
-        <div class="confirm">
+      <div
+        class="confirm"
+        oncreate={(el) => {
+          refs.confirm = el
+          paintConfirm(el)
+        }}
+      >
           <div class="confirmhead">
             Accepting all {block.entries.length} conflict(s) in this block. What will be written:
           </div>
@@ -514,90 +573,368 @@ function BlockActions({ block, filePath }) {
             <button type="button" class="confirmyes" onclick={acceptAll}>
               Accept all {block.entries.length}
             </button>
-            <button type="button" onclick={() => $confirming(false)}>Cancel</button>
+            <button type="button" onclick={() => {
+              setUi(stateKey, 'confirming', false)
+              if (refs.confirm) paintConfirm(refs.confirm)
+            }}>Cancel</button>
           </div>
         </div>
-      ) : null}
-    </div>
-  )
-}
-
-function Block({ block, filePath }) {
-  return (
-    <div class={`block${block.severalConflicts ? ' several' : ''}${block.undecided ? ' needs-you' : ''}`}>
-      <div class="blockhead">
-        <span class="blocktitle">{blockLabel(block)}</span>
-        <span class="blockstate">
-          {block.entries.length === 1 ? '1 conflict' : `${block.entries.length} conflicts`} · {block.decided}{' '}
-          decided
-          {block.undecided ? ` · ${block.undecided} needs you` : ''}
-        </span>
-      </div>
-      <div class="blocknote">{blockNote(block)}</div>
-      <BlockActions block={block} filePath={filePath} />
-      {block.entries.map(({ resolution, conflict }) => (
-        <Resolution resolution={resolution} filePath={filePath} conflict={conflict} />
-      ))}
-    </div>
-  )
-}
-
-function FileSection({ file }) {
-  const blocks = blocksOf(file)
-  return (
-    <div class="file">
-      <div class="path">{file.filePath}</div>
-      <div class="meta">
-        branch {file.branchName} · {file.clean ? 'clean' : 'conflicts'} · {file.summary}
-      </div>
-      {blocks.length ? (
-        blocks.map((block) => <Block block={block} filePath={file.filePath} />)
-      ) : (
-        <div class="note">No resolutions recorded for this file.</div>
-      )}
-      {file.conflicts?.length ? (
-        <div class="conflicts">
-          conflicts: {file.conflicts.map((conflict) => `${conflict.type} (${conflict.handling})`).join(', ')}
-        </div>
-      ) : null}
     </div>
   )
 }
 
 /**
- * The file list a reviewer navigates by (plan step 4.13, deliverable 4).
+ * One hunk of what git merged: its header (the kind and the line ranges on each side, from
+ * `hunkLabel`) and its lines — the ours side marked −, the theirs side marked +, monospace, no
+ * context dimming (the strip is about the changes, not about a file's surroundings; the rules
+ * that shape it live in `changes.js`, tested without a DOM).
  *
- * <p>The page covers ONE merge run, and every file in it is one click away, with the state of that file's merge
- * beside its name: how much the tool decided, how much a person accepted, and how much is still open. The
- * `§ 10.3` number — blocks accepted in one action — is shown here rather than inside a file, because this is
- * where a reviewer sees progress across the run; inside one file there is nothing to compare.</p>
- *
- * <p>Selecting a file **does not discard anything**: the accepted decisions live in one list for the whole
- * session, so moving between files is free and a reviewer can come back to one they left half-decided. That is
- * the flow the maintainer asked for, and losing work on a filename click is how a page gets used once.</p>
+ * <p>The hunk is also a SELECTOR: with an `onPick` it is clickable, and clicking it selects the
+ * change in the detail view's one editor set (Task-5) — the selected hunk carries the `selected`
+ * class so the strip shows what the panes are currently dimming around. Without `onPick` (never
+ * on this page today) it is a plain display block.</p>
  */
-function FileList({ files, selected, onSelect, accepted }) {
+function Hunk({ change, filePath, index, onPick = null, selected = false }) {
+  const clickable = Boolean(onPick)
   return (
-    <nav class="filelist">
+    <div
+      class={`hunk${clickable ? ' clickable' : ''}${selected ? ' selected' : ''}`}
+      id={hunkCardId(filePath, index)}
+      tabindex="-1"
+      onclick={clickable ? () => onPick(index) : null}
+    >
+      <div class="hunkhead">{hunkLabel(change)}</div>
+      <div class="hunklines">
+        {hunkLines(change).map((line, lineIndex) => (
+          <div class={`hunkline ${line.marker === '−' ? 'del' : 'add'}`} key={lineIndex}>
+            <span class="hunkmarker">{line.marker}</span>
+            <span class="hunktext">{line.text}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/**
+ * The strip of what git merged silently — the hunks themselves, without a title of its own: the
+ * callers place the title (the collapsed `<details>` summary in a pane layout, the strip's head
+ * in the diff layout), because the same hunks appear in both shapes. With an `onPick` each hunk
+ * selects its change in the editor set; `selectedId` marks the one the set is showing. A file
+ * with no changes says so in a muted note — the absence is a fact the reviewer came here for,
+ * not an empty box.
+ */
+function ChangesStrip({ file, title = null, emptyNote, onPick = null, selectedId = null }) {
+  const changes = changesFor(file)
+  return (
+    <div class="changestrip">
+      {title ? <div class="striptitle">{title}</div> : null}
+      {changes.length ? (
+        changes.map((change, index) => (
+          <Hunk
+            key={`${change.kind}-${index}`}
+            change={change}
+            filePath={file.filePath}
+            index={index}
+            onPick={onPick}
+            selected={hunkCardId(file.filePath, index) === selectedId}
+          />
+        ))
+      ) : (
+        <div class="note">{emptyNote}</div>
+      )}
+    </div>
+  )
+}
+
+/**
+ * The detail view's body for the open file: ONE editor set and the action bar for the selected
+ * change (Task-5). The per-card editor sets are gone — the user's words: "single editor set
+ * that streches acrross all avaialble space that is not header ... must show full source and
+ * dim parts that are not current selected change."
+ *
+ * <p>The selection (`$change`) drives everything below the fixed top bar: the editor set shows
+ * the file's FULL sources with the selected change's region bright, the action bar is the
+ * selected change's actions. Hunks are picked from the jump dropdown; the collapsed strip that
+ * used to sit above the panes is gone (Task-8) — the diff layout is the strip's home, there it
+ * IS the body (expanded, hunks still selecting), the editor set steps aside and the action bar
+ * stays: the selection's decisions do not depend on which layout is showing.</p>
+ */
+function FileSection({ file }) {
+  const isDiff = detailLayout === 'diff'
+  const entry = $change()
+  const hasConflicts = blocksOf(file).length > 0 || (file.leftoverBlocks ?? []).length > 0
+  const title = hasConflicts ? 'merged silently by git around the blocks' : 'changes git merged alone (vs HEAD)'
+  const emptyNote = hasConflicts ? CONFLICT_NO_CHANGES_NOTE : CLEAN_NO_CHANGES_NOTE
+  const pickHunk = (index) => {
+    const hunk = hunkEntryFor(file, index)
+    // The already-selected hunk selects nothing: one selection, one rebuild (see onJump).
+    if (!hunk || $change()?.id === hunk.id) return
+    $change(hunk)
+  }
+  return (
+    <div class="file detail-stretch">
+      {isDiff ? (
+        <div class="panes panes-diff layout-diff" id="diff-body">
+          <ChangesStrip
+            file={file}
+            title={title}
+            emptyNote={emptyNote}
+            onPick={pickHunk}
+            selectedId={entry?.id ?? null}
+          />
+        </div>
+      ) : null}
+      {isDiff ? null : <EditorSet file={file} entry={entry} />}
+      <ChangeActionBar file={file} entry={entry} />
+    </div>
+  )
+}
+
+/**
+ * The detail view's ONE editor set: the panes `selectionModelFor` computed for the selected
+ * change — the file's full sources, the selected region bright and everything else dimmed, the
+ * result document recomputed for the selection, every pane scrolled to the selection's line.
+ *
+ * <p>Selection changes rebuild this component (App's `$section` subscribes `$change`), which is
+ * how the set re-decorates, recomputes its result document, and re-scrolls: the editors are
+ * re-created around the new model rather than mutated in place — the same mechanism the layout's
+ * pane↔diff boundary uses, and the prune drops the previous set's mounts with its old DOM.</p>
+ *
+ * <p>The result pane is the decision's editor when the selection is a block: mounted with the
+ * first resolution's decision key (the one whose code is spliced into the document), editable,
+ * tracking its block range so Accept exports the block's CURRENT text. A multi-conflict block's
+ * later resolutions keep their own fix-path selects and Accept (their proposed code) — the one
+ * result document carries the block's first answer, which is also what "Accept this block"
+ * writes back.</p>
+ */
+function EditorSet({ file, entry }) {
+  const blocks = blocksOf(file)
+  let code = ''
+  let resultSyncKey = null
+  if (entry?.selKind === 'block') {
+    const block = blocks[entry.index]
+    const first = block?.entries?.[0]
+    if (first) {
+      resultSyncKey = decisionKey(file.filePath, first.resolution, first.conflict)
+      code = uiOf(resultSyncKey, 'code', proposedCodeFor(first.resolution))
+    }
+  }
+  const model = selectionModelFor({ file, entry, code })
+  if (!model.panes.length) return null
+  // The set's scroll group: all of its panes keep one scrollTop (scrollSync.js). Scoped to the
+  // SELECTION: a new selection rebuilds the set around new panes, while the previous selection's
+  // panes linger in the registry until the next mount prunes them (jsx6 builds the new subtree
+  // before removing the old). A group shared across selections would let those orphans — whose
+  // detached canvases fire garbage scroll events — sync the LIVE panes to the bottom (Task-8,
+  // bug 1). One group per selection keeps each set's panes syncing only with each other.
+  const scrollGroup = `detail-set::${file.filePath}::${entry?.id ?? 'none'}`
+  return (
+    <div class="panes editor-set" id="editor-set">
+      <div class={setClass(detailLayout, model.panes.length)}>
+        {model.panes.map((pane) => {
+          const editable = pane.key === 'result' && Boolean(resultSyncKey)
+          return (
+            // The selection is part of every pane's key: a different change re-creates the host
+            // node, so the editor is re-mounted around the NEW document and decorations and the
+            // scroll-to-region runs again (Task-6, bug 3 — a reused host keeps the old selection's
+            // document and never re-scrolls). Same selection, same key: nothing is thrown away.
+            <div class={`pane pane-${pane.key}`} key={`${pane.key}::${entry?.id ?? 'none'}`}>
+              <div class="pane-label">{pane.label}</div>
+              <div
+                class="editor-host"
+                oncreate={(el) => {
+                  const handle = mountCodeEditor({
+                    parent: el,
+                    doc: pane.doc,
+                    readOnly: !editable,
+                    dimming: pane.dim,
+                    // Every change in the file as decoration ranges in this pane's document,
+                    // tagged with the change's identity: the toggle's off-state set (and its
+                    // on-state, over the dimmed background), and click-to-focus below.
+                    changeHighlight: pane.changes ?? null,
+                    block: editable ? pane.block : null,
+                    syncKey: editable ? resultSyncKey : null,
+                    scrollGroup,
+                    // Which pane and which file: the jump's "already visible, stay" check reads
+                    // the prior selection's set out of the registry by these two (codeEditor).
+                    paneKey: pane.key,
+                    fileKey: file.filePath,
+                    // Each pane scrolls to ITS OWN focus start — the panes' documents differ, so
+                    // one shared line would top some pane on the wrong line (bug 3).
+                    scrollToLine: pane.scrollLine ?? model.scrollLine,
+                    onChange: editable ? (doc) => {
+                      // The pane shows the whole file; the decision is the block's text within it.
+                      // Fresh code clears a stale refusal, as the handlers do.
+                      const blockCode = pane.block ? getBlockCode(resultSyncKey) : doc
+                      if (blockCode != null) {
+                        setUi(resultSyncKey, 'code', blockCode)
+                        clearBlocked(resultSyncKey)
+                      }
+                    } : null,
+                  })
+                  // Click-to-focus: a single click inside a change's range selects that change —
+                  // the same selection the dropdown makes. Host-level so it works in BOTH
+                  // renderers (the canvas draws no .cm-line elements); a drag (text selection)
+                  // and multi-clicks (word/line selection) keep their own meaning.
+                  let downAt = null
+                  el.addEventListener('mousedown', (event) => {
+                    downAt = { x: event.clientX, y: event.clientY }
+                  })
+                  el.addEventListener('click', (event) => {
+                    const down = downAt
+                    downAt = null
+                    if (event.detail !== 1) return
+                    if (down && Math.hypot(event.clientX - down.x, event.clientY - down.y) > 5) return
+                    const line = lineAtClientYOf(handle?.view, event.clientY)
+                    if (line == null) return
+                    const hit = changeAtLine({ doc: pane.doc, changes: pane.changes, line })
+                    if (!hit) return
+                    const index = tagIndex(file, hit)
+                    if (index < 0) return
+                    const target = jumpEntries(file).find(
+                      (candidate) => candidate.selKind === hit.selKind && candidate.index === index,
+                    )
+                    if (!target || $change()?.id === target.id) return
+                    $change(target)
+                  })
+                  // Shift+wheel steps the selection through the file's changes — the same list
+                  // and the same selection call the jump dropdown uses — instead of scrolling:
+                  // ONE discrete wheel event is one step (the reviewer's mouse steps
+                  // discretely; the page does not accumulate — sourcePanes.wheelStep), and the
+                  // gesture owns the wheel while Shift is held.
+                  el.addEventListener('wheel', (event) => {
+                    if (!event.shiftKey) return
+                    event.preventDefault()
+                    const step = wheelStep(event.deltaY)
+                    if (!step) return
+                    const list = jumpEntries(file)
+                    const current = list.findIndex((candidate) => candidate.id === $change()?.id)
+                    const target = current < 0 ? null : list[current + step]
+                    if (target) $change(target)
+                  }, { passive: false })
+                }}
+              />
+              {pane.doc === '' ? <div class="note">(no text recorded for this side)</div> : null}
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+/**
+ * The ONE action bar for the selected change, slim, below the editor set (Task-5): the block's
+ * own actions (apply resolved, accept this block with its confirm set), each resolution's fix-path
+ * select / Accept / Reject with its ONE muted meta line and warnings; a leftover's unclassified
+ * meta and its manual note; a hunk's header and the fact that git merged it without asking for a
+ * decision here. The accepted/rejected state additionally rides on the jump dropdown's entries
+ * (`changeSuffixes` in status.js), so the selection list carries the decisions too.
+ */
+function ChangeActionBar({ file, entry }) {
+  if (!entry) return null
+  const filePath = file.filePath
+  if (entry.selKind === 'block') {
+    const block = blocksOf(file)[entry.index] ?? null
+    if (!block) return null
+    return (
+      <div class="actionbar" id="action-bar">
+        <BlockActions block={block} filePath={filePath} stateKey={`${filePath}::${entry.index}::block`} />
+        {block.entries.map(({ resolution, conflict }, i) => (
+          <div class="actionrow" key={i}>
+            {resolution.warnings?.length ? (
+              <ul class="warnings">
+                {resolution.warnings.map((warning) => (
+                  <li key={warning}>{warning}</li>
+                ))}
+              </ul>
+            ) : null}
+            {isActionable(resolution) ? <Actions filePath={filePath} resolution={resolution} conflict={conflict} /> : null}
+          </div>
+        ))}
+      </div>
+    )
+  }
+  if (entry.selKind === 'leftover') {
+    const leftover = (file.leftoverBlocks ?? [])[entry.index] ?? null
+    if (!leftover) return null
+    return (
+      <div class="actionbar" id="action-bar">
+        <div class="cardmeta">
+          unclassified block · {leftover.outcome} · lines {leftover.startLine}–{leftover.endLine}
+          {leftover.explanation ? ` — ${leftover.explanation}` : ''}
+        </div>
+        <div class="note">
+          Its markers stay in the file: no resolver recognised this shape, so the page has no answer
+          to offer — finish this block in your editor.
+        </div>
+      </div>
+    )
+  }
+  const change = changesFor(file)[entry.index] ?? null
+  const hasConflicts = blocksOf(file).length > 0 || (file.leftoverBlocks ?? []).length > 0
+  return (
+    <div class="actionbar" id="action-bar">
+      <div class="cardmeta">{change ? hunkLabel(change) : 'change'}</div>
+      <div class="note">
+        {hasConflicts
+          ? 'git merged this around the blocks — reviewing it needs no decision here'
+          : 'git merged this alone — nothing to accept'}
+      </div>
+    </div>
+  )
+}
+
+
+/**
+ * The summary view's file list: every file of the run with its status and the decisions taken on
+ * it so far — the accepted and rejected tallies from the `$accepted`/`$rejected` signals — and one
+ * click into that file's detail.
+ *
+ * <p>The row's badge is the awareness fact the user asked for (`fileBadge`): a file git could
+ * not resolve alone says `conflicted — N block(s)` and keeps the decision tallies beside it; a
+ * file git merged alone says `clean — git merged alone, N change(s)` (or "no changes") — the
+ * changes count IS its row, because a clean file has no decisions to tally.</p>
+ *
+ * <p>The rows are computeds because the tallies move while the page is open (an accept happens in
+ * detail) and jsx6 subscribes signals only. Reading them once at mount would freeze the list at
+ * its first values — the dead file list found on 2026-12-24. The detail rebuild moved this list
+ * from the detail view to the summary: it is how a reviewer picks the file to work on, and picking
+ * is a run-level act.</p>
+ */
+function SummaryFiles({ files, onOpen }) {
+  return (
+    <nav class="summaryfiles">
       <h2>Merge run</h2>
       <ul>
         {files.map((file) => {
-          const status = fileStatus(file, accepted)
-          const current = selected === file.filePath
+          const $counts = $C(() => {
+            const status = fileStatus(file, $accepted())
+            const tallies = decisionTallies(file, $accepted(), $rejected())
+            const badge = fileBadge(file)
+            if (badge.kind === 'clean') {
+              return [<span class="badge">{badge.label}</span>]
+            }
+            return [
+              <span class="badge warn">{badge.label}</span>,
+              ...(status.finishedHere
+                ? [<span> · </span>, <b class="accepted">nothing open here</b>]
+                : []),
+              <span> · accepted </span>,
+              <b class="accepted">{tallies.accepted}</b>,
+              <span> · rejected </span>,
+              <b class={tallies.rejected ? 'open' : 'none'}>{tallies.rejected}</b>,
+              <span> · </span>,
+              <b class={status.open ? 'open' : 'none'}>{status.open}</b>,
+              <span> open</span>,
+            ]
+          })
           return (
             <li>
-              <button
-                type="button"
-                class={`filestate${current ? ' current' : ''}${status.finishedHere ? ' done' : ''}`}
-                onclick={() => onSelect(file.filePath)}
-              >
+              <button type="button" class="filestate" onclick={() => onOpen(file.filePath)}>
                 <span class="filename">{file.filePath}</span>
-                <span class="filecounts">
-                  <b class="decided">{status.decided}</b> auto · <b class="accepted">{status.accepted}</b> you
-                  {status.acceptedInOneAction ? <> · <b class="one">{status.acceptedInOneAction}</b> in one action</> : null}
-                  {' · '}
-                  <b class={status.open ? 'open' : 'none'}>{status.open}</b> open
-                </span>
+                <span class="filecounts">{$counts}</span>
               </button>
             </li>
           )
@@ -607,39 +944,310 @@ function FileList({ files, selected, onSelect, accepted }) {
   )
 }
 
+/**
+ * The detail view's top-bar controls: the open file's path as a small label, the ONE layout
+ * picker every card's panes share, the renderer and dimming toggles, and the jump dropdown that
+ * moves from change to change. Rebuilt with the open file (App's `$detailBar`), so the dropdown
+ * always lists the file on screen; imperative like the rest of the page's controls — no signal is
+ * read inside a subtree the renderer may rebuild. The two toggles write their own state through
+ * `codeEditor.js` (which re-creates the editors through its registry) and label themselves
+ * imperatively, so neither depends on the top bar rebuilding.
+ *
+ * <p>The layout picker is an icon button group (Task-8): one button per layout, one active at a
+ * time, icons drawn to mirror what each layout does — three bars side by side, three bars
+ * stacked, ours/theirs over a full-width result, and the two-pane diff with its minus/plus.
+ * `detailLayout` stays a plain variable (a pane-to-pane switch must not rebuild the top bar),
+ * so the buttons' active state moves by hand in {@link applyLayout}.</p>
+ */
+/**
+ * The picker's icons, one per layout, as static SVG markup set through `oncreate`: stroke
+ * `currentColor` so the active button's colour carries into the icon, 16px boxes that read at
+ * the bar's height. Each mirrors its layout: columns = three vertical bars, rows = three
+ * horizontal bars, grid = ours and theirs side by side over the full-width result, diff = the
+ * two panes with a removed line on one side and an added one on the other.
+ */
+const LAYOUT_ICONS = {
+  columns: '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2" y="2.5" width="3.2" height="11" rx="0.8"/><rect x="6.4" y="2.5" width="3.2" height="11" rx="0.8"/><rect x="10.8" y="2.5" width="3.2" height="11" rx="0.8"/></svg>',
+  rows: '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2" y="2" width="12" height="3.2" rx="0.8"/><rect x="2" y="6.4" width="12" height="3.2" rx="0.8"/><rect x="2" y="10.8" width="12" height="3.2" rx="0.8"/></svg>',
+  grid: '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2" y="2" width="5.4" height="4.8" rx="0.8"/><rect x="8.6" y="2" width="5.4" height="4.8" rx="0.8"/><rect x="2" y="8.6" width="12" height="5.4" rx="0.8"/></svg>',
+  diff: '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><rect x="1.8" y="2" width="5.4" height="12" rx="0.9"/><rect x="8.8" y="2" width="5.4" height="12" rx="0.9"/><path d="M3.4 6.2h2.2M10.2 6.2h2.2M11.3 5.1v2.2"/></svg>',
+}
+
+function DetailBar({ file }) {
+  const entries = jumpEntries(file)
+  // The decisions taken on the file's changes, as the dropdown's suffixes (Task-5): "· accepted"
+  // / "· rejected" ride on the entry labels, so the selection list carries the decisions. Reading
+  // the two signals here subscribes this computed: a decision re-renders the top bar, which is
+  // exactly when the suffix must move.
+  const suffixes = changeSuffixes(file, $accepted(), $rejected())
+  const applyLayout = (value) => {
+    const next = normalizeLayout(value) ?? DEFAULT_LAYOUT
+    const prev = detailLayout
+    if (prev === next) return
+    detailLayout = next
+    // The horizontal sync's grid exception reads the layout at scroll time: write it through so
+    // the rule moves with the picker (codeEditor.setScrollLayout).
+    setScrollLayout(next)
+    if ((prev === 'diff') !== (next === 'diff')) {
+      // Across the boundary: the section re-evaluates and the cards rebuild — the panes unmount
+      // here, and re-mount when a pane layout is chosen again. The prune drops the old mounts'
+      // listeners and canvases, which nothing else would call once no new editor mounts.
+      layoutGen(layoutGen() + 1)
+      queueMicrotask(() => pruneEditors())
+    } else {
+      // Pane-to-pane: repaint the mounted panes containers directly — the editors stay mounted,
+      // only their boxes change shape — and cards built later read detailLayout at construction.
+      // The class must carry the set's pane count exactly as the set's own render computes it
+      // (`two` for a two-pane set): repainting with the bare layout class dropped `two`, leaving
+      // a two-pane set on the three-pane tracks — a collapsed/empty track the reviewer read as a
+      // missing editor (Task-8, bug 2).
+      for (const el of document.querySelectorAll('.panes-body')) {
+        el.className = setClass(next, el.querySelectorAll('.pane').length)
+      }
+    }
+    // The buttons' own state is imperative like the rest of the bar: `detailLayout` is a plain
+    // variable, so nothing re-renders the picker — the active class and aria-pressed move here.
+    for (const btn of document.querySelectorAll('.layout-picker .layout-btn')) {
+      const active = btn.dataset.layout === next
+      btn.classList.toggle('active', active)
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false')
+    }
+  }
+  // The dropdown is the selection's control now (Task-5): choosing an entry selects that change —
+  // the editor set re-decorates around it — instead of scrolling a card into view. Picking the
+  // entry that is ALREADY selected changes nothing: a second rebuild for the same selection would
+  // re-create the editors for no reason (and race the first rebuild's instantiate).
+  const onJump = (event) => {
+    const id = event.target.value
+    if (!id) return
+    const entry = entries.find((candidate) => candidate.id === id)
+    if (!entry || $change()?.id === id) return
+    $change(entry)
+  }
+  const rendererLabel = () => `renderer: ${currentRenderMode() === 'canvas' ? 'canvas' : 'dom'}`
+  const toggleRenderer = (event) => {
+    setRenderMode(currentRenderMode() === 'canvas' ? 'dom' : 'canvas')
+    if (event.currentTarget) event.currentTarget.textContent = rendererLabel()
+  }
+  // The dimming toggle (default on): setDimming re-creates every mounted editor with or without
+  // the cm-dimmed ranges — the selection's cm-block-focus highlight stays either way — and the
+  // button labels itself, like the renderer toggle.
+  const dimmingLabel = () => `dimming: ${currentDimming() ? 'on' : 'off'}`
+  const toggleDimming = (event) => {
+    setDimming(!currentDimming())
+    if (event.currentTarget) event.currentTarget.textContent = dimmingLabel()
+  }
+  return (
+    <span class="topbar-detail">
+      <span class="topbar-file" title={file.filePath}>{file.filePath}</span>
+      <span class="layout-picker" role="group" aria-label="editor layout">
+        {LAYOUTS.map((name) => (
+          <button
+            type="button"
+            class={`layout-btn${detailLayout === name ? ' active' : ''}`}
+            data-layout={name}
+            title={name}
+            aria-pressed={detailLayout === name ? 'true' : 'false'}
+            onclick={() => applyLayout(name)}
+            oncreate={(el) => { el.innerHTML = LAYOUT_ICONS[name] }}
+          />
+        ))}
+      </span>
+      <button type="button" onclick={toggleRenderer}>{rendererLabel()}</button>
+      <button type="button" onclick={toggleDimming}>{dimmingLabel()}</button>
+      {entries.length ? (
+        <label>
+          jump{' '}
+          <select
+            onchange={onJump}
+            oncreate={(el) => {
+              // The dropdown mirrors the CURRENT selection, but the top bar must not DEPEND on it:
+              // reading $change() inside this handler — which runs while the $detailBar computed
+              // evaluates — would register the signal as a dependency of that computed, and every
+              // selection would then rebuild the whole top bar, orphaning this element (a handle
+              // held across a rebuild stops receiving events). So the initial value is read in a
+              // microtask — by then the evaluation's collector is restored, the read is untracked —
+              // and later changes arrive through a plain subscription whose callback runs outside
+              // any evaluation. The subscription removes itself once the element is gone: node
+              // disposal has no disposer hook reachable from here, and a top bar rebuild is the
+              // only thing that detaches it.
+              queueMicrotask(() => { el.value = $change()?.id ?? '' })
+              const off = subscribe($change, () => {
+                if (!el.isConnected) { off(); return }
+                el.value = $change()?.id ?? ''
+              })
+            }}
+          >
+            <option value="">jump to change…</option>
+            {entries.map((entry) => (
+              <option value={entry.id}>
+                {entry.label}
+                {suffixes[entry.id] ? ` · ${suffixes[entry.id]}` : ''}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : null}
+    </span>
+  )
+}
+
 function App() {
   const files = report.files ?? []
-  // Which file is open. The decisions themselves are NOT per file — that is what makes navigation safe.
-  const $selected = signal(files[0]?.filePath ?? '')
-  const selected = files.find((file) => file.filePath === $selected()) ?? files[0] ?? null
-  const totals = runStatus(files, $accepted())
+  // Nodes-only array, for the reason in SummaryFiles' $counts: no bare strings or nulls in a
+  // computed's value. The run head lives in the summary now: it is a fact about the run, and the
+  // run's facts belong with the run's view.
+  const $runhead = $C(() => {
+    const totals = runStatus(files, $accepted())
+    return [
+      <span>{files.length} file(s) · </span>,
+      <b>{totals.decided}</b>,
+      <span> decided by the tool · </span>,
+      <b>{totals.accepted}</b>,
+      <span> accepted by you</span>,
+      ...(totals.acceptedInOneAction
+        ? [<span> (</span>, <b>{totals.acceptedInOneAction}</b>, <span> in one action)</span>]
+        : []),
+      <span> · </span>,
+      <b class={totals.open ? 'open' : 'none'}>{totals.open}</b>,
+      <span> open</span>,
+    ]
+  })
+  const $section = $C(() => {
+    // The one subscription to the layout: the pane↔diff boundary re-evaluates the section (the
+    // cards rebuild, their editors unmount or re-mount); pane-to-pane switches do not reach it.
+    layoutGen()
+    // And the one to the selection: a different change rebuilds the section, which is how the ONE
+    // editor set re-decorates around the new selection, recomputes its result document, and
+    // scrolls to the new region (Task-5).
+    $change()
+    const file = files.find((candidate) => candidate.filePath === $selected()) ?? files[0] ?? null
+    return file ? <FileSection file={file} /> : null
+  })
+  // The detail view's top-bar controls rebuild with the open file, so the jump dropdown always
+  // lists the file on screen. A computed created once here and subscribed once, for the reason at
+  // $view below — App is rendered once and never rebuilt.
+  const $detailBar = $C(() => {
+    const file = files.find((candidate) => candidate.filePath === $selected()) ?? files[0] ?? null
+    return file ? <DetailBar file={file} /> : null
+  })
+
+  /**
+   * The view the top nav switches between: init (the launcher), summary (the run), detail (the
+   * open file's conflicts). A signal because the nav's own highlight is a computed over it:
+   * created once here, subscribed once, because App is rendered once and never rebuilt. The view
+   * CONTAINERS are shown and hidden imperatively instead, so switching a view re-creates no
+   * subtree and multiplies no subscription; a `?file=` deep-link opens on detail (`initialView`
+   * in views.js), the rule the page has always had.
+   */
+  const $view = signal(initialView(files, fileParamFromLocation()))
+  const refs = { init: null, summary: null, detail: null, detailbar: null }
+  const paintViews = () => {
+    const view = $view()
+    if (refs.init) refs.init.style.display = view === 'init' ? '' : 'none'
+    if (refs.summary) refs.summary.style.display = view === 'summary' ? '' : 'none'
+    if (refs.detail) refs.detail.style.display = view === 'detail' ? '' : 'none'
+    // The top bar's detail controls belong to detail and to no other view.
+    if (refs.detailbar) refs.detailbar.style.display = view === 'detail' ? '' : 'none'
+  }
+  const setView = (view) => {
+    $view(view)
+    paintViews()
+  }
+  const navButton = (view, label) => {
+    const $class = $C(() => `navbtn${$view() === view ? ' current' : ''}`)
+    return (
+      <button type="button" class={$class} onclick={() => setView(view)}>
+        {label}
+      </button>
+    )
+  }
   return (
-    <div>
-      <h1>
-        merge-java resolution report{' '}
-        {isSample ? <span class="badge sample">sample data</span> : <span class="badge">live report</span>}
-      </h1>
-      <div class="source">
-        schema v{report.schemaVersion} · from <code>{reportSource}</code>
-      </div>
-      <ExportBar branchName={files[0]?.branchName ?? ''} />
-      <Summary summary={report.summary ?? {}} />
-      {files.length ? (
-        <div class="run">
-          <FileList files={files} selected={$selected()} onSelect={$selected} accepted={$accepted()} />
-          <div class="rundetail">
-            <div class="runhead">
-              {files.length} file(s) · <b>{totals.decided}</b> decided by the tool ·{' '}
-              <b>{totals.accepted}</b> accepted by you
-              {totals.acceptedInOneAction ? <> (<b>{totals.acceptedInOneAction}</b> in one action)</> : null} ·{' '}
-              <b>{totals.open}</b> open
-            </div>
-            {selected ? <FileSection file={selected} /> : null}
+    <div class="approot">
+      {/* One slim top bar: the view switch always, the detail controls only in detail. */}
+      <nav class="topbar">
+        {navButton('init', 'init')}
+        {navButton('summary', 'summary')}
+        {navButton('detail', 'detail')}
+        <span
+          class="topbar-detailwrap"
+          oncreate={(el) => {
+            refs.detailbar = el
+            el.style.display = $view() === 'detail' ? '' : 'none'
+          }}
+        >
+          {$detailBar}
+        </span>
+      </nav>
+      <div
+        class="view view-init"
+        oncreate={(el) => {
+          refs.init = el
+          el.style.display = $view() === 'init' ? '' : 'none'
+        }}
+      >
+        {isServed() ? (
+          <Launcher />
+        ) : (
+          <div class="note">
+            the analysis launcher needs the served page; this one is opened as a file, so it reviews the
+            report inlined in it.
           </div>
+        )}
+      </div>
+      <div
+        class="view view-summary"
+        oncreate={(el) => {
+          refs.summary = el
+          el.style.display = $view() === 'summary' ? '' : 'none'
+        }}
+      >
+        <h1>
+          merge-java resolution report{' '}
+          {isSample ? <span class="badge sample">sample data</span> : <span class="badge">live report</span>}
+        </h1>
+        <div class="source">
+          schema v{report.schemaVersion} · from <code>{reportSource}</code>
         </div>
-      ) : (
-        <div class="note">No files in this report.</div>
-      )}
+        <Summary summary={report.summary ?? {}} />
+        {files.length ? (
+          <div class="summarybody">
+            <div class="runhead">{$runhead}</div>
+            <SummaryFiles
+              files={files}
+              onOpen={(path) => {
+                $selected(path)
+                // The new file's first change is the selection: the editor set opens on it.
+                $change(firstSelectionFor(path))
+                setView('detail')
+              }}
+            />
+            {/* The export bar belongs with the summary: decisions and export are a run-level act,
+                and the detail view is for the work itself. */}
+            <ExportBar branchName={files[0]?.branchName ?? ''} />
+          </div>
+        ) : (
+          <div class="note">No files in this report.</div>
+        )}
+      </div>
+      <div
+        class="view view-detail"
+        oncreate={(el) => {
+          refs.detail = el
+          el.style.display = $view() === 'detail' ? '' : 'none'
+        }}
+      >
+        {files.length ? (
+          <div class="rundetail">
+            {/* The open file is a computed child: selecting another file re-evaluates it, and the
+                section below is rebuilt from the new file — its own local state belongs to the
+                file it was opened on. */}
+            {$section}
+          </div>
+        ) : (
+          <div class="note">No files in this report.</div>
+        )}
+      </div>
     </div>
   )
 }
@@ -652,9 +1260,13 @@ function App() {
  * turns the file this produces into stored decisions that the next merge replays.
  */
 function ExportBar({ branchName }) {
-  const count = $accepted().length
   // Static, and that is correct: what already has an answer does not change while the page is open.
   const resolvable = acceptAllResolved(report.files ?? []).length
+  // Computeds: the tally, the buttons' enabled state and the delivery outcome all move while the
+  // page is open, and jsx6 subscribes signals only (see the note in Actions).
+  const $acceptedCount = $C(() => $accepted().length)
+  const $nothingAccepted = $C(() => $accepted().length === 0)
+  const $outcomeNote = $C(() => ($outcome() ? <span class="export-outcome">{$outcome()}</span> : null))
   // Where the payload goes, and what happened to it. A served page posts it; a `file://` page downloads it,
   // because there is nothing to post to — and either way the reviewer is told which happened.
   const $outcome = signal('')
@@ -662,7 +1274,7 @@ function ExportBar({ branchName }) {
   return (
     <div class="exportbar">
       <span>
-        <b>{count}</b> decision(s) accepted
+        <b>{$acceptedCount}</b> decision(s) accepted
         {resolvable ? <> of {resolvable} already resolved</> : null}
       </span>
       <button onclick={() => $accepted(mergeAccepted($accepted(), acceptAllResolved(report.files ?? [])))}>
@@ -681,11 +1293,11 @@ function ExportBar({ branchName }) {
             $outcome,
           )
         }}
-        disabled={() => $accepted().length === 0}
+        disabled={$nothingAccepted}
       >
         {served ? 'Send decisions' : 'Download decisions.json'}
       </button>
-      <button onclick={() => $accepted([])} disabled={() => $accepted().length === 0}>
+      <button onclick={() => $accepted([])} disabled={$nothingAccepted}>
         Clear
       </button>
       {served ? (
@@ -699,7 +1311,7 @@ function ExportBar({ branchName }) {
           server, nothing to start
         </span>
       )}
-      {$outcome ? <span class="export-outcome">{$outcome}</span> : null}
+      {$outcomeNote}
     </div>
   )
 }

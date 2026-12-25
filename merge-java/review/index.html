@@ -14,8 +14,37 @@
         --review: #9a6700;
         --manual: #b42318;
         --code-bg: #f6f6f4;
+        /* The code editors read their palette off these (codeEditor.js, the way jsxed reads its
+           own): unset ones fall back to the canvas view's light base. */
+        --cm-bg: #f6f6f4;
+        --cm-fg: #1b1b1a;
+        --cm-gutter-bg: #f6f6f4;
+        --cm-gutter-fg: #6b6a67;
+        --cm-gutter-border: #e2e0dc;
+        --cm-active-line: rgba(47, 111, 235, 0.06);
+        --cm-selection: rgba(47, 111, 235, 0.16);
+        --cm-caret: #2f6feb;
+        /* The dimming palette (codeEditor.canvasTheme reads these for the canvas renderer, which
+           supports colour and background for decoration classes — not opacity — so a dimmed canvas
+           line is drawn in this muted colour; the DOM view fades with opacity instead). */
+        --cm-dimmed: #a9a9a8;
+        /* The ACTIVE change's blue — one value for both renderers: the DOM compound rules below
+           and the canvas classes map (cm-block-focus, drawn on top of the change tints) read this
+           same variable, so the selection stands out identically in either renderer. */
+        --cm-block-tint: rgba(47, 111, 235, 0.18);
+        /* The dimming toggle's off state: every change in the file carries this tint; the selected
+           change keeps its own blue tint ON TOP (the compound rule below), the additional
+           highlight. canvasTheme reads --cm-change-tint for the canvas renderer. */
+        --cm-change-tint: rgba(212, 160, 23, 0.18);
       }
       * { box-sizing: border-box; }
+      /* The stretch: the page is a full-viewport flex column — the top bar is its own fixed row,
+         the detail view takes the REST of the viewport, and each pane scrolls inside itself
+         instead of the page scrolling for the editors. Summary and init keep natural document
+         flow: their views are flex items of natural height, and the page scrolls as it always did. */
+      html, body { height: 100%; }
+      #app { min-height: 100%; display: flex; flex-direction: column; }
+      .approot { flex: 1; display: flex; flex-direction: column; min-height: 0; }
       body {
         margin: 0;
         padding: 24px 28px 64px;
@@ -33,6 +62,8 @@
         border: 1px solid var(--line); background: #fff; color: var(--muted); vertical-align: 2px;
       }
       .badge.sample { border-color: #f0c36d; background: #fff8e6; color: #7a5300; }
+      /* The conflict's resolution-pass state (U4): blue, so it never reads as a warning. */
+      .badge.state { border-color: #2f6feb; color: #2f6feb; }
       .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 0; }
       .chip {
         border: 1px solid var(--line); background: var(--card); border-radius: 8px;
@@ -43,16 +74,6 @@
       .file { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 14px; }
       .file .path { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 13px; }
       .file .meta { color: var(--muted); font-size: 12px; margin-top: 2px; }
-      .card {
-        background: var(--card); border: 1px solid var(--line); border-left-width: 3px;
-        border-radius: 10px; padding: 12px 14px; margin: 12px 0;
-      }
-      .card.AUTO { border-left-color: var(--auto); }
-      .card.REVIEW { border-left-color: var(--review); }
-      .card.MANUAL { border-left-color: var(--manual); }
-      .card .top { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
-      .card .top .type { font-weight: 600; }
-      .card .top .tail { color: var(--muted); font-size: 12px; }
       .sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-top: 10px; }
       .side .label { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; margin-bottom: 3px; }
       pre {
@@ -61,7 +82,25 @@
         white-space: pre-wrap; word-break: break-word;
       }
       .side.resolved pre { background: #f2f8f3; border-color: #cfe6d4; }
+      /* The sides viewer (U3): line counts, unique-to-this-side highlight, and a collapse toggle
+         for the long generated blocks that buried the decision under scrolling. */
+      .side .sideinfo { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 2px 0 4px; }
+      .side .sidecount { color: var(--muted); font-size: 11px; }
+      .side .side-toggle {
+        font: inherit; font-size: 11px; padding: 1px 8px; border-radius: 999px;
+        border: 1px solid var(--line); background: #fff; color: var(--fg); cursor: pointer;
+      }
+      .side pre.lines { max-height: 280px; overflow-y: auto; padding: 6px 8px; }
+      .side pre.lines .sline { display: flex; gap: 8px; border-radius: 3px; }
+      .side pre.lines .sline.unique { background: #fff8e6; }
+      .side pre.lines .ln {
+        color: var(--muted); min-width: 3em; text-align: right; flex: none; user-select: none;
+      }
+      .side pre.lines .txt { white-space: pre-wrap; word-break: break-word; min-width: 0; }
       .note { color: var(--muted); font-size: 12px; margin-top: 8px; font-style: italic; }
+      /* A refused accept (U2): not muted-italic — it says why nothing happened, so it reads as
+         information. The bare .blocked class above belongs to the block actions. */
+      .note.blocked { color: var(--manual); font-style: normal; }
       /* The current-line viewer (quality plan Phase 5, note 3): local / final / incoming rows. */
       .line-viewer { margin-top: 10px; border: 1px solid var(--line); border-radius: 8px; background: #fcfcfa; }
       .line-viewer-head {
@@ -94,6 +133,21 @@
         display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 14px 0 4px;
         padding: 9px 12px; background: #fff; border: 1px solid var(--line); border-radius: 10px;
       }
+      .launcher {
+        display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin: 14px 0 4px;
+        padding: 9px 12px; background: #fff; border: 1px solid var(--line); border-radius: 10px;
+      }
+      .launcher label {
+        display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); flex: 1 1 240px;
+      }
+      .launcher input {
+        font: inherit; padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px;
+        background: #fff; color: var(--fg);
+      }
+      .launcher-status { flex-basis: 100%; font-size: 12px; color: var(--muted); min-height: 1em; }
+      .launcher-status[data-tone="busy"] { color: #2f6feb; }
+      .launcher-status[data-tone="done"] { color: #1a7f37; }
+      .launcher-status[data-tone="error"] { color: var(--manual); }
       button {
         font: inherit; padding: 4px 10px; border: 1px solid var(--line); border-radius: 6px;
         background: #fff; color: var(--fg); cursor: pointer;
@@ -111,16 +165,6 @@
       .actions textarea { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 12px; }
       .actions.accepted { background: #f2f8f2; border-color: #bcd9bc; }
       .actions .badge { margin-left: 6px; }
-      .block {
-        margin-top: 14px; padding: 10px 12px; border: 1px solid var(--line); border-left: 3px solid #d8d8d0;
-        border-radius: 8px; background: #fff;
-      }
-      .block.needs-you { border-left-color: #d9a640; background: #fffdf6; }
-      .block.several { border-left-color: #c96f6f; }
-      .blockhead { display: flex; flex-wrap: wrap; gap: 10px; align-items: baseline; }
-      .blocktitle { font-weight: 600; }
-      .blockstate { margin-left: auto; color: var(--muted); font-size: 12px; }
-      .blocknote { margin: 4px 0 2px; color: var(--muted); font-size: 12px; }
       .actions .label {
         color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .04em;
       }
@@ -156,6 +200,197 @@
       .confirmbuttons { display: flex; gap: 8px; }
       .confirmyes { border-color: #2f6feb; font-weight: 600; }
       .export-outcome { color: var(--muted); font-size: 12px; flex-basis: 100%; white-space: pre-wrap; }
+      /* The one slim top bar: the view-switch nav always, the detail view's controls (open file,
+         layout, renderer, jump) only in detail. The views and the detail controls are shown and
+         hidden imperatively — switching one re-creates no subtree. */
+      .topbar {
+        display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+        margin: 12px 0 4px; padding-bottom: 8px; border-bottom: 1px solid var(--line);
+        /* Fixed: its own row of the flex column in detail, and sticky on the scrolling page in
+           summary — it never scrolls away, whatever the view. */
+        flex: none; position: sticky; top: 0; z-index: 5; background: var(--bg);
+      }
+      .topbar .navbtn { border-radius: 999px; padding: 4px 14px; }
+      .topbar .navbtn.current { border-color: #2f6feb; background: #eef2ff; color: #2f6feb; font-weight: 600; }
+      .topbar-detailwrap { display: inline; }
+      .topbar-detail {
+        display: inline-flex; flex-wrap: wrap; gap: 10px; align-items: center;
+        margin-left: auto; font-size: 12px; color: var(--muted);
+      }
+      .topbar-detail label { display: inline-flex; gap: 6px; align-items: center; }
+      .topbar-detail select {
+        font: inherit; font-size: 12px; padding: 2px 6px; border: 1px solid var(--line);
+        border-radius: 6px; background: #fff; color: var(--fg); max-width: 340px;
+      }
+      /* The layout picker: a single-select icon button group (Task-8), one button per layout.
+         The active one wears the nav's own highlight; the icons are inline SVGs stroked in
+         currentColor, so the active colour carries into the glyph itself. */
+      .topbar-detail .layout-picker { display: inline-flex; gap: 2px; align-items: center; }
+      .topbar-detail .layout-btn {
+        display: inline-flex; align-items: center; justify-content: center;
+        width: 26px; height: 24px; padding: 0; border: 1px solid var(--line);
+        border-radius: 6px; background: #fff; color: var(--muted); cursor: pointer;
+      }
+      .topbar-detail .layout-btn:hover { color: var(--fg); border-color: var(--fg); }
+      .topbar-detail .layout-btn.active { border-color: #2f6feb; background: #eef2ff; color: #2f6feb; }
+      .topbar-detail .layout-btn svg { display: block; }
+      .topbar-file {
+        font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 12px;
+        color: var(--fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 40ch;
+      }
+      .view { margin-top: 4px; }
+      /* The detail view stretches: the section and the open file take a share of the remaining
+         viewport height; inside the file the collapsed strip and the action bar are fixed rows,
+         and the ONE editor set takes the REST (its .panes rule is flex: 1 1 0). The section
+         scrolls (card-level) when the mins exceed the space, and the panes never scroll the page
+         for their own content. */
+      .view-detail { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+      .rundetail { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; }
+      .rundetail .file { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+      /* The summary view's file rows reuse .filestate/.filecounts from the run list. */
+      .summaryfiles h2 { font-size: 14px; margin: 18px 0 8px; }
+      .summaryfiles ul { list-style: none; margin: 0; padding: 0; }
+      .badge.warn { border-color: #d9a640; background: #fff8e6; color: #7a5300; }
+      /* The detail view's ONE editor set: the panes of the selected change (Task-5) in the four
+         layouts. The layout class is what the top bar's selector switches — the editors stay
+         mounted, only their boxes change shape. columns: left ours, middle result, right theirs;
+         rows: top ours, middle result, bottom theirs; grid: ours and theirs side by side on top,
+         the result full width below. A TWO-pane set (a clean-merged file's ours | merged result,
+         a leftover's two sides) carries the `two` class: columns and grid put them side by side,
+         rows stacks them — the layout's tracks as they are, the third pane's row not reserved. */
+      .panes {
+        margin-top: 10px; border: 1px solid var(--line); border-radius: 8px;
+        background: #fcfcfa; padding: 8px 10px;
+        flex: 1 1 0; min-height: 200px; display: flex; flex-direction: column;
+      }
+      /* The three panes are EXACTLY equal-sized in every pane layout: one grid track per pane,
+         each track 1fr of the space the body has (with a min so a short viewport cannot collapse
+         a pane to nothing). columns: one row of three equal columns; rows: three equal rows;
+         grid: two equal rows — the top row's two panes side by side, the result full width taking
+         the SAME share as the top row (the rule picked: equal row shares, the mins forcing
+         otherwise only when the viewport is too short). The diff layout renders no panes-body. */
+      .panes-body { display: grid; gap: 10px; margin-top: 8px; flex: 1 1 0; min-height: 0; }
+      .panes-body.layout-columns { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: minmax(180px, 1fr); }
+      .panes-body.layout-rows { grid-template-columns: minmax(0, 1fr); grid-template-rows: repeat(3, minmax(180px, 1fr)); }
+      .panes-body.layout-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: minmax(180px, 1fr) minmax(180px, 1fr); }
+      .panes-body.layout-grid:not(.two) .pane-result { order: 3; grid-column: 1 / -1; }
+      /* The two-pane set's tracks: the layout's own tracks with the third pane's share given
+         back — two columns, two rows, or grid's two panes side by side in a single row. */
+      .panes-body.two.layout-columns { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .panes-body.two.layout-rows { grid-template-rows: repeat(2, minmax(180px, 1fr)); }
+      .panes-body.two.layout-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: minmax(180px, 1fr); }
+      .pane { min-width: 0; display: flex; flex-direction: column; min-height: 0; }
+      .pane .pane-label {
+        color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .04em;
+        margin-bottom: 3px;
+      }
+      .pane .editor-host {
+        /* The editor fills the pane's share of the card: flex, not a fixed height — the stretch
+           is what makes the panes equal in the viewport, and the min is what keeps them usable
+           when the viewport is too short for the mins above. */
+        flex: 1 1 0; min-height: 160px; overflow: hidden; background: var(--code-bg);
+        border: 1px solid var(--line); border-radius: 6px;
+        /* The font the canvas renderer reads off the parent (codeEditor.canvasFont); the DOM
+           view's own stylesheet inherits it too. */
+        font: 12px/1.45 ui-monospace, "Cascadia Mono", Consolas, monospace;
+      }
+      .pane .editor-host .cm-editor { height: 100%; background: transparent; }
+      /* The canvas view's dom is a plain div the page's rules must stretch like CodeMirror's:
+         a flex column at the host's height, so its scroller (inline flex:1 1 0) fills it and the
+         ResizeObserver on that scroller measures the stretched box. */
+      .pane .editor-host .cv-editor { height: 100%; display: flex; flex-direction: column; }
+      /* canvas-view registers a GLOBAL CodeMirror base theme the first time it is imported —
+         `.cm-scroller { overflow: hidden; contain: strict; flex: 1 1 0; ... }` — and a base theme
+         applies to every view built afterwards: after any renderer switch the DOM editor's
+         scroller arrived overflow-hidden, and CodeMirror's scroll machinery silently stops on a
+         box it does not consider a scroller (scrollRectIntoView skips non-scrolling elements —
+         the selection jump and the wheel both died, measured 2026-12-25). The canvas scroller
+         keeps its design (inline styles and its own theme), so the undo is scoped to the DOM
+         editors only, at a specificity above the base theme's single-class selector. */
+      .pane .editor-host .cm-editor:not(.cv-editor) .cm-scroller {
+        overflow: auto;
+        contain: none;
+        flex: initial;
+        min-height: initial;
+      }
+      /* The diff layout's body: the changes strip scrolls inside the card, never the page. */
+      .panes-diff { overflow-y: auto; }
+      /* The dimming: the DOM view puts the decoration classes on the line spans, so opacity fades
+         the unrelated source and the block's lines keep a subtle tint. The canvas renderer reads
+         the same classes through the theme's classes map and draws them in colour instead (see
+       --cm-dimmed above); these rules are the DOM half of one decoration set. */
+      .cm-dimmed { opacity: 0.35; }
+      .cm-block-focus { background: var(--cm-block-tint); }
+      /* The dimming toggle's off state: every change in the file carries the amber tint, and the
+           selected change gets the stronger blue instead: the additional highlight on the change
+           the dropdown selected. The selection's lines carry the blue class ALONE — subtractRanges
+           in src/codeEditor.js cuts the focus ranges out of the change tints, because the canvas
+           renderer merges a line's classes in RangeSet span order and overlapping tints let the
+           amber win there (measured 2026-12-25). These compound rules stay as the DOM's safety
+           net: each decoration is its OWN span, so a line under two ranges NESTS them and the
+           descendant rules paint the inner span blue whichever mark ended up inside; the
+           same-element rule covers a single span carrying both classes. */
+       .cm-change-focus { background: var(--cm-change-tint); }
+       .cm-change-focus.cm-block-focus,
+       .cm-change-focus .cm-block-focus,
+       .cm-block-focus .cm-change-focus { background: var(--cm-block-tint); }
+      /* A card's action row: the buttons, the refusal note, and the ONE muted line carrying the
+         type/state/verification meta and the resolution's explanation. */
+      .cardactions {
+        display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px;
+      }
+      .cardactions select {
+        font: inherit; font-size: 12px; padding: 2px 6px; border: 1px solid var(--line);
+        border-radius: 6px; background: #fff; color: var(--fg);
+      }
+      .cardmeta {
+        flex-basis: 100%; color: var(--muted); font-size: 12px; line-height: 1.5;
+      }
+      /* The git-changes strip: what git merged silently — around a conflicted file's blocks, or
+         the whole file git resolved alone. Hunk header + −/+ lines in monospace; the ours side
+         tints red-ish (−), the theirs side green-ish (+); the absence of changes is a muted note,
+         not an empty box (changes.js carries the rules and the note texts). */
+      .changestrip { margin: 12px 0 4px; }
+      .striptitle {
+        color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .04em;
+        margin-bottom: 6px;
+      }
+      .hunk {
+        border: 1px solid var(--line); border-radius: 6px; background: var(--card);
+        margin-bottom: 8px; overflow: hidden;
+      }
+      .hunkhead {
+        font: 11px/1.6 ui-monospace, "Cascadia Mono", Consolas, monospace; color: var(--muted);
+        padding: 4px 10px; background: #fafaf8; border-bottom: 1px solid var(--line);
+      }
+      .hunkline {
+        display: flex; gap: 8px; padding: 0 10px;
+        font: 12px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace;
+        white-space: pre-wrap; word-break: break-word;
+      }
+      .hunkline.add { background: rgba(26, 127, 55, 0.07); }
+      .hunkline.del { background: rgba(180, 35, 24, 0.06); }
+      .hunkmarker { flex: none; width: 1em; text-align: center; user-select: none; }
+      .hunkline.add .hunkmarker { color: var(--auto); }
+      .hunkline.del .hunkmarker { color: var(--manual); }
+      .hunktext { min-width: 0; }
+      /* The hunk as a selector: clickable when the strip can select it, and the selected hunk
+         carries a quiet ring so the strip shows what the editor set is dimming around. */
+      .hunk.clickable { cursor: pointer; }
+      .hunk.selected { border-color: #2f6feb; box-shadow: 0 0 0 1px #2f6feb inset; }
+      /* The ONE action bar for the selected change, slim, below the editor set: the block's own
+         actions, each resolution's row (warnings + fix-path select + Accept), the leftover's note,
+         or the hunk's header — the selection's decisions in one place. */
+      .actionbar {
+        flex: none; margin-top: 8px; padding: 8px 10px; border: 1px solid var(--line);
+        border-radius: 8px; background: var(--card);
+        display: flex; flex-direction: column; gap: 4px;
+      }
+      .actionbar .blockactions { margin: 0; }
+      .actionbar .cardactions { margin-top: 2px; }
+      .actionbar .cardmeta { flex-basis: auto; }
+      .actionrow { display: flex; flex-direction: column; }
+      .hunk:focus { outline: 2px solid rgba(47, 111, 235, 0.35); outline-offset: 2px; }
     </style>
   </head>
   <body>

@@ -78,6 +78,9 @@ public final class MergeReportWriter {
         json.append("    \"reviewResolutions\": ").append(summary.reviewResolutions()).append(",\n");
         json.append("    \"manualResolutions\": ").append(summary.manualResolutions()).append(",\n");
         json.append("    \"replayedDecisions\": ").append(summary.replayedDecisions()).append(",\n");
+        // Blocks left marked with nothing to classify them as. A conflict count of zero is not a clean
+        // file when these exist: the markers are still on disk, and the page must be able to say so.
+        json.append("    \"leftoverBlocks\": ").append(summary.leftoverBlocks()).append(",\n");
         json.append("    \"dryRun\": ").append(summary.dryRun()).append(",\n");
         json.append("    \"fullyResolved\": ").append(summary.isFullyResolved()).append('\n');
         json.append("  }");
@@ -102,6 +105,9 @@ public final class MergeReportWriter {
         json.append("      \"filePath\": ").append(quote(report.getFilePath())).append(",\n");
         json.append("      \"branchName\": ").append(quote(report.getBranchName())).append(",\n");
         json.append("      \"clean\": ").append(report.isClean()).append(",\n");
+        // Written even when empty, so a renderer distinguishes "no leftovers" from a key it does not
+        // know about — the same rule the resolutions' warnings list follows.
+        json.append("      \"leftoverBlocks\": ").append(leftoverBlocksJson(report)).append(",\n");
         // The policy at FILE level as well as per conflict, and the measurement is what asked for it: under
         // `IGNORE_WHITESPACES` the whitespace-only vector has NO conflicts at all — the policy working, not the file
         // being trivially clean — so a report that said only "clean" would make "nothing to decide" and "the
@@ -110,6 +116,19 @@ public final class MergeReportWriter {
         json.append("      \"whitespacePolicy\": ")
             .append(quote(policyOf(report).name())).append(",\n");
         json.append("      \"summary\": ").append(quote(report.summarize())).append(",\n");
+        // The whole-file versions of the three sides, written even when empty so a renderer distinguishes
+        // "no sources" from a key it does not know about — the same rule the leftover list follows. The
+        // review page shows these full sources in its editors and dims everything outside the block; a
+        // null member (no stage-1 entry) is a fact about the merge, not a missing key.
+        MergeConflictResolver.MergeReport.WholeSources sources = report.getWholeSources();
+        json.append("      \"sources\": {\"ours\": ").append(quote(sources.ours()))
+            .append(", \"theirs\": ").append(quote(sources.theirs()))
+            .append(", \"base\": ").append(quote(sources.base()))
+            .append("},\n");
+        // The changes relative to HEAD, written even when empty so a renderer distinguishes "no changes"
+        // from a key it does not know about: the review page shows them for every file the merge touched,
+        // including the ones git resolved alone.
+        json.append("      \"changes\": ").append(changesJson(report)).append(",\n");
         // conflicts and resolutions are INDEX-PARALLEL: resolutions[i] answers conflicts[i], because the report's
 
         // resolutions come from `resolveAll`, which maps one to one. The page relies on that pairing to key a
@@ -122,6 +141,67 @@ public final class MergeReportWriter {
         json.append("      \"resolutions\": ").append(resolutionsJson(report)).append('\n');
         json.append("    }");
         return json.toString();
+    }
+
+    /**
+     * The blocks a marker-carrying run left marked that detection could not classify, as the page reads
+     * them: where the block is, what left it marked, what the tool saw there, and the three sides the
+     * reviewer will compare when they resolve it by hand — the same {@code sides} shape a conflict carries,
+     * so the page renders leftover blocks with the same viewer it renders classified conflicts with.
+     *
+     * <p>These blocks have <b>no conflict entry</b> — that absence is the whole reason they need their own
+     * key: the flat conflicts list cannot name a shape no detector recognises, and a report built from it
+     * alone called such a file clean while its markers were still on disk (observed 2026-12-24 on a real
+     * merge, nexios-server).
+     */
+    private static String changesJson(MergeConflictResolver.MergeReport report) {
+        List<MergeConflictResolver.MergeReport.Change> changes = report.getChanges();
+        StringBuilder json = new StringBuilder("[");
+        for (int index = 0; index < changes.size(); index++) {
+            MergeConflictResolver.MergeReport.Change change = changes.get(index);
+            json.append("{\"oursStart\": ").append(change.oursStart())
+                .append(", \"oursEnd\": ").append(change.oursEnd())
+                .append(", \"theirsStart\": ").append(change.theirsStart())
+                .append(", \"theirsEnd\": ").append(change.theirsEnd())
+                .append(", \"kind\": ").append(quote(change.kind()))
+                .append(", \"oursLines\": ").append(linesJson(change.oursLines()))
+                .append(", \"theirsLines\": ").append(linesJson(change.theirsLines()))
+                .append('}');
+            if (index < changes.size() - 1) {
+                json.append(", ");
+            }
+        }
+        return json.append(']').toString();
+    }
+
+    private static String linesJson(List<String> lines) {
+        StringBuilder json = new StringBuilder("[");
+        for (int index = 0; index < lines.size(); index++) {
+            json.append(quote(lines.get(index)));
+            if (index < lines.size() - 1) {
+                json.append(", ");
+            }
+        }
+        return json.append(']').toString();
+    }
+
+    private static String leftoverBlocksJson(MergeConflictResolver.MergeReport report) {
+        List<MergeConflictResolver.MergeReport.LeftoverBlock> blocks = report.getLeftoverBlocks();
+        StringBuilder json = new StringBuilder("[");
+        for (int index = 0; index < blocks.size(); index++) {
+            MergeConflictResolver.MergeReport.LeftoverBlock block = blocks.get(index);
+            json.append("{\"startLine\": ").append(block.startLine())
+                .append(", \"endLine\": ").append(block.endLine())
+                .append(", \"outcome\": ").append(quote(block.outcome()))
+                .append(", \"explanation\": ").append(quote(block.explanation()))
+                .append(", \"sides\": ").append(sidesJson(block.baseCode(), block.branch1Code(),
+                    block.branch2Code()))
+                .append('}');
+            if (index < blocks.size() - 1) {
+                json.append(", ");
+            }
+        }
+        return json.append(']').toString();
     }
 
     private static String conflictsJson(MergeConflictResolver.MergeReport report) {
@@ -383,6 +463,11 @@ public final class MergeReportWriter {
                     ? ""
                     : fixPath.getSuggested().getResolvedCode()))
                 .append(", \"recommended\": ").append(quote(fixPath.getRecommended()))
+                // Per-option codes: the code choosing each option would apply, when it is derivable
+                // ("Apply branch 1" is branch 1's text). Absent for options whose answer a reviewer
+                // writes, and written even when empty so the page can tell "none derivable" from a
+                // key it does not know.
+                .append(", \"optionCodes\": ").append(optionCodesJson(fixPath))
                 .append(", \"justification\": ").append(quote(fixPath.getJustification()))
                 .append(", \"impact\": ").append(quote(fixPath.getImpact()))
                 .append('}');
@@ -391,6 +476,20 @@ public final class MergeReportWriter {
             }
         }
         return json.append(']').toString();
+    }
+
+    /** One fix path's derivable option codes as a JSON object; empty when none is derivable. */
+    private static String optionCodesJson(FixPath fixPath) {
+        StringBuilder json = new StringBuilder("{");
+        boolean first = true;
+        for (var entry : fixPath.getOptionCodes().entrySet()) {
+            if (!first) {
+                json.append(", ");
+            }
+            first = false;
+            json.append(quote(entry.getKey())).append(": ").append(quote(entry.getValue()));
+        }
+        return json.append('}').toString();
     }
 
     private static String regionJson(Region region) {

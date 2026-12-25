@@ -842,12 +842,43 @@ public class MergeConflictResolver {
      */
     public static final class MergeReport {
 
+        /**
+         * One conflict block that still carries its markers after the run, recorded when detection
+         * produced <b>no conflict entry</b> for it — the case a flat conflicts list cannot express.
+         *
+         * <p>Observed on a real mid-merge repository (2026-12-24, nexios-server): two blocks whose sides
+         * differed but whose shape no detector recognised came back {@code LEFT_UNCLASSIFIED} on the
+         * console while the report said "no conflicts detected" and the file read as clean on the review
+         * page. A false clean is the one answer this module must never give, so a block the tool could
+          * not classify is part of the report's data, not only its console output.
+          *
+          * <p>It also carries the block's three sides, verbatim from the parser: a leftover is the one block a
+          * reviewer must resolve by hand in the editor, and the question they ask of it — what did each branch
+          * do to these lines — is answered by the sides, not by the outcome name. The report used to say
+          * "left marked" and nothing else, which is why the first review page for these blocks carried no
+          * useful information (2026-12-24, nexios-server).
+          *
+          * @param startLine   the block's first line in the file, 1-based
+         * @param endLine     the block's last line in the file, 1-based
+         * @param outcome     the {@code MergeFileTool.Outcome} name that left the block marked
+         * @param explanation what the tool saw, in the console's own words
+         * @param baseCode    the diff3 base section's text, {@code null} when the block carries no base
+         * @param branch1Code the ours side's text — branch 1 of the marked file
+         * @param branch2Code the theirs side's text — branch 2 of the marked file
+         */
+        public record LeftoverBlock(int startLine, int endLine, String outcome, String explanation,
+                                    String baseCode, String branch1Code, String branch2Code) {
+        }
+
         private final String filePath;
         private final List<Conflict> conflicts;
         private final List<ConflictResolution> resolutions;
         private final String branchName;
         private final List<ConflictState> states;
         private final ComparisonPolicy whitespacePolicy;
+        private final List<LeftoverBlock> leftoverBlocks;
+        private final WholeSources wholeSources;
+        private List<Change> changes;
 
         MergeReport(String filePath, List<Conflict> conflicts,
                     List<ConflictResolution> resolutions, String branchName) {
@@ -882,12 +913,97 @@ public class MergeConflictResolver {
         MergeReport(String filePath, List<Conflict> conflicts,
                     List<ConflictResolution> resolutions, String branchName,
                     List<ConflictState> states, ComparisonPolicy whitespacePolicy) {
+            this(filePath, conflicts, resolutions, branchName, states, whitespacePolicy, List.of());
+        }
+
+        /**
+         * The full form, also carrying the blocks the run left marked with nothing to classify them as.
+         *
+         * <p>The leftover list is what makes {@link #isClean()} honest for a marker-carrying file: a block
+         * no detector recognised leaves no conflict entry, so without this the report would call the file
+         * clean while its markers were still on disk.
+         */
+        /**
+         * The whole-file versions of the three sides, as the parser reconstructed them: {@code ours} and
+         * {@code theirs} are the working-tree file with every conflict block replaced by that side's text,
+         * and {@code base} is the stage-1 version when the merge carried one. The review page shows these
+         * full sources in its editors and dims everything outside a conflict block; a {@code null} member
+         * means that version does not exist.
+         */
+        public record WholeSources(String ours, String theirs, String base) {
+            public static final WholeSources EMPTY = new WholeSources(null, null, null);
+
+            public boolean isEmpty() {
+                return ours == null && theirs == null && base == null;
+            }
+        }
+
+        /**
+         * One change of a file relative to HEAD: the lines the first side carried and the lines the
+         * second side carries instead, with the half-open line ranges each lives at (0-based, the
+         * {@code DiffRange} convention). A range empty on one side is a pure insertion or deletion on
+         * the other. The review tool fills these for every file the merge touched — changed or not —
+         * so a reviewer sees what git resolved on its own, not only the blocks it could not.
+         */
+        public record Change(int oursStart, int oursEnd, int theirsStart, int theirsEnd, String kind,
+                             List<String> oursLines, List<String> theirsLines) {
+            public Change {
+                oursLines = List.copyOf(oursLines);
+                theirsLines = List.copyOf(theirsLines);
+            }
+        }
+
+        MergeReport(String filePath, List<Conflict> conflicts,
+                    List<ConflictResolution> resolutions, String branchName,
+                    List<ConflictState> states, ComparisonPolicy whitespacePolicy,
+                    List<LeftoverBlock> leftoverBlocks) {
+            this(filePath, conflicts, resolutions, branchName, states, whitespacePolicy, leftoverBlocks,
+                WholeSources.EMPTY);
+        }
+
+        /**
+         * The full form, also carrying the whole-file versions of the three sides so a reader can show the
+         * file itself — not only the conflict block — with everything outside the block dimmed.
+         */
+        MergeReport(String filePath, List<Conflict> conflicts,
+                    List<ConflictResolution> resolutions, String branchName,
+                    List<ConflictState> states, ComparisonPolicy whitespacePolicy,
+                    List<LeftoverBlock> leftoverBlocks, WholeSources wholeSources) {
             this.filePath = filePath;
             this.conflicts = Collections.unmodifiableList(new ArrayList<>(conflicts));
             this.resolutions = Collections.unmodifiableList(new ArrayList<>(resolutions));
             this.branchName = branchName;
             this.states = Collections.unmodifiableList(new ArrayList<>(states));
             this.whitespacePolicy = whitespacePolicy == null ? ComparisonPolicy.DEFAULT : whitespacePolicy;
+            this.leftoverBlocks = Collections.unmodifiableList(new ArrayList<>(leftoverBlocks));
+            this.wholeSources = wholeSources == null ? WholeSources.EMPTY : wholeSources;
+            this.changes = List.of();
+        }
+
+        /** A copy carrying the changes relative to HEAD; every other constructor leaves them empty. */
+        public MergeReport withChanges(List<Change> changes) {
+            MergeReport copy = new MergeReport(filePath, conflicts, resolutions, branchName, states,
+                whitespacePolicy, leftoverBlocks, wholeSources);
+            copy.changes = Collections.unmodifiableList(new ArrayList<>(changes));
+            return copy;
+        }
+
+        /** The changes relative to HEAD; empty for callers that did not compute them. */
+        public List<Change> getChanges() {
+            return changes;
+        }
+
+        /**
+         * The blocks this run left marked that detection could not classify; empty for every caller that
+         * starts from three versions rather than from a marker-carrying file.
+         */
+        public List<LeftoverBlock> getLeftoverBlocks() {
+            return leftoverBlocks;
+        }
+
+        /** The whole-file versions of the three sides; never {@code null}, empty for callers without them. */
+        public WholeSources getWholeSources() {
+            return wholeSources;
         }
 
         public String getFilePath() {
@@ -1003,10 +1119,14 @@ public class MergeConflictResolver {
         }
 
         /**
-         * True when nothing at all was detected.
+         * True when nothing at all was detected <b>and nothing was left marked without a classification</b>.
+         *
+         * <p>A block the detectors could not classify leaves no conflict entry, so an empty conflicts list
+         * alone would call a marked-up file clean — the false clean this module must never give. The leftover
+         * list is the second half of the question.
          */
         public boolean isClean() {
-            return conflicts.isEmpty();
+            return conflicts.isEmpty() && leftoverBlocks.isEmpty();
         }
 
         /**
@@ -1056,7 +1176,13 @@ public class MergeConflictResolver {
          */
         public String summarize() {
             if (hasNothingToReport()) {
-                return filePath + ": no conflicts detected.";
+                // "no conflicts detected" would be a lie for a file whose markers are still on disk:
+                // the blocks are there, detection simply classified nothing (2026-12-24, real merge).
+                return leftoverBlocks.isEmpty()
+                    ? filePath + ": no conflicts detected."
+                    : filePath + ": no classified conflicts, but " + leftoverBlocks.size()
+                        + " block(s) left marked: " + leftoverLineRange()
+                        + " - no resolver recognised them.";
             }
             StringBuilder summary = new StringBuilder(filePath)
                 .append(": ").append(conflicts.size()).append(" conflict(s) - ")
@@ -1067,7 +1193,25 @@ public class MergeConflictResolver {
             if (!getDeferredResolutions().isEmpty()) {
                 summary.append(", ").append(getDeferredResolutions().size()).append(" replayed");
             }
+            if (!leftoverBlocks.isEmpty()) {
+                summary.append(", ").append(leftoverBlocks.size()).append(" block(s) left marked (")
+                    .append(leftoverLineRange()).append(")");
+            }
             return summary.append('.').toString();
+        }
+
+        /** The leftover blocks' places, as one readable clause: "lines 10-15, line 29". */
+        private String leftoverLineRange() {
+            StringBuilder ranges = new StringBuilder();
+            for (LeftoverBlock block : leftoverBlocks) {
+                if (ranges.length() > 0) {
+                    ranges.append(", ");
+                }
+                ranges.append(block.startLine() == block.endLine()
+                    ? "line " + block.startLine()
+                    : "lines " + block.startLine() + "-" + block.endLine());
+            }
+            return ranges.toString();
         }
 
         private List<ConflictResolution> byKind(ConflictResolution.ResolutionKind kind) {

@@ -62,15 +62,18 @@ lines of a side):
 
 [../../../src/test/java/com/codebuddy/merge/ConflictFixtures.java](../../../src/test/java/com/codebuddy/merge/ConflictFixtures.java#method-body-change-sample)
 ```java
+    //#region method-body-change-sample
     static final String METHOD_BODY_CHANGE_BASE = "int total = 0;\nreturn total;";
     static final String METHOD_BODY_CHANGE_BRANCH1 = "int total = 0;\ntotal += 1;\nreturn total;";
     static final String METHOD_BODY_CHANGE_BRANCH2 = "int total = 0;\ntotal *= 2;\nreturn total;";
+    //#endregion
 ```
 
 The combined body keeps both edits, and still asks for confirmation:
 
 [../../../src/test/java/com/codebuddy/merge/MethodBodyChangeConflictResolverTest.java](../../../src/test/java/com/codebuddy/merge/MethodBodyChangeConflictResolverTest.java#combines-disjoint-edits)
 ```java
+    //#region combines-disjoint-edits
     @Test
     @DisplayName("combines disjoint edits but still asks for confirmation")
     void combinesDisjointEdits() {
@@ -84,6 +87,7 @@ The combined body keeps both edits, and still asks for confirmation:
         assertTrue(resolution.getResolvedCode().contains("total *= 2;"),
             "branch 2's edit must be present: " + resolution.getResolvedCode());
     }
+    //#endregion
 ```
 
 ## Example: both branches made the identical edit
@@ -92,6 +96,7 @@ Agreement is reported as such — either side's body is already correct:
 
 [../../../src/test/java/com/codebuddy/merge/MethodBodyChangeConflictResolverTest.java](../../../src/test/java/com/codebuddy/merge/MethodBodyChangeConflictResolverTest.java#recognises-identical-edits)
 ```java
+    //#region recognises-identical-edits
     @Test
     @DisplayName("recognises an edit both branches made identically")
     void recognisesIdenticalEdits() {
@@ -105,6 +110,7 @@ Agreement is reported as such — either side's body is already correct:
         assertTrue(resolution.getExplanation().toLowerCase().contains("same"),
             "an identical edit should be described as such: " + resolution.getExplanation());
     }
+    //#endregion
 ```
 
 ## Example: overlapping edits are reported, not combined
@@ -114,6 +120,7 @@ the resolver refuses to merge and says the edits collide:
 
 [../../../src/test/java/com/codebuddy/merge/MethodBodyChangeConflictResolverTest.java](../../../src/test/java/com/codebuddy/merge/MethodBodyChangeConflictResolverTest.java#reports-overlapping-edits)
 ```java
+    //#region reports-overlapping-edits
     @Test
     @DisplayName("reports overlapping edits instead of combining them")
     void reportsOverlappingEdits() {
@@ -130,6 +137,7 @@ the resolver refuses to merge and says the edits collide:
                 || resolution.getExplanation().contains("both"),
             "the explanation must say the edits collide: " + resolution.getExplanation());
     }
+    //#endregion
 ```
 
 A partial overlap — both branches inserted the *same* statement and each
@@ -138,6 +146,7 @@ inserted a different one besides — names the shared statement and keeps branch
 
 [../../../src/test/java/com/codebuddy/merge/MethodBodyChangeConflictResolverTest.java](../../../src/test/java/com/codebuddy/merge/MethodBodyChangeConflictResolverTest.java#reports-overlapping-but-different-edits)
 ```java
+    //#region reports-overlapping-but-different-edits
     @Test
     @DisplayName("names the shared statement when the edits only partly overlap")
     void reportsOverlappingButDifferentEdits() {
@@ -160,6 +169,7 @@ inserted a different one besides — names the shared statement and keeps branch
             "branch 2's extra statement must not be silently combined in: "
                 + resolution.getResolvedCode());
     }
+    //#endregion
 ```
 
 ## Example: what counts as a statement
@@ -169,6 +179,7 @@ and documentation edits cannot make two bodies look different:
 
 [../../../src/test/java/com/codebuddy/merge/MethodBodyChangeConflictResolverTest.java](../../../src/test/java/com/codebuddy/merge/MethodBodyChangeConflictResolverTest.java#ignores-blank-lines-and-comments)
 ```java
+    //#region ignores-blank-lines-and-comments
     @Test
     @DisplayName("ignores blank lines and comments when comparing statements")
     void ignoresBlankLinesAndComments() {
@@ -177,6 +188,7 @@ and documentation edits cannot make two bodies look different:
 
         assertEquals(List.of("int total = 0;", "return total;"), statements);
     }
+    //#endregion
 ```
 
 ## When it declines
@@ -185,6 +197,7 @@ A side with no statements leaves nothing to compare:
 
 [../../../src/test/java/com/codebuddy/merge/MethodBodyChangeConflictResolverTest.java](../../../src/test/java/com/codebuddy/merge/MethodBodyChangeConflictResolverTest.java#declines-without-statements)
 ```java
+    //#region declines-without-statements
     @Test
     @DisplayName("declines when a side has no statements to compare")
     void declinesWithoutStatements() {
@@ -193,6 +206,7 @@ A side with no statements leaves nothing to compare:
 
         assertEquals(ConflictResolution.ResolutionKind.MANUAL, resolver.resolve(conflict).getKind());
     }
+    //#endregion
 ```
 
 ## What it emits
@@ -209,6 +223,7 @@ A side with no statements leaves nothing to compare:
 
 [../../../src/test/java/com/codebuddy/merge/MethodBodyChangeConflictResolverTest.java](../../../src/test/java/com/codebuddy/merge/MethodBodyChangeConflictResolverTest.java#recommends-combining)
 ```java
+    //#region recommends-combining
     @Test
     @DisplayName("recommends combining disjoint edits")
     void recommendsCombining() {
@@ -216,6 +231,7 @@ A side with no statements leaves nothing to compare:
             resolver.getFixPaths(ConflictFixtures.sample(ConflictType.METHOD_BODY_CHANGE)).get(0);
         assertEquals("Combine both edits", primary.getRecommended());
     }
+    //#endregion
 ```
 
 ## See also

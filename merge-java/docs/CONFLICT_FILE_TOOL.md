@@ -80,6 +80,72 @@ java -cp … com.codebuddy.merge.MergeFileTool <file> [--apply] [--apply-recorde
 | `--branch <name>`         | the branch whose decision history is consulted (default: the repository's current branch) |
 | `--classpath <entries>`   | the project's compile classpath, so a conflict about its own types can be **decided instead of escalated**. Entries are separated by the platform's path separator and may repeat; each must exist. They are **added to** the JVM classpath, which is what carries the platform |
 
+## Reviewing a whole folder
+
+Naming every conflicted file on the command line is the loop a mid-merge reviewer actually goes
+through — the conflicts live in several files at once (observed 2026-12-24 on a real merge: five) —
+and the reports then have to be combined by hand before the page can show them. `MergeReviewTool`
+is that loop once, in one JVM (2026-12-24):
+
+```
+java -cp … com.codebuddy.merge.MergeReviewTool [--repo <folder>]
+     [--classpath-file <file>] [--report <out.json>]
+```
+
+| Flag                  | Meaning                                                                                   |
+| --------------------- | ----------------------------------------------------------------------------------------- |
+| `--repo <folder>`     | the repository to review. The conflicted set comes from the repository's **own index** — every path held at a conflict stage — read through JGit as a library, never a subprocess, the same rule `RepositoryProbe` and `MergeWorkflow` follow. The folder may be the repository root or any directory inside it; the search walks up, as everywhere else in this tool. **Optional**: when not given, the folder is the classpath file's own directory — a lock is written into the module it classifies, so the file alone names the folder (2026-12-24) |
+| `--file <path>`       | analyze one conflicted file instead of the folder's whole conflicted set: the same per-file pipeline (the folder loop's own `analyzeOne` call) and the same classpath rule, with the analysis printed in the CLI — type, shape, region, state, the three sides verbatim, the recorded resolution and every offered fix path. The file must sit inside the repository folder; the exit status follows the same summary rule |
+| `--classpath-file`    | the project's compile classpath as a file: one entry per line (or entries separated on one line by the platform's path separator — the same rule `--classpath` gives the command line), `#` comments and blank lines skipped. An entry is **a path** — absolute, or relative to the file's directory and then to the repository root — or **a Maven coordinate** `group:artifact:version` (or `group:artifact:classifier:version`), located in the local `~/.m2/repository` as `group/path/artifact/version/artifact-version[-classifier].jar`. A `classpath-lock.txt` written by the incremental compiler's lock can therefore be pointed at as-is: it is coordinates, plus **project-root-relative references** (`<module>/target/classes`) for every in-project dependency — a sibling module's build output, or a reactor module the IDE resolved to an installed jar, which is a name that only resolves where `mvn install` ran. A module overrides the reference shape from its own POM — `jcodebuddy.classpath-lock.siblings` set to `coordinate` in the module's or an inherited POM's `<properties>` — and in-project dependencies then leave the lock as coordinates like every other dependency; the reader accepts both shapes unchanged. An entry that does not exist on this machine is a **reported skip** naming it and the places that were looked in — never a silently weaker resolution, and never a refusal of the whole file, because a committed lock carries platform-native jars that cannot exist everywhere (observed 2026-12-24: netty's macos/epoll/kqueue natives in a lock read on Windows). This is what lets a conflict about the project's own types be decided instead of escalated, folder-wide. On top of the file the review adds each conflicted file's own module build output — `target/classes`, plus `target/test-classes` for test files — because the lock names a module's dependencies and leaves its own output to its runner, and this tool is that runner |
+| `--report <out.json>` | the **one combined report** every file's analysis leaves as (default: `<repo>/.jcodebuddy/reports/merge-report.json`). Render it with `merge-java/review` |
+
+Every conflicted path goes through the same per-file pipeline `MergeFileTool` runs — dry: no
+fixtures, nothing written back, no decision recorded — and each file's report comes off the result
+directly, so no per-file report file is ever written and read back. The exit code is the answer:
+**0** fully resolved, **1** work remains (the review ran; a human is needed), **2** a usage or
+input error (folder not a repository, classpath entry missing, report not placeable) — the console
+names the reason.
+
+The served review page starts this tool itself: its launcher panel takes the folder and the
+classpath file, posts them to the server, and the page rebuilds with the fresh combined report
+(`merge-java/review/README.md`). A `file://` page has no server, and the standalone page is
+untouched — the launcher is the served enhancement, never what makes the tool work.
+
+## The report's leftover blocks
+
+A block detection could not classify leaves **no conflict entry** — and that absence used to
+make the report say "no conflicts detected" for a file whose markers were still on disk, so the
+review page called it clean (observed 2026-12-24 on a real mid-merge repository, nexios-server:
+two `LEFT_UNCLASSIFIED` blocks, report and page saying the file was done). The report therefore
+carries a second per-file list, `leftoverBlocks`: one row per block that still carries markers
+and no conflict entry names, with the block's lines, the outcome that left it marked, the
+explanation, and — since 2026-12-24 — the block's **three sides** under a `sides` key with the
+same `{base, branch1, branch2}` shape a conflict carries (`base` null when the block has no diff3
+section). A leftover is the one block a reviewer resolves by hand in the editor, and the question
+they ask of it — what did each branch do to these lines — is answered by the sides, not by the
+outcome name; the first page for these blocks said "left marked" and nothing else, which is no
+useful information for the decision in front of the reviewer. The review page renders the sides
+with the same viewer it uses for classified conflicts. `clean`, `summary.fullyResolved` and
+`summary.leftoverBlocks` all consult the list, so no reader — console, report or page — can call
+a marked-up file done from the conflicts list alone.
+
+## Fix paths: option codes, and when a recommendation is honest
+
+A fix path's options are the reviewer's own choices, and an option whose code is **derivable**
+carries it in the report's per-option `optionCodes`: "Apply branch 1" is branch 1's text, "Keep the
+union of members" is branch 1 verbatim plus branch 2's lines branch 1 does not already carry
+(compared trimmed, so a shared entry is not emitted twice). The review page prefills the editor
+with that code, so choosing is a decision rather than a transcription of a side out of a `<pre>`
+block. An option whose answer the reviewer writes ("Merge member by member") carries no entry.
+
+`recommended` is set **only when it is safe to say it**. The structural resolver recommends the
+union only when the base is known and neither side removed base lines — then the deduplicated
+union preserves everything both sides kept. Without a base (git's default merge style records
+none) "union" is a guess about who added what, and the recommendation stays silent rather than
+pretending (observed 2026-12-24: one side re-added an entry the other already had, and a raw
+union would have duplicated it). The page says "no recommendation offered" on a path that carries
+none, because silence where a recommendation would stand reads as agreement.
+
 ## The classpath, and what it changes
 
 The single-file path always resolves types with a classpath — `--classpath`, or the JVM's
@@ -136,6 +202,15 @@ The base is never fabricated (see [WHAT_IS_BASE.md](WHAT_IS_BASE.md)):
   while a real merge is in progress (`RepositoryProbe`, through JGit as a
   library). It is used for the fixture's `whole/base/` reconstruction and diffs,
   never invented when absent.
+
+One `STRUCTURAL_CHANGE` shape is provable and applies automatically: one side changes **only the
+annotations** above the declaration that follows the block (added, removed or replaced — its
+declaration set is untouched either way) while the other side keeps every base line and inserts
+member declarations. The two changes touch different lines, so the union applies both — member
+first, annotation last, directly above the declaration it annotates, because a branch-order union
+would attach the annotation to the wrong member. Everything else about a structural change stays
+manual; the documented case is
+`merge-java/cases/callmanager-override-vs-wrapup-method`.
 
 A block's replacement is applied only when **all** of these hold:
 
@@ -248,6 +323,23 @@ last one:
    to which resolver and what re-verification concluded; afterwards the
    workspace is deleted, because the repository keeps the anonymized fixture and
    the resolver, and nothing else needs archiving.
+
+## Documented conflict cases
+
+`merge-java/cases/` is the corpus: one folder per conflict shape where pure-text resolution fails,
+each holding a conflicted worktree file (`conflicted.java`), the facts that case must keep
+(`expected.json`) and its documentation (`README.md`). `MergeCaseTool` runs every folder through
+the same folder review the served page runs — a throwaway repository whose index carries the
+conflicted path, the sides read from the markers — leaves the combined report in
+`merge-java/review/build/cases/<slug>/report.json` (derived, ignored) and checks the report against
+`expected.json`: summary counts, exit code, and per conflict type, shape, state, region, the three
+sides verbatim, the resolution's kind/strategy/verification/analysis level, and every offered fix
+path with its options and recommendation. `MergeCaseCorpusTest` asserts exactly that run, so the
+test and the documentation read **one report produced by one run**, and a drifted verdict fails
+the test with the drift named instead of surfacing as a surprise on the page. The first case is
+`callmanager-override-vs-wrapup-method` — a both-sides-inserted block at a member boundary, whose
+README records the index stages, the reviewer's competing reading, and why the union stays offered
+but unproven.
 
 ## Limitations, stated rather than discovered
 

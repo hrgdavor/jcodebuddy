@@ -37,15 +37,18 @@ side):
 
 [../../../src/test/java/com/codebuddy/merge/ConflictFixtures.java](../../../src/test/java/com/codebuddy/merge/ConflictFixtures.java#structural-change-sample)
 ```java
+    //#region structural-change-sample
     static final String STRUCTURAL_CHANGE_BASE = "void process() { audit(); }\nvoid audit() { }";
     static final String STRUCTURAL_CHANGE_BRANCH1 = "void process() { audit(); charge(); }\nvoid audit() { }";
     static final String STRUCTURAL_CHANGE_BRANCH2 = "void process() { audit(); refund(); }\nvoid audit() { }";
+    //#endregion
 ```
 
 The outcome is always a human decision, with options attached:
 
 [../../../src/test/java/com/codebuddy/merge/StructuralChangeConflictResolverTest.java](../../../src/test/java/com/codebuddy/merge/StructuralChangeConflictResolverTest.java#always-requires-human-decision)
 ```java
+    //#region always-requires-human-decision
     @Test
     @DisplayName("always hands structural change to a human")
     void alwaysRequiresHumanDecision() {
@@ -59,6 +62,7 @@ The outcome is always a human decision, with options attached:
         assertFalse(resolution.getAlternativePaths().isEmpty(),
             "a refusal must still tell the reviewer what the options are");
     }
+    //#endregion
 ```
 
 ## Example: the marker as resolved code
@@ -68,6 +72,7 @@ code is the manual marker, never a half-merged guess:
 
 [../../../src/test/java/com/codebuddy/merge/StructuralChangeConflictResolverTest.java](../../../src/test/java/com/codebuddy/merge/StructuralChangeConflictResolverTest.java#emits-manual-marker)
 ```java
+    //#region emits-manual-marker
     @Test
     @DisplayName("emits the manual marker as the resolved code")
     void emitsManualMarker() {
@@ -77,6 +82,7 @@ code is the manual marker, never a half-merged guess:
         assertEquals(ConflictResolution.MANUAL_MARKER, resolution.getResolvedCode(),
             "the caller must be able to detect that nothing was applied");
     }
+    //#endregion
 ```
 
 ## Example: the refusal quantifies both sides
@@ -86,6 +92,7 @@ impact statement counts the lines each choice would discard:
 
 [../../../src/test/java/com/codebuddy/merge/StructuralChangeConflictResolverTest.java](../../../src/test/java/com/codebuddy/merge/StructuralChangeConflictResolverTest.java#describes-both-sides)
 ```java
+    //#region describes-both-sides
     @Test
     @DisplayName("describes what each branch does that the other does not")
     void describesBothSides() {
@@ -100,12 +107,14 @@ impact statement counts the lines each choice would discard:
         assertTrue(primary.getImpact().contains("unique"),
             "the impact must quantify what would be discarded: " + primary.getImpact());
     }
+    //#endregion
 ```
 
 The manual escape hatch is always among them:
 
 [../../../src/test/java/com/codebuddy/merge/StructuralChangeConflictResolverTest.java](../../../src/test/java/com/codebuddy/merge/StructuralChangeConflictResolverTest.java#offers-manual-escape-hatch)
 ```java
+    //#region offers-manual-escape-hatch
     @Test
     @DisplayName("always offers the manual escape hatch")
     void offersManualEscapeHatch() {
@@ -116,6 +125,7 @@ The manual escape hatch is always among them:
                 path.getDescription().contains("by hand")),
             "the reviewer must always be able to take it over: " + fixPaths);
     }
+    //#endregion
 ```
 
 ## Why it is never sticky
@@ -126,6 +136,7 @@ question nobody asked:
 
 [../../../src/test/java/com/codebuddy/merge/StructuralChangeConflictResolverTest.java](../../../src/test/java/com/codebuddy/merge/StructuralChangeConflictResolverTest.java#never-sticky)
 ```java
+    //#region never-sticky
     @Test
     @DisplayName("never marks a structural resolution as replayable")
     void neverSticky() {
@@ -136,6 +147,7 @@ question nobody asked:
             "a one-off structural decision must not be replayed blindly");
         assertFalse(resolution.isReplayable());
     }
+    //#endregion
 ```
 
 ## What it emits

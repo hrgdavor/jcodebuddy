@@ -33,15 +33,18 @@ both branches added a different comment line above the same statement
 
 [../../../src/test/java/com/codebuddy/merge/ConflictFixtures.java](../../../src/test/java/com/codebuddy/merge/ConflictFixtures.java#comment-add-sample)
 ```java
+    //#region comment-add-sample
     static final String COMMENT_ADD_BASE = "int total = 0;";
     static final String COMMENT_ADD_BRANCH1 = "// branch 1 explains the running total\nint total = 0;";
     static final String COMMENT_ADD_BRANCH2 = "// branch 2 records the currency\nint total = 0;";
+    //#endregion
 ```
 
 Both comments survive in the union:
 
 [../../../src/test/java/com/codebuddy/merge/CommentAddConflictResolverTest.java](../../../src/test/java/com/codebuddy/merge/CommentAddConflictResolverTest.java#keeps-both-branches-comments)
 ```java
+    //#region keeps-both-branches-comments
     @Test
     @DisplayName("keeps the documentation from both branches")
     void keepsBothBranchesComments() {
@@ -51,6 +54,7 @@ Both comments survive in the union:
         assertTrue(resolution.getResolvedCode().contains("branch 1 explains the running total"));
         assertTrue(resolution.getResolvedCode().contains("branch 2 records the currency"));
     }
+    //#endregion
 ```
 
 ## Example: a comment both branches wrote identically
@@ -60,6 +64,7 @@ union keeps it exactly once:
 
 [../../../src/test/java/com/codebuddy/merge/CommentAddConflictResolverTest.java](../../../src/test/java/com/codebuddy/merge/CommentAddConflictResolverTest.java#drops-duplicate-comments)
 ```java
+    //#region drops-duplicate-comments
     @Test
     @DisplayName("drops a comment both branches wrote identically")
     void dropsDuplicateComments() {
@@ -73,6 +78,7 @@ union keeps it exactly once:
         int occurrences = resolved.split("shared explanation", -1).length - 1;
         assertEquals(1, occurrences, "an identical comment must not be duplicated: " + resolved);
     }
+    //#endregion
 ```
 
 ## Example: the comment forms it recognises
@@ -82,6 +88,7 @@ with their markers stripped:
 
 [../../../src/test/java/com/codebuddy/merge/CommentAddConflictResolverTest.java](../../../src/test/java/com/codebuddy/merge/CommentAddConflictResolverTest.java#recognises-comment-forms)
 ```java
+    //#region recognises-comment-forms
     @Test
     @DisplayName("recognises line and block comments")
     void recognisesCommentForms() {
@@ -92,6 +99,7 @@ with their markers stripped:
         assertTrue(comments.contains("block comment"), "block comments must be found: " + comments);
         assertTrue(comments.contains("javadoc line"), "javadoc lines must be found: " + comments);
     }
+    //#endregion
 ```
 
 ## When it declines
@@ -102,6 +110,7 @@ paths):
 
 [../../../src/test/java/com/codebuddy/merge/CommentAddConflictResolverTest.java](../../../src/test/java/com/codebuddy/merge/CommentAddConflictResolverTest.java#declines-when-no-comments-present)
 ```java
+    //#region declines-when-no-comments-present
     @Test
     @DisplayName("declines when neither branch added a comment")
     void declinesWhenNoCommentsPresent() {
@@ -110,6 +119,7 @@ paths):
 
         assertEquals(ConflictResolution.ResolutionKind.MANUAL, resolver.resolve(conflict).getKind());
     }
+    //#endregion
 ```
 
 ## What it emits
@@ -126,6 +136,7 @@ paths):
 
 [../../../src/test/java/com/codebuddy/merge/CommentAddConflictResolverTest.java](../../../src/test/java/com/codebuddy/merge/CommentAddConflictResolverTest.java#recommends-keeping-both)
 ```java
+    //#region recommends-keeping-both
     @Test
     @DisplayName("recommends keeping both branches' documentation")
     void recommendsKeepingBoth() {
@@ -134,6 +145,7 @@ paths):
         assertTrue(primary.getRecommended().startsWith("Keep both"),
             "was " + primary.getRecommended());
     }
+    //#endregion
 ```
 
 ## See also

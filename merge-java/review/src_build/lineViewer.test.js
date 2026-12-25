@@ -101,6 +101,20 @@ test('a block with no base is not composable, and says so', () => {
   assert.equal(rows.changed, false)
 })
 
+test('a base git never recorded says how to get one (A4)', () => {
+  // Git's default merge style writes markers without the base, so the per-line view degrades to two
+  // columns. The note must name the fix — zdiff3 records the base — instead of just reporting the
+  // degradation (2026-12-24, real merge: every block came from a default-style merge).
+  const rows = lineRows({
+    sides: { base: '', branch1: 'int total = 1;', branch2: 'int total = 2;' },
+    composition: { composable: false, segments: [] },
+    resolution: null,
+  }, 0)
+  assert.ok(rows.note.includes('zdiff3'), 'the fix must be named: ' + rows.note)
+  assert.ok(rows.note.includes('merge.conflictStyle'), 'and the exact setting: ' + rows.note)
+  assert.ok(rows.note.startsWith('not composable'), 'the degradation is still said first: ' + rows.note)
+})
+
 test('a report without the composition key says so rather than showing silence', () => {
   const rows = lineRows({ sides: rightOnly.sides, composition: null, resolution: null }, 0)
   assert.equal(rows.note, 'the report carries no per-line composition for this conflict')

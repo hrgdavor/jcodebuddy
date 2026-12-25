@@ -228,15 +228,70 @@ public class ConflictDetectionService {
             // twice in ways neither the body detector nor any other claims.
             if (bothBranchesChangedContent(baseCode, branch1Code, branch2Code, effective)) {
                 return new Conflict(ConflictType.STRUCTURAL_CHANGE, filePath,
-                    "Both branches changed the same member in incompatible ways",
+                    "Both branches changed the same member in incompatible ways"
+                        + divergenceFacts(branch1Code, branch2Code),
                     baseCode, branch1Code, branch2Code);
             }
             return null;
         }
 
         return new Conflict(ConflictType.STRUCTURAL_CHANGE, filePath,
-            "Both branches changed the same region in incompatible ways",
+            "Both branches changed the same region in incompatible ways"
+                + divergenceFacts(branch1Code, branch2Code),
             baseCode, branch1Code, branch2Code);
+    }
+
+    /**
+     * The lines of one side that the other lacks, in order of appearance and trimmed: the concrete
+     * fact behind a structural description.
+     */
+    private static List<String> uniqueLines(String code, String other) {
+        Set<String> otherLines = new LinkedHashSet<>();
+        for (String line : safeLines(other)) {
+            otherLines.add(line.trim());
+        }
+        List<String> unique = new ArrayList<>();
+        for (String line : safeLines(code)) {
+            String trimmed = line.trim();
+            if (!trimmed.isEmpty() && !otherLines.contains(trimmed) && !unique.contains(trimmed)) {
+                unique.add(trimmed);
+            }
+        }
+        return unique;
+    }
+
+    /**
+     * A concrete account of what each branch holds that the other lacks, appended to a structural
+     * description.
+     *
+     * <p>"Both branches changed the same member in incompatible ways" is true and useless: on a real
+     * merge (2026-12-24, nexios-server) it was the whole sentence a reviewer got for a 152-line block
+     * whose actual story — one side regenerated the constructor under annotations, the other appended
+     * one field — sat in the sides. Counts plus a few names are the first half of the read; the sides
+     * remain the second half.
+     */
+    private static String divergenceFacts(String branch1Code, String branch2Code) {
+        List<String> onlyIn1 = uniqueLines(branch1Code, branch2Code);
+        List<String> onlyIn2 = uniqueLines(branch2Code, branch1Code);
+        List<String> clauses = new ArrayList<>();
+        if (!onlyIn1.isEmpty()) {
+            clauses.add("branch 1 has " + onlyIn1.size() + " line(s) branch 2 lacks"
+                + examples(onlyIn1));
+        }
+        if (!onlyIn2.isEmpty()) {
+            clauses.add("branch 2 has " + onlyIn2.size() + " line(s) branch 1 lacks"
+                + examples(onlyIn2));
+        }
+        return clauses.isEmpty() ? "" : " — " + String.join("; ", clauses) + ".";
+    }
+
+    private static String examples(List<String> lines) {
+        String joined = String.join(", ", lines.subList(0, Math.min(3, lines.size())));
+        return lines.size() > 3 ? " (e.g. " + joined + ", …)" : " (e.g. " + joined + ")";
+    }
+
+    private static String truncate(String text, int max) {
+        return text.length() <= max ? text : text.substring(0, max - 1) + "…";
     }
 
     /**
@@ -908,8 +963,13 @@ public class ConflictDetectionService {
         boolean visible2 = hasVisibleDeclaration(branch2Code);
 
         if (visible1 && visible2 && !signatureOf(branch1Code).equals(signatureOf(branch2Code))) {
+            // Both signatures, truncated: "the public declaration differs" names nothing a reviewer can
+            // act on, where the two declaration heads show which shape moved (2026-12-24, real merge:
+            // one side regenerated the constructor under @JsonProperty, the other appended a field).
             conflicts.add(new Conflict(ConflictType.API_INCOMPATIBILITY, filePath,
-                "Public declaration differs between branches",
+                "Public declaration differs between branches: branch 1 '"
+                    + truncate(signatureOf(branch1Code), 120)
+                    + "' vs branch 2 '" + truncate(signatureOf(branch2Code), 120) + "'",
                 baseCode, branch1Code, branch2Code));
         }
         return conflicts;
@@ -1198,14 +1258,23 @@ public class ConflictDetectionService {
     }
 
     private static String signatureOf(String code) {
+        String head = "";
         for (String line : safeLines(code)) {
             String trimmed = line.trim();
-            if (trimmed.contains("(") && trimmed.contains(")")
-                && (trimmed.startsWith("public ") || trimmed.startsWith("protected "))) {
-                return trimmed.replaceAll("\\s+", " ");
+            if (trimmed.startsWith("public ") || trimmed.startsWith("protected ")) {
+                if (trimmed.contains("(") && trimmed.contains(")")) {
+                    return trimmed.replaceAll("\\s+", " ");
+                }
+                // A declaration whose head spans lines ("public Foo(\n params…") has no one-line
+                // signature; its head line is still the declaration's name, and naming it beats the
+                // empty string the description would otherwise show as "branch 2 ''" (observed
+                // 2026-12-24, real merge: both constructors spanned lines).
+                if (head.isEmpty()) {
+                    head = trimmed.replaceAll("\\s+", " ");
+                }
             }
         }
-        return "";
+        return head;
     }
 
     private static List<String> safeLines(String code) {

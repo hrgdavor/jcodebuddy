@@ -60,11 +60,21 @@ public final class ApiIncompatibilityConflictResolver extends AbstractConflictRe
             .description("Resolve a change to the public API surface")
             .options("Keep branch 1's signature", "Keep branch 2's signature",
                 "Keep the base signature", "Introduce a compatibility overload")
+            // Each "keep" option applies the side's own text: derivable, so the editor prefills with
+            // it. The base signature has no code when the base is unknown (git's default merge
+            // style), and an option whose code is not derivable carries no entry rather than an
+            // empty one the page would read as "apply nothing".
+            .optionCode("Keep branch 1's signature", conflict.getBranch1Code())
+            .optionCode("Keep branch 2's signature", conflict.getBranch2Code())
             .justification(breakingEdits.isEmpty()
                 ? "The two sides disagree on a declaration that is visible outside this file."
                 : "Breaking edits detected: " + breakingEdits)
             .impact("Callers outside the merge may stop compiling, or may silently bind to "
                 + "different behaviour. Search the repository for usages before choosing.");
+
+        if (conflict.getBaseCode() != null && !conflict.getBaseCode().isBlank()) {
+            primary.optionCode("Keep the base signature", conflict.getBaseCode());
+        }
 
         return List.of(
             primary.build(),

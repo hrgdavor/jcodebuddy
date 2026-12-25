@@ -110,22 +110,26 @@ coupling.
 
 [../../hipster-entity/hipster-entity-example/src/main/java/hr/hrg/hipster/entityexample/person/iface/Person.java](../../hipster-entity/hipster-entity-example/src/main/java/hr/hrg/hipster/entityexample/person/iface/Person.java#DOCS)
 ```java
+//#region DOCS
 @View(gen = hr.hrg.hipster.entity.api.GenLevel.META)
 interface Person{
     String name();
     String email();// comment
 }
+//#endregion
 ```
 
 Start point V2 (record)
 
 [../../hipster-entity/hipster-entity-example/src/main/java/hr/hrg/hipster/entityexample/person/record/Person.java](../../hipster-entity/hipster-entity-example/src/main/java/hr/hrg/hipster/entityexample/person/record/Person.java#DOCS)
 ```java
+//#region DOCS
 record Person(
     String name,
     String email 
 ){}
 //and this is
+//endregion
 ```
 
 The same metadata enum is produced in both cases:

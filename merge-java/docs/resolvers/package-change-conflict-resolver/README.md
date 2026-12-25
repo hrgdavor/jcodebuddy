@@ -37,9 +37,11 @@ theirs to `com.example.ledger`:
 
 [../../../src/test/java/com/codebuddy/merge/ConflictFixtures.java](../../../src/test/java/com/codebuddy/merge/ConflictFixtures.java#package-change-sample)
 ```java
+    //#region package-change-sample
     static final String PACKAGE_CHANGE_BASE = "package com.example.payments;";
     static final String PACKAGE_CHANGE_BRANCH1 = "package com.example.billing;";
     static final String PACKAGE_CHANGE_BRANCH2 = "package com.example.ledger;";
+    //#endregion
 ```
 
 Two different destinations — a human picks the home, and the choice is
@@ -47,6 +49,7 @@ replayable:
 
 [../../../src/test/java/com/codebuddy/merge/PackageChangeConflictResolverTest.java](../../../src/test/java/com/codebuddy/merge/PackageChangeConflictResolverTest.java#escalates-two-different-destinations)
 ```java
+    //#region escalates-two-different-destinations
     @Test
     @DisplayName("escalates two different destinations and remembers the choice")
     void escalatesTwoDifferentDestinations() {
@@ -59,6 +62,7 @@ replayable:
         assertTrue(resolution.getExplanation().contains("com.example.billing"));
         assertTrue(resolution.getExplanation().contains("com.example.ledger"));
     }
+    //#endregion
 ```
 
 The replay machinery is the branch history: a recorded sticky decision comes
@@ -73,6 +77,7 @@ only deliberate change, so it is applied automatically:
 
 [../../../src/test/java/com/codebuddy/merge/PackageChangeConflictResolverTest.java](../../../src/test/java/com/codebuddy/merge/PackageChangeConflictResolverTest.java#adopts-one-sided-move)
 ```java
+    //#region adopts-one-sided-move
     @Test
     @DisplayName("adopts a move when only one branch moved the class")
     void adoptsOneSidedMove() {
@@ -90,6 +95,7 @@ only deliberate change, so it is applied automatically:
             resolution.getResolutionStrategy());
         assertTrue(resolution.getResolvedCode().contains("com.example.billing"));
     }
+    //#endregion
 ```
 
 ## Example: the imports that must follow the move
@@ -99,6 +105,7 @@ the reviewer knows what must be re-pointed repository-wide:
 
 [../../../src/test/java/com/codebuddy/merge/PackageChangeConflictResolverTest.java](../../../src/test/java/com/codebuddy/merge/PackageChangeConflictResolverTest.java#flags-imports-to-update)
 ```java
+    //#region flags-imports-to-update
     @Test
     @DisplayName("flags imports that must be re-pointed after a move")
     void flagsImportsToUpdate() {
@@ -114,6 +121,7 @@ the reviewer knows what must be re-pointed repository-wide:
                 path.getDescription().toLowerCase().contains("import")),
             "a package move implies import updates: " + fixPaths);
     }
+    //#endregion
 ```
 
 ## When it declines
@@ -122,6 +130,7 @@ Equal package declarations leave nothing to arbitrate:
 
 [../../../src/test/java/com/codebuddy/merge/PackageChangeConflictResolverTest.java](../../../src/test/java/com/codebuddy/merge/PackageChangeConflictResolverTest.java#declines-when-packages-agree)
 ```java
+    //#region declines-when-packages-agree
     @Test
     @DisplayName("declines when the package declarations agree")
     void declinesWhenPackagesAgree() {
@@ -130,6 +139,7 @@ Equal package declarations leave nothing to arbitrate:
 
         assertEquals(ConflictResolution.ResolutionKind.MANUAL, resolver.resolve(conflict).getKind());
     }
+    //#endregion
 ```
 
 ## What it emits

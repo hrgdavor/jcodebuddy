@@ -77,18 +77,90 @@ test('builds one self-contained page from a report', () => {
 
   // The multi-file flow and the block action are IN the bundle (plan step 4.13, deliverables 1 and 4). These
   // are the strings a reviewer's controls come from, so a refactor that dropped one would fail here rather
-  // than being noticed by whoever opened the page next.
+  // than being noticed by whoever opened the page next. The file list moved from the detail view to the
+  // summary in the detail rebuild; its heading is the summary's now.
   assert.ok(html.includes('Merge run'), 'the file list heading must be in the page')
   assert.ok(html.includes('Accept this block'), 'the block action must be in the page')
   assert.ok(html.includes('in one action'), 'and the metric § 10.3 names must be labelled for the reviewer')
   assert.ok(html.includes('repoPath'), 'the export must carry the repository root (deliverable 2)')
 
-  // The current-line viewer is IN the bundle (quality plan Phase 5, note 3): the labels are strings a
-  // reviewer's controls come from, so a refactor that dropped the viewer would fail here rather than
-  // being noticed by whoever opened the page next.
-  assert.ok(html.includes('current line'), 'the viewer heading must be in the page')
-  assert.ok(html.includes('local (branch 1)'), 'and its three rows must be labelled')
-  assert.ok(html.includes('incoming (branch 2)'), 'local / final / incoming')
+  // The detail rebuild's chrome is IN the bundle: the dimming classes the panes decorate with, the
+  // jump dropdown's placeholder, and the one muted meta line. The legacy preview (the sides viewer,
+  // the current-line viewer) is OUT — its labels no longer appear, which is the point of the removal.
+  assert.ok(html.includes('cm-dimmed'), 'the dimming decoration class must be in the page')
+  assert.ok(html.includes('cm-block-focus'), 'and the block-focus class with it')
+  // The dimming toggle's off state: every change in the file carries this class, the selection
+  // its block-focus on top — all three are one decoration vocabulary in the page.
+  assert.ok(html.includes('cm-change-focus'), 'and the toggle-off every-change class with them')
+  // The canvas base theme's undo must ship: the package registers a global `.cm-scroller
+  // { overflow: hidden }` base theme on first import, which arrives at every DOM editor built
+  // afterwards and kills CodeMirror's scroll machinery there (measured 2026-12-25).
+  assert.ok(html.includes(':not(.cv-editor) .cm-scroller'), 'the DOM scroller\'s undo of the canvas base theme must be in the page')
+  // The compound highlight for the nested mark spans the DOM view renders: the descendant rule.
+  assert.ok(html.includes('.cm-change-focus .cm-block-focus'), 'the nested compound highlight rule must be in the page')
+  // The active change's blue is ONE variable both renderers read (the DOM compound rules and the
+  // canvas classes map) — the selection stands out identically in either renderer.
+  assert.ok(html.includes('--cm-block-tint: rgba(47, 111, 235, 0.18)'), 'the shared active-change blue must be in the page')
+  // The split that makes the selection stand out in BOTH renderers: the change tints are
+  // subtracted of the selection's focus ranges, so no line carries two decoration classes —
+  // the canvas merges them in RangeSet span order, not array order (measured 2026-12-25).
+  assert.ok(html.includes('subtractRanges'), 'the decoration subtraction must be in the page')
+  // Click-to-focus: the lookup that maps a clicked line to the change it lies in is in the page.
+  assert.ok(html.includes('changeAtLine'), 'the click-to-focus lookup must be in the page')
+  // Shift+scroll steps the selection through the changes: the pure gesture rule and the wheel
+  // listener that reads it both ship in the page.
+  assert.ok(html.includes('wheelStep'), 'the shift+wheel step rule must be in the page')
+  assert.ok(html.includes('shiftKey'), 'and the wheel listener that reads it')
+  // The content-aware snap (a hunk's modeled theirs range searched for the record's own lines)
+  // and the file-position dropdown order must both ship in the page.
+  assert.ok(html.includes('snapRangeToLines'), 'the content-aware hunk snap must be in the page')
+  assert.ok(html.includes('byPosition'), "and the dropdown's file-position order")
+  // The selection jump's landing rule (stay if visible, center if it fits) ships in the page.
+  assert.ok(html.includes('jumpScrollLine'), 'the jump landing rule must be in the page')
+  // The horizontal scroll sync (all three editors; result excluded in grid) ships in the page.
+  assert.ok(html.includes('syncScrollLeft'), 'the horizontal sync must be in the page')
+  assert.ok(html.includes('horizontalSyncAllowed'), "and the grid exception rule for it")
+  // canvas-view draws its scrollbar as an indicator only; the page's draggable-strip geometry ships too.
+  assert.ok(html.includes('scrollbarThumbTravel'), 'the canvas scrollbar drag geometry must be in the page')
+  assert.ok(html.includes('jump to change'), 'the jump dropdown must be in the page')
+  assert.ok(html.includes('cardmeta'), 'the card\'s one muted line must be in the page')
+  // The git-changes strip is IN the bundle: the strip's two titles, its two empty-case notes, and
+  // the hunk classes the CSS styles. The summary's awareness badges come with it — a clean-merged
+  // file's row says what git merged, and a conflicted file's says how many blocks it left.
+  assert.ok(html.includes('merged silently by git around the blocks'), 'the conflicted strip\'s title')
+  assert.ok(html.includes('changes git merged alone (vs HEAD)'), 'the clean-merged strip\'s title')
+  assert.ok(html.includes('git merged nothing around the blocks'), 'and the conflicted empty note')
+  assert.ok(html.includes('git merged it with nothing to review'), 'with the clean empty note')
+  assert.ok(html.includes('hunkhead'), 'the hunk header class must be styled in the page')
+  // The badge's em dash arrives escaped (esbuild's default charset is ASCII), so the assertion
+  // names the escaped form — the page renders the dash either way.
+  assert.ok(html.includes('conflicted \\u2014'), 'the summary badge names what git could not resolve')
+  assert.ok(html.includes('git merged alone'), 'and what it could')
+  // The stretch and the diff layout are IN the bundle: the flex-column roots, the fixed top bar's
+  // sticky rule, the diff layout's class, and the strip's scrolling body.
+  assert.ok(html.includes('approot'), 'the page\'s flex-column root must be in the page')
+  assert.ok(html.includes('position: sticky'), 'the top bar must never scroll away')
+  assert.ok(html.includes('layout-diff'), 'the diff layout\'s class must be named in the page')
+  assert.ok(html.includes('panes-diff'), 'and the diff body that scrolls inside the card')
+  // Task-5's single editor set is IN the bundle: the set's own class (the one stretched set under
+  // the fixed top bar), the slim action bar for the selected change, the layout picker that
+  // replaced the layout select (Task-8: an icon button group), and the two-pane track modifier
+  // the set's body still carries for the fallback shapes' two-pane sets.
+  assert.ok(html.includes('editor-set'), 'the ONE editor set must be in the page')
+  assert.ok(html.includes('actionbar'), 'the selected change\'s action bar must be in the page')
+  assert.ok(html.includes('layout-picker'), 'the layout icon button group must be in the page')
+  assert.ok(html.includes('layout-btn'), 'and its buttons with them')
+  assert.ok(!html.includes('changesdetails'), 'the collapsed silent-merge strip is gone (Task-8)')
+  // The dimming toggle (default on) sits next to the renderer toggle; the minified bundle keeps
+  // the label template's literal prefix, which is the assertion's handle on the button.
+  assert.ok(html.includes('dimming: '), 'the dimming toggle button must be in the page')
+  assert.ok(html.includes('panes-body.two.layout-columns'),
+    'the two-pane track modifier must be styled in the page')
+  assert.ok(!html.includes('SourcePanes('), 'the per-card pane set is gone')
+  // The two viewer labels are page-specific and appear nowhere else; the viewer's other wording
+  // ("current line") is too generic to assert against — a CodeMirror doc comment carries it.
+  assert.ok(!html.includes('local (branch 1)'), 'the current-line viewer is gone from the detail view')
+  assert.ok(!html.includes('incoming (branch 2)'), 'gone too, with its local / final / incoming rows')
 })
 
 test('says where its data came from when a real report exists', () => {

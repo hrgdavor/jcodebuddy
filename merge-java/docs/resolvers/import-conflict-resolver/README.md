@@ -194,6 +194,7 @@ computed change agrees with them, so a fixture whose diff lies fails:
 
 [../../../src/test/java/com/codebuddy/merge/ThreeWayFixtureTest.java](../../../src/test/java/com/codebuddy/merge/ThreeWayFixtureTest.java#computed-change-agrees-with-the-diff)
 ```java
+    //#region computed-change-agrees-with-the-diff
     @Test
     @DisplayName("the computed change agrees with the diff a human would read")
     void computedChangeAgreesWithTheDiff() {
@@ -213,6 +214,7 @@ computed change agrees with them, so a fixture whose diff lies fails:
         assertEquals(theirsRemovedInDiff, theirsRemovedComputed,
             "and so must the documented removal");
     }
+    //#endregion
 ```
 
 And the resolver composes the two changes into one import block instead of
@@ -220,6 +222,7 @@ reporting a conflict:
 
 [../../../src/test/java/com/codebuddy/merge/ThreeWayFixtureTest.java](../../../src/test/java/com/codebuddy/merge/ThreeWayFixtureTest.java#composes-independent-changes)
 ```java
+    //#region composes-independent-changes
     @Test
     @DisplayName("composes the two independent changes instead of reporting a conflict")
     void composesIndependentChanges() {
@@ -240,6 +243,7 @@ reporting a conflict:
                 + "dropping it could break a use on our branch: " + resolved);
         assertNotEquals(fixture.base(), resolved, "something must actually change");
     }
+    //#endregion
 ```
 
 The outcome is `AUTO` with strategy `KEEP_BOTH`: ours' addition survives, the
@@ -256,9 +260,11 @@ Resolver tests work at hunk level. The canonical sample every
 
 [../../../src/test/java/com/codebuddy/merge/ConflictFixtures.java](../../../src/test/java/com/codebuddy/merge/ConflictFixtures.java#import-add-sample)
 ```java
+    //#region import-add-sample
     static final String IMPORT_ADD_BASE = "import java.util.List;";
     static final String IMPORT_ADD_BRANCH1 = "import java.util.List;\nimport java.math.BigDecimal;";
     static final String IMPORT_ADD_BRANCH2 = "import java.util.List;\nimport java.time.Instant;";
+    //#endregion
 ```
 
 Both branches added a different import next to the same line; the union is the
@@ -266,6 +272,7 @@ answer:
 
 [../../../src/test/java/com/codebuddy/merge/ImportConflictResolverTest.java](../../../src/test/java/com/codebuddy/merge/ImportConflictResolverTest.java#keeps-both-branches-imports)
 ```java
+    //#region keeps-both-branches-imports
     @Test
     @DisplayName("keeps the imports added by both branches instead of reporting a conflict")
     void keepsBothBranchesImports() {
@@ -282,12 +289,14 @@ answer:
         assertTrue(resolution.getResolvedCode().contains("import java.util.List;"),
             "the shared import must survive exactly once");
     }
+    //#endregion
 ```
 
 The shared import appears exactly once in the rendered block:
 
 [../../../src/test/java/com/codebuddy/merge/ImportConflictResolverTest.java](../../../src/test/java/com/codebuddy/merge/ImportConflictResolverTest.java#does-not-duplicate-shared-imports)
 ```java
+    //#region does-not-duplicate-shared-imports
     @Test
     @DisplayName("does not duplicate a shared import")
     void doesNotDuplicateSharedImports() {
@@ -297,6 +306,7 @@ The shared import appears exactly once in the rendered block:
         int occurrences = resolved.split("import java.util.List;", -1).length - 1;
         assertEquals(1, occurrences, "a shared import must appear once, was " + resolved);
     }
+    //#endregion
 ```
 
 A static import is a distinct symbol from the plain import of the same type,
@@ -304,6 +314,7 @@ and keeps its modifier in the output:
 
 [../../../src/test/java/com/codebuddy/merge/ImportConflictResolverTest.java](../../../src/test/java/com/codebuddy/merge/ImportConflictResolverTest.java#distinguishes-static-imports)
 ```java
+    //#region distinguishes-static-imports
     @Test
     @DisplayName("treats static imports as distinct from ordinary imports")
     void distinguishesStaticImports() {
@@ -318,6 +329,7 @@ and keeps its modifier in the output:
             "the static import must be preserved with its modifier, was " + resolved);
         assertTrue(resolved.contains("java.util.Objects"), "the plain import must be preserved");
     }
+    //#endregion
 ```
 
 ## Example: a disputed removal, both policies
@@ -409,6 +421,7 @@ With the default policy the removal loses and the decision stays mechanical:
 
 [../../../src/test/java/com/codebuddy/merge/ThreeWayFixtureTest.java](../../../src/test/java/com/codebuddy/merge/ThreeWayFixtureTest.java#default-policy-keeps-the-import)
 ```java
+    //#region default-policy-keeps-the-import
     @Test
     @DisplayName("the default policy keeps an import one side removed")
     void defaultPolicyKeepsTheImport() {
@@ -426,6 +439,7 @@ With the default policy the removal loses and the decision stays mechanical:
             "the explanation must name the policy that decided it: "
                 + resolution.getExplanation());
     }
+    //#endregion
 ```
 
 Configured with `REMOVAL_WINS`, the removal is honoured — and because dropping
@@ -434,6 +448,7 @@ than applied silently:
 
 [../../../src/test/java/com/codebuddy/merge/ThreeWayFixtureTest.java](../../../src/test/java/com/codebuddy/merge/ThreeWayFixtureTest.java#removal-policy-honours-the-removal)
 ```java
+    //#region removal-policy-honours-the-removal
     @Test
     @DisplayName("configuring REMOVAL_WINS honours the removal and escalates it")
     void removalPolicyHonoursTheRemoval() {
@@ -454,6 +469,7 @@ than applied silently:
         assertTrue(resolution.getExplanation().contains("REMOVAL_WINS"),
             "the explanation must name the policy: " + resolution.getExplanation());
     }
+    //#endregion
 ```
 
 The policy is the *only* difference between the two outcomes — the rest of the
@@ -461,6 +477,7 @@ block is identical:
 
 [../../../src/test/java/com/codebuddy/merge/ThreeWayFixtureTest.java](../../../src/test/java/com/codebuddy/merge/ThreeWayFixtureTest.java#policy-is-the-only-difference)
 ```java
+    //#region policy-is-the-only-difference
     @Test
     @DisplayName("the policy is the only difference between the two outcomes")
     void policyIsTheOnlyDifference() {
@@ -476,6 +493,7 @@ block is identical:
         assertEquals(keptWithout, dropped,
             "the policies must differ only in whether the clashing import is present");
     }
+    //#endregion
 ```
 
 ## When it declines
@@ -486,6 +504,7 @@ carries fix paths for the reviewer:
 
 [../../../src/test/java/com/codebuddy/merge/ImportConflictResolverTest.java](../../../src/test/java/com/codebuddy/merge/ImportConflictResolverTest.java#declines-when-no-imports-present)
 ```java
+    //#region declines-when-no-imports-present
     @Test
     @DisplayName("declines when neither side contributes an import")
     void declinesWhenNoImportsPresent() {
@@ -498,6 +517,7 @@ carries fix paths for the reviewer:
         assertFalse(resolution.getAlternativePaths().isEmpty(),
             "the manual fallback must still offer options");
     }
+    //#endregion
 ```
 
 ## What it emits
@@ -515,6 +535,7 @@ asserted for the whole-file fixture:
 
 [../../../src/test/java/com/codebuddy/merge/ThreeWayFixtureTest.java](../../../src/test/java/com/codebuddy/merge/ThreeWayFixtureTest.java#merged-imports-remain-valid)
 ```java
+    //#region merged-imports-remain-valid
     @Test
     @DisplayName("the merged import block is still syntactically valid")
     void mergedImportsRemainValid() {
@@ -529,6 +550,7 @@ asserted for the whole-file fixture:
             }
         }
     }
+    //#endregion
 ```
 
 This is also the one resolution the whole-file flow can splice mechanically:

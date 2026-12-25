@@ -3,8 +3,14 @@
  * Serve the review page and accept its decisions (plan step 4.13, deliverable 3).
  *
  * ```sh
- * bun run src_build/serve.js --report <report.json> [--port 8788] [--host 127.0.0.1] [--out <dir>]
+ * bun run src_build/serve.js --report <report.json> [--port 8788] [--host 127.0.0.1] [--out <dir>] [--watch]
  * ```
+ *
+ * <p>{@code --watch} rebuilds the page whenever {@code src/} or {@code index.html} changes, so an editor
+ * attached to this package (jsxed, through {@code merge-java/scripts/merge-report/edit-review.js}) sees
+ * its edits on a browser refresh: the page reads {@code index.html} and {@code review.js} from disk on
+ * every request, so a rebuild is all a refresh needs. This is the live-edit half of the loop; the
+ * served page and the standalone file still come from one build and one source tree.</p>
  *
  * <p>It builds the page with `build.js` first, so the served document and the standalone file come from **one
  * build and one source tree** — a server with its own copy of the page is how the two drift apart. Then it
@@ -12,6 +18,13 @@
  * downloads. Nothing about the page changes when it is served except where its payload goes (`src/save.js`),
  * and the standalone file keeps working untouched: the server is an enhancement, never the thing that makes the
  * tool work (AGENTS.md § 2).</p>
+ *
+  * <p>It also exposes {@link ANALYZE_ENDPOINT}, which starts the review itself: the folder to review — or a
+  * classpath file alone, whose own directory is the folder — goes to {@link MergeReviewTool} (the Java tool,
+  * run as a subprocess like the recorder),
+ * its combined report becomes the report the served page renders, and the page is rebuilt so the next refresh
+ * shows the fresh review. A folder should not have to be turned into a report by hand before a page can show
+ * it; the served page can start the loop that produces its own data.</p>
  *
  * <h3>Why the default host is loopback only</h3>
  * <p>The endpoint takes write-intent payloads, so it is bound to `127.0.0.1` unless the caller says otherwise:
@@ -25,7 +38,7 @@
  * and the file path cannot diverge in what they do. Recording is what turns accepted decisions into sticky
  * replay; the page never touches a branch itself.</p>
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, watch, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -50,19 +63,46 @@ const reportArg = valueOf('--report', null)
 /** The endpoint `src/save.js` posts to; kept in step with that constant by a test. */
 const DECISIONS_ENDPOINT = '/api/decisions'
 
+/** The endpoint a served page posts a review request to; kept in step with that constant by a test. */
+const ANALYZE_ENDPOINT = '/api/analyze'
+
 function usage(stream) {
   stream.write(
     'usage: bun run src_build/serve.js [--report <report.json>] [--out <dir>] [--host <addr>] '
-      + '[--port <n>] [--branch <name>] [--history <dir>] [--no-record]\n',
+      + '[--port <n>] [--branch <name>] [--history <dir>] [--no-record] [--watch]\n',
   )
 }
 
 // One build, so the served page is the page the standalone file is.
-const buildArgs = ['run', join(here, 'build.js'), '--out', outDir]
-if (reportArg) {
-  buildArgs.push('--report', reportArg)
+const watchSources = args.includes('--watch')
+
+/** The report the served page renders. The analyze endpoint replaces it with the fresh review. */
+let currentReport = reportArg
+const buildArgs = () => {
+  const args = ['run', join(here, 'build.js'), '--out', outDir]
+  if (currentReport) {
+    args.push('--report', currentReport)
+  }
+  return args
 }
-const built = Bun.spawnSync(['bun', ...buildArgs], { stdio: ['ignore', 'pipe', 'pipe'], cwd: packageRoot })
+
+/**
+ * Rebuild the page with the same arguments the initial build used. The served document is read from
+ * disk per request, so a rebuild is visible on the next refresh without restarting the server.
+ */
+function rebuildPage(reason) {
+  const built = Bun.spawnSync(['bun', ...buildArgs()], { stdio: ['ignore', 'pipe', 'pipe'], cwd: packageRoot })
+  if (built.exitCode !== 0) {
+    // A failed rebuild leaves the previous build in place: the page a reviewer is reading stays the
+    // last one that built, and the failure is said rather than swallowed into a stale render.
+    console.error(`[serve] rebuild failed${reason ? ` (${reason})` : ''}:\n${built.stderr?.toString() ?? ''}`)
+    return false
+  }
+  console.log(`[serve] rebuilt${reason ? ` (${reason})` : ''}`)
+  return true
+}
+
+const built = Bun.spawnSync(['bun', ...buildArgs()], { stdio: ['ignore', 'pipe', 'pipe'], cwd: packageRoot })
 if (built.exitCode !== 0) {
   process.stderr.write(`[serve] the page build failed:\n${built.stderr?.toString() ?? ''}\n`)
   usage(process.stderr)
@@ -109,6 +149,33 @@ function record(payload) {
   return { ok: recorded.exitCode === 0, detail: `${decisionsFile}\n${text}` }
 }
 
+/**
+ * The JVM the analyzer runs on: JAVA_HOME when the environment knows it, PATH otherwise. The fallback is
+ * the repo's usual rule (a script resolves its JDK from JAVA_HOME and fails with an actionable message
+ * rather than assuming a shell) relaxed to a note at startup, because the served page should still come
+ * up on a machine that has no JAVA_HOME — and the report check below turns a version mismatch into a
+ * named 500 rather than a silent one.
+ */
+const javaBin = process.env.JAVA_HOME
+  ? join(process.env.JAVA_HOME, 'bin', process.platform === 'win32' ? 'java.exe' : 'java')
+  : 'java'
+const toolClasses = join(repoRoot, 'merge-java', 'target', 'classes')
+const toolClass = join(toolClasses, 'com', 'codebuddy', 'merge', 'MergeReviewTool.class')
+const dependencyClasspath = join(repoRoot, 'merge-java', 'target', 'cp.txt')
+
+/** The review tool's classes, compiled when this checkout has never built them. */
+function ensureToolClasses() {
+  if (existsSync(toolClass)) {
+    return true
+  }
+  const run = Bun.spawnSync(['bun', join(repoRoot, 'scripts', 'mvn-jdk25.js'), '-o', '-q',
+    '-pl', ':merge-java', '-am', 'compile'], { stdio: 'ignore', cwd: repoRoot })
+  return run.exitCode === 0 && existsSync(toolClass)
+}
+
+/** One analysis at a time: a second request while the first runs would write the same report twice. */
+let analyzing = false
+
 const server = Bun.serve({
   hostname: host,
   port,
@@ -131,6 +198,85 @@ const server = Bun.serve({
       const result = record(payload)
       return new Response(`${result.detail}\n`, { status: result.ok ? 200 : 500 })
     }
+    if (url.pathname === ANALYZE_ENDPOINT) {
+      if (request.method !== 'POST') {
+        return new Response('the analyze endpoint takes POST\n', { status: 405 })
+      }
+      let payload
+      try {
+        payload = await request.json()
+      } catch (failure) {
+        return new Response(`the body is not JSON: ${failure.message}\n`, { status: 400 })
+      }
+      const folder = typeof payload?.folder === 'string' ? payload.folder.trim() : ''
+      const givenClasspath = typeof payload?.classpathFile === 'string' ? payload.classpathFile.trim() : ''
+      // A lock is written into the module it classifies, so a classpath file alone names the folder to
+      // review: the file's own directory (2026-12-24: given only nexios-server's classpath-lock.txt).
+      const reviewFolder = folder || givenClasspath.replace(/[\\/][^\\/]*$/, '')
+      if (!reviewFolder) {
+        return new Response('the payload needs the folder to review, or a classpath file in a directory\n',
+          { status: 400 })
+      }
+      if (!existsSync(reviewFolder)) {
+        return new Response(`the folder does not exist: ${reviewFolder}\n`, { status: 400 })
+      }
+      if (givenClasspath && !existsSync(givenClasspath)) {
+        return new Response(`the classpath file does not exist: ${givenClasspath}\n`, { status: 400 })
+      }
+      if (analyzing) {
+        return new Response('an analysis is already running; wait for it to finish\n', { status: 409 })
+      }
+      analyzing = true
+      try {
+        if (!ensureToolClasses()) {
+          return new Response('the review tool could not be compiled\n', { status: 500 })
+        }
+        const reportOut = join(outDir, 'review-report.json')
+        // The tool writes to a temporary path and the file is moved into place only when the run succeeded:
+        // a failed run (a missing classpath entry, a JVM that died loading) must leave the report the page
+        // currently renders untouched — deleting it up front meant one refused request took the page's data
+        // away with it, and every rebuild after that failed on a file that was no longer there.
+        const reportTmp = join(outDir, 'review-report.json.tmp')
+        rmSync(reportTmp, { force: true })
+        const dependencies = existsSync(dependencyClasspath)
+          ? `;${readFileSync(dependencyClasspath, 'utf8').trim()}`
+          : ''
+        const javaArgs = ['-cp', `${toolClasses}${dependencies}`,
+          'com.codebuddy.merge.MergeReviewTool', '--repo', reviewFolder, '--report', reportTmp]
+        if (givenClasspath) {
+          javaArgs.push('--classpath-file', givenClasspath)
+        }
+        const child = Bun.spawn([javaBin, ...javaArgs], { stdout: 'pipe', stderr: 'pipe' })
+        const [stdout, stderr] = await Promise.all([
+          new Response(child.stdout).text(),
+          new Response(child.stderr).text(),
+        ])
+        const exitCode = await child.exited
+        const detail = `${stdout}${stderr}`.trim()
+        // 0 and 1 both mean the review ran: 1 is "a human is needed", which is the answer, not a failure.
+        if (exitCode === 2) {
+          rmSync(reportTmp, { force: true })
+          return new Response(`${detail}\n`, { status: 400 })
+        }
+        if (exitCode !== 0 && exitCode !== 1) {
+          rmSync(reportTmp, { force: true })
+          return new Response(`${detail}\n`, { status: 500 })
+        }
+        // The exit code alone cannot tell "the review ran" from "the JVM died loading it" — a LinkageError
+        // also settles as 1 — so the report the page needs is the fact that decides: no report, no success,
+        // whatever the code said. (Observed 2026-12-24: a Java 21 PATH fallback met Java 25 classes and the
+        // endpoint answered 200 with the crash in its body.)
+        if (!existsSync(reportTmp)) {
+          return new Response(`the review did not write its report (${javaBin}):\n${detail}\n`, { status: 500 })
+        }
+        renameSync(reportTmp, reportOut)
+        currentReport = reportOut
+        rebuildPage('analyze')
+        return new Response(`${detail}\n`, { status: 200 })
+      } finally {
+        analyzing = false
+      }
+    }
     if (url.pathname === '/' || url.pathname === '/index.html') {
       return new Response(readFileSync(pagePath, 'utf8'), { headers: { 'content-type': 'text/html' } })
     }
@@ -141,8 +287,43 @@ const server = Bun.serve({
   },
 })
 
+if (watchSources) {
+  // One save produces a burst of events; they are coalesced into one rebuild. Only `src/` and
+  // `index.html` are watched: the build's own output (.generated/, the out dir) is not an input, and
+  // watching it would have every rebuild trigger the next one.
+  let timer = null
+  let pending = ''
+  const schedule = (reason) => {
+    pending = pending ? `${pending}, ${reason}` : reason
+    if (timer) return
+    timer = setTimeout(() => {
+      timer = null
+      const why = pending
+      pending = ''
+      rebuildPage(why)
+    }, 150)
+  }
+  // Editors save atomically: a temp file beside the target, then a swap. Those events name the temp
+  // file, not the edit, and rebuilding on them would report a change that never happened (observed
+  // with both the DSH edit tool and jsxed's local backend). A real change always arrives as its own
+  // event naming the real file, so filtering the noise loses nothing.
+  const isSaveNoise = (name) => {
+    const base = name.replace(/^.*[\\/]/, '')
+    return base.startsWith('.') || base.includes('~') || base.toLowerCase().endsWith('.tmp')
+  }
+  watch(join(packageRoot, 'src'), { recursive: true }, (_event, filename) => {
+    const name = filename ?? 'src'
+    if (!isSaveNoise(name)) schedule(name)
+  })
+  watch(join(packageRoot, 'index.html'), (_event, filename) => {
+    if (!isSaveNoise(filename ?? 'index.html')) schedule('index.html')
+  })
+  console.log('[serve] watching src/ and index.html; a refresh picks up each rebuild')
+}
+
 console.log(`[serve] page      http://${host}:${server.port}/`)
 console.log(`[serve] decisions POST http://${host}:${server.port}${DECISIONS_ENDPOINT}`)
+console.log(`[serve] analyze   POST http://${host}:${server.port}${ANALYZE_ENDPOINT}`)
 console.log(`[serve] page from ${outDir}`)
 if (host !== '127.0.0.1' && host !== 'localhost') {
   console.log(`[serve] NOTE: bound to ${host}, so the endpoint is reachable from the network`)

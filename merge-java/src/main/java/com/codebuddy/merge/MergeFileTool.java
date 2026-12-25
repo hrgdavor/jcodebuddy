@@ -183,10 +183,15 @@ public final class MergeFileTool {
      * @param fixtureRunDir the workspace directory, or {@code null} when no
      *                      fixture was prepared (nothing left, or
      *                      {@link Builder#prepareFixtures(boolean)} off)
+     * @param report        the file's {@link MergeConflictResolver.MergeReport}, or {@code null} when the
+     *                      working tree carried no markers at all. Carried on the result so a folder-level
+     *                      reviewer ({@link MergeReviewTool}) can aggregate per-file reports without writing
+     *                      one report per file and reading them back.
      */
     public record Result(Path file, String reportedPath, String branchName, String baseSource,
                          boolean hadConflicts, boolean dryRun, boolean fileWritten,
-                         List<BlockOutcome> outcomes, Path fixtureRunDir) {
+                         List<BlockOutcome> outcomes, Path fixtureRunDir,
+                         MergeConflictResolver.MergeReport report) {
 
         public Result {
             outcomes = List.copyOf(outcomes);
@@ -505,7 +510,7 @@ public final class MergeFileTool {
         ConflictMarkerParser.ParsedFile parsed = ConflictMarkerParser.parse(text);
         if (!parsed.hasConflicts()) {
             return new Result(file, reportPathOf(file, null), "unknown", "none",
-                false, !builder.applyFixes, false, List.of(), null);
+                false, !builder.applyFixes, false, List.of(), null, null);
         }
 
         RepositoryProbe.Findings findings = RepositoryProbe.probe(file);
@@ -568,6 +573,11 @@ public final class MergeFileTool {
 
         List<Conflict> reportedConflicts = new ArrayList<>();
 
+        // Blocks the run left marked that detection could not classify: no conflict entry exists for
+        // them, so without this list the report would call the file clean while its markers were still
+        // on disk (observed 2026-12-24 on a real merge, nexios-server: two LEFT_UNCLASSIFIED blocks,
+        // report saying "no conflicts detected").
+        List<MergeConflictResolver.MergeReport.LeftoverBlock> leftoverBlocks = new ArrayList<>();
 
         List<ConflictResolution> reportedResolutions = new ArrayList<>();
         List<ConflictState> reportedStates = new ArrayList<>();
@@ -663,6 +673,17 @@ public final class MergeFileTool {
 
             outcomes.add(new BlockOutcome(block.number(), block.markerRegion(),
                 decision.outcome(), decision.type(), decision.explanation(), null));
+
+            // A block detection recognised nothing about still keeps its markers, and the flat conflict
+            // list has no entry to carry that. It goes into the report's own leftover list instead, so
+            // the page and the summary can say the file is not clean. The sides travel with it: a leftover
+            // is what a reviewer resolves by hand, and the page shows what each branch carries there.
+            if (conflicts.isEmpty() && decision.replacement() == null) {
+                leftoverBlocks.add(new MergeConflictResolver.MergeReport.LeftoverBlock(
+                    block.startLine(), block.endLine(),
+                    decision.outcome().name(), decision.explanation(),
+                    block.base(), block.ours(), block.theirs()));
+            }
         }
 
         boolean fileWritten = false;
@@ -671,25 +692,18 @@ public final class MergeFileTool {
             fileWritten = true;
         }
 
+        // Built whether or not a path was asked for: a folder-level reviewer aggregates the reports of
+        // many files from one run each, and the report is the data those runs hand over.
+        MergeConflictResolver.MergeReport report = new MergeConflictResolver.MergeReport(reportedPath,
+            reportedConflicts, reportedResolutions, branchName, reportedStates,
+            builder.whitespacePolicy(), leftoverBlocks,
+            new MergeConflictResolver.MergeReport.WholeSources(
+                parsed.oursVersion(), parsed.theirsVersion(),
+                parsed.baseVersion().orElse(null)));
         if (builder.reportPath != null) {
-
-
-            MergeConflictResolver.MergeReport report = new MergeConflictResolver.MergeReport(reportedPath,
-
-
-                reportedConflicts, reportedResolutions, branchName, reportedStates,
-                builder.whitespacePolicy());
-
-
             MergeReportWriter.write(builder.reportPath, List.of(report), summaryFor(builder, report, outcomes));
-
-
             System.out.println("report written to " + builder.reportPath
-
-
                 + " - render it with merge-java/review");
-
-
         }
 
 
@@ -721,7 +735,7 @@ public final class MergeFileTool {
         }
 
         return new Result(file, reportedPath, branchName, baseSource, true,
-            !builder.applyFixes, fileWritten, outcomes, runDir);
+            !builder.applyFixes, fileWritten, outcomes, runDir, report);
     }
 
     /**
@@ -1515,8 +1529,12 @@ public final class MergeFileTool {
             }
         }
         long applied = outcomes.stream().filter(BlockOutcome::applied).count();
-        return new MergeBatch.Summary(1, conflicts.isEmpty() ? 1 : 0, conflicts.size(), auto,
-            applicable, review, manual, replayed, !builder.applyFixes && applied == 0);
+        // Blocks still carrying markers after the run — the second half of "is this file done". An empty
+        // conflicts list alone is not clean: a block detection could not classify leaves no conflict
+        // entry, and counting only conflicts called such a file clean (2026-12-24, real merge).
+        int leftover = (int) outcomes.stream().filter(outcome -> !outcome.settled()).count();
+        return new MergeBatch.Summary(1, report.isClean() ? 1 : 0, conflicts.size(), auto,
+            applicable, review, manual, replayed, !builder.applyFixes && applied == 0, leftover);
     }
 
     private static String reportPathOf(Path file, RepositoryProbe.Findings findings) {

@@ -265,6 +265,35 @@ test('a fix path that carries code prefills the choice that applies it', () => {
   assert.equal(codeForOption({}, 'anything'), '')
 })
 
+test('a fix path option code prefills the editor even with no proposal on the path', () => {
+  // A3: "Apply branch 1" is branch 1's text, "Keep the union of members" is the deduplicated union —
+  // derivable on a MANUAL resolution that carries no suggestedCode at all. Before optionCodes these
+  // options prefilled nothing and the reviewer copied a side out of a <pre> block by hand.
+  const resolution = {
+    kind: 'MANUAL',
+    fixPaths: [
+      {
+        description: 'Take one side\'s structure as-is',
+        options: ['Apply branch 1', 'Apply branch 2'],
+        optionCodes: { 'Apply branch 1': 'ours\n', 'Apply branch 2': 'theirs\n' },
+      },
+      {
+        description: 'Combine both structures',
+        options: ['Merge member by member', 'Keep the union of members'],
+        optionCodes: { 'Keep the union of members': 'ours\ntheirs-extra\n' },
+      },
+    ],
+  }
+
+  assert.equal(codeForOption(resolution, 'Apply branch 1'), 'ours\n')
+  assert.equal(codeForOption(resolution, 'Apply branch 2'), 'theirs\n')
+  assert.equal(codeForOption(resolution, 'Keep the union of members'), 'ours\ntheirs-extra\n')
+  // An option whose answer the reviewer writes carries no entry — '' says so honestly.
+  assert.equal(codeForOption(resolution, 'Merge member by member'), '')
+  // A path with neither option codes nor a suggestion still prefills nothing.
+  assert.equal(codeForOption({ fixPaths: [{ options: ['Rewrite'] }] }, 'Rewrite'), '')
+})
+
 /** A resolution carrying a suggestion, shaped the way step 4.15's report writes one. */
 const suggested = {
   type: 'METHOD_BODY_CHANGE',
@@ -317,4 +346,20 @@ test('the proposed result is the suggestion, and the page can read its basis', (
   assert.equal(suggestionOf(suggested).provenance, 'MethodBodyChange')
   assert.equal(suggestionOf({}), null)
   assert.equal(suggestionOf(null), null)
+})
+
+test('the manual marker never prefills the editor (U2)', () => {
+  // The engine's manual marker is the ABSENCE of an answer. It used to prefill the manual card's
+  // editor, so a reviewer who pressed Accept exported "<<< MERGE-JAVA: MANUAL RESOLUTION
+  // REQUIRED >>>" as the resolution (observed 2026-12-24, real merge). The editor must be empty
+  // and the accept refused instead.
+  const manual = {
+    kind: 'MANUAL',
+    resolvedCode: '<<< MERGE-JAVA: MANUAL RESOLUTION REQUIRED >>>',
+  }
+  assert.equal(proposedCodeFor(manual), '', 'the marker is not an answer')
+  assert.equal(isResolved(manual), false, 'and isResolved agrees')
+  // A marker buried inside real code is still the absence of a decision — the page's accept guard
+  // reads the same rule (index.jsx refuses any code containing it).
+  assert.equal(proposedCodeFor({ resolvedCode: 'int x = 1;\n<<< MERGE-JAVA: MANUAL RESOLUTION REQUIRED >>>' }), '')
 })

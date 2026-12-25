@@ -41,9 +41,11 @@ The base declares `process()`; ours adds `process(String id)`, theirs adds
 
 [../../../src/test/java/com/codebuddy/merge/ConflictFixtures.java](../../../src/test/java/com/codebuddy/merge/ConflictFixtures.java#overload-add-sample)
 ```java
+    //#region overload-add-sample
     static final String OVERLOAD_ADD_BASE = "void process() { }";
     static final String OVERLOAD_ADD_BRANCH1 = "void process() { }\nvoid process(String id) { }";
     static final String OVERLOAD_ADD_BRANCH2 = "void process() { }\nvoid process(String id, boolean force) { }";
+    //#endregion
 ```
 
 Resolved with a type context attached (the tests use the JDK context from
@@ -52,6 +54,7 @@ both overloads are kept:
 
 [../../../src/test/java/com/codebuddy/merge/OverloadAddConflictResolverTest.java](../../../src/test/java/com/codebuddy/merge/OverloadAddConflictResolverTest.java#keeps-distinct-overloads)
 ```java
+    //#region keeps-distinct-overloads
     @Test
     @DisplayName("keeps both methods when the parameter lists differ")
     void keepsDistinctOverloads() {
@@ -68,6 +71,7 @@ both overloads are kept:
         assertTrue(resolution.getResolvedCode().contains("process(String id, boolean force)"),
             "branch 2's overload must survive");
     }
+    //#endregion
 ```
 
 ## Example: the defect that motivated type-aware comparison
@@ -79,6 +83,7 @@ signature, so the resolver escalates:
 
 [../../../src/test/java/com/codebuddy/merge/OverloadAddConflictResolverTest.java](../../../src/test/java/com/codebuddy/merge/OverloadAddConflictResolverTest.java#resolves-equivalent-parameter-spellings)
 ```java
+    //#region resolves-equivalent-parameter-spellings
     @Test
     @DisplayName("resolves the same parameter written differently")
     void resolvesEquivalentParameterSpellings() {
@@ -98,6 +103,7 @@ signature, so the resolver escalates:
             "resolved types make these one signature, so keeping both would not compile: "
                 + resolution.getExplanation());
     }
+    //#endregion
 ```
 
 The converse holds just as firmly — same raw name, genuinely different resolved
@@ -105,6 +111,7 @@ types, kept automatically:
 
 [../../../src/test/java/com/codebuddy/merge/OverloadAddConflictResolverTest.java](../../../src/test/java/com/codebuddy/merge/OverloadAddConflictResolverTest.java#keeps-overloads-with-different-resolved-types)
 ```java
+    //#region keeps-overloads-with-different-resolved-types
     @Test
     @DisplayName("keeps overloads whose resolved parameter types genuinely differ")
     void keepsOverloadsWithDifferentResolvedTypes() {
@@ -120,12 +127,14 @@ types, kept automatically:
             "List<String> and List<Integer> are different parameter types: "
                 + resolution.getExplanation());
     }
+    //#endregion
 ```
 
 ## Example: literally identical signatures
 
 [../../../src/test/java/com/codebuddy/merge/OverloadAddConflictResolverTest.java](../../../src/test/java/com/codebuddy/merge/OverloadAddConflictResolverTest.java#escalates-on-identical-signatures)
 ```java
+    //#region escalates-on-identical-signatures
     @Test
     @DisplayName("escalates when both branches add the same parameter list")
     void escalatesOnIdenticalSignatures() {
@@ -142,6 +151,7 @@ types, kept automatically:
         assertTrue(resolution.getExplanation().contains("same"),
             "the explanation must say why: " + resolution.getExplanation());
     }
+    //#endregion
 ```
 
 ## Example: no type context, no answer
@@ -152,6 +162,7 @@ told how to fix the setup:
 
 [../../../src/test/java/com/codebuddy/merge/OverloadAddConflictResolverTest.java](../../../src/test/java/com/codebuddy/merge/OverloadAddConflictResolverTest.java#escalates-without-type-context)
 ```java
+    //#region escalates-without-type-context
     @Test
     @DisplayName("escalates to manual when no type context is supplied")
     void escalatesWithoutTypeContext() {
@@ -168,6 +179,7 @@ told how to fix the setup:
                 .anyMatch(path -> path.getJustification().contains("type context")),
             "the reviewer must be told how to fix it: " + resolution.getAlternativePaths());
     }
+    //#endregion
 ```
 
 ## When it declines
@@ -177,6 +189,7 @@ there is no shared name to arbitrate:
 
 [../../../src/test/java/com/codebuddy/merge/OverloadAddConflictResolverTest.java](../../../src/test/java/com/codebuddy/merge/OverloadAddConflictResolverTest.java#declines-for-different-method-names)
 ```java
+    //#region declines-for-different-method-names
     @Test
     @DisplayName("declines when it is not the same method name")
     void declinesForDifferentMethodNames() {
@@ -189,6 +202,7 @@ there is no shared name to arbitrate:
         assertEquals(ConflictResolution.ResolutionKind.MANUAL, resolver.resolve(conflict).getKind(),
             "two different method names are not an overload conflict");
     }
+    //#endregion
 ```
 
 ## What it emits

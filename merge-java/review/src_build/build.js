@@ -27,10 +27,19 @@ const valueOf = (flag, fallback) => {
 }
 const dev = args.includes('--dev')
 const outDir = resolve(valueOf('--out', join(packageRoot, 'build')))
-const defaultReport = join(mergeJavaRoot, '.jcodebuddy', 'metadata', 'merge-report.json')
+// The default report, in preference order: the generator's metadata first, then the report the
+// served build was made from (the review package's build/ directory carries the report the page
+// is displaying — 2026-12-24 the real nexios run was copied there), then the committed sample.
+// Without the middle link a plain `bun run build` would silently swap the served page back to
+// the sample's data.
 const sampleReport = join(packageRoot, 'sample-report.json')
+const reportCandidates = [
+  join(mergeJavaRoot, '.jcodebuddy', 'metadata', 'merge-report.json'),
+  join(packageRoot, 'build', 'review-report.json'),
+  sampleReport,
+]
 const reportArg = valueOf('--report', null)
-const reportPath = resolve(reportArg ?? defaultReport)
+const reportPath = resolve(reportArg ?? reportCandidates[0])
 const USAGE = 'usage: bun run src_build/build.js [--report <report.json>] [--out <dir>] [--dev]'
 
 let reportSource = reportPath
@@ -47,11 +56,19 @@ if (reportArg !== null) {
     process.exit(2)
   }
 } else {
-  try {
-    reportJson = readFileSync(defaultReport, 'utf8')
-  } catch {
-    reportSource = sampleReport
-    reportJson = readFileSync(sampleReport, 'utf8')
+  let firstError = null
+  for (const candidate of reportCandidates) {
+    try {
+      reportSource = candidate
+      reportJson = readFileSync(candidate, 'utf8')
+      break
+    } catch (error) {
+      firstError ??= error
+    }
+  }
+  if (reportJson === undefined) {
+    console.error(`[review] no report to build from (tried ${reportCandidates.join(', ')}):\n  ${firstError?.message}`)
+    process.exit(1)
   }
 }
 // Parse here rather than trusting the file: a malformed report must fail the build, not the page.
@@ -137,9 +154,15 @@ if (inlinedBundle.includes('</script')) {
   process.exit(1)
 }
 const html = readFileSync(join(packageRoot, 'index.html'), 'utf8')
+// A FUNCTION replacer, not the bundle as the replacement string: `String.replace` interprets the
+// `$` patterns in its replacement (`$&` is the match itself, `$'` the rest, …), and the bundle
+// carries them — canvas-view escapes a regex with the standard `"\\$&"` idiom, five times. As a
+// replacement string those became five literal `<script type="module" src="./review.js">`
+// texts, and their `</script>` closed the inline module early: the page parsed to a truncated
+// script plus garbage. Observed 2026-12-24 with the first build that carried canvas-view.
 const inlined = html.replace(
   '<script type="module" src="./review.js"></script>',
-  `<script type="module">\n${inlinedBundle}\n</script>`,
+  () => `<script type="module">\n${inlinedBundle}\n</script>`,
 )
 if (inlined === html) {
   console.error('[review] index.html has no <script type="module" src="./review.js"> to replace')

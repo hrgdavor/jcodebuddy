@@ -3,8 +3,8 @@
   "private": true,
   "description": "Documentation tooling for the jcodebuddy repository. The Java modules build with Maven (see merge-java/, hipster-entity/hipster-entity-example/); this manifest exists only so the repository can depend on the published @hrg/inject-examples CLI and drive it from the root npm scripts.",
   "scripts": {
-    "inject:examples": "npx --yes @hrg/inject-examples merge-java/docs/resolvers doc-hipster-entity/architecture/materialization-levels.md",
-    "check:examples": "npx --yes @hrg/inject-examples --check merge-java/docs/resolvers doc-hipster-entity/architecture/materialization-levels.md",
+    "inject:examples": "npx --yes @hrg/inject-examples merge-java/docs/resolvers doc-hipster-entity/architecture/materialization-levels.md merge-java/review/doc/canvas-view-scrolling.md",
+    "check:examples": "npx --yes @hrg/inject-examples --check merge-java/docs/resolvers doc-hipster-entity/architecture/materialization-levels.md merge-java/review/doc/canvas-view-scrolling.md",
     "check:resolver-docs": "bun scripts/check-resolver-docs.js",
     "entity-browser": "bun devrig/entity-browser/src_build/build.js"
   },

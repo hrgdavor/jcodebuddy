@@ -2,6 +2,7 @@
 // {enabled:true, blockMarker: "implicit"}
 package com.codebuddy.merge;
 
+import com.codebuddy.merge.jetbrains.text.ComparisonPolicy;
 import org.junit.jupiter.api.DisplayName;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -107,6 +108,65 @@ class MergeReportWriterTest {
         assertTrue(json.contains("\"base\""), json);
         assertTrue(json.contains("\"branch1\""), json);
         assertTrue(json.contains("\"branch2\""), json);
+    }
+
+    @Test
+    @DisplayName("writes the whole-file sources key, nulls when the caller carries none")
+    void carriesWholeSources() throws IOException {
+        Path target = MergeReportWriter.defaultTarget(tempDir);
+
+        MergeReportWriter.write(target, batch());
+
+        String json = Files.readString(target, StandardCharsets.UTF_8);
+        JsonNode file = new ObjectMapper().readTree(json).get("files").get(0);
+        // The batch starts from three versions rather than a marker-carrying file, so no parser
+        // reconstructed whole sides: the key exists with nulls rather than being missing — the page
+        // distinguishes "no sources" from a key it does not know about, the same rule as leftovers.
+        assertTrue(file.get("sources") != null, json);
+        assertTrue(file.get("sources").get("ours").isNull(), file.toString());
+        assertTrue(file.get("sources").get("theirs").isNull(), file.toString());
+        assertTrue(file.get("sources").get("base").isNull(), file.toString());
+
+        // A report carrying them writes the texts verbatim, and a merge without a stage-1 entry keeps
+        // its base null instead of inventing one.
+        MergeConflictResolver.MergeReport report = new MergeConflictResolver.MergeReport("A.java",
+            List.of(), List.of(), "feature", List.of(), ComparisonPolicy.DEFAULT, List.of(),
+            new MergeConflictResolver.MergeReport.WholeSources("ours text\n", "theirs text\n", null));
+        String writtenJson = MergeReportWriter.toJson(List.of(report),
+            MergeBatch.using(MergeConflictResolver.create(TestTypeContexts.jdk())).summarize());
+        JsonNode written = new ObjectMapper().readTree(writtenJson).get("files").get(0);
+        assertEquals("ours text\n", written.get("sources").get("ours").asText(), written.toString());
+        assertEquals("theirs text\n", written.get("sources").get("theirs").asText(), written.toString());
+        assertTrue(written.get("sources").get("base").isNull(), written.toString());
+    }
+
+    @Test
+    @DisplayName("changes relative to HEAD travel with the file, empty list when there are none")
+    void carriesChanges() throws IOException {
+        Path target = MergeReportWriter.defaultTarget(tempDir);
+
+        MergeReportWriter.write(target, batch());
+
+        JsonNode file = new ObjectMapper().readTree(Files.readString(target, StandardCharsets.UTF_8))
+            .get("files").get(0);
+        // Written even when empty: the page distinguishes "no changes" from a key it does not know.
+        assertTrue(file.get("changes").isArray() && file.get("changes").isEmpty(), file.toString());
+
+        MergeConflictResolver.MergeReport report = new MergeConflictResolver.MergeReport("A.java",
+            List.of(), List.of(), "feature", List.of(), ComparisonPolicy.DEFAULT, List.of(),
+            MergeConflictResolver.MergeReport.WholeSources.EMPTY)
+            .withChanges(List.of(new MergeConflictResolver.MergeReport.Change(0, 0, 0, 3, "INSERTION",
+                List.of(), List.of("a", "b", "c"))));
+        String json = MergeReportWriter.toJson(List.of(report),
+            MergeBatch.using(MergeConflictResolver.create(TestTypeContexts.jdk())).summarize());
+        JsonNode change = new ObjectMapper().readTree(json).get("files").get(0)
+            .get("changes").get(0);
+        assertEquals(0, change.get("oursStart").asInt(), change.toString());
+        assertEquals(0, change.get("oursEnd").asInt(), change.toString());
+        assertEquals("INSERTION", change.get("kind").asText(), change.toString());
+        assertEquals(3, change.get("theirsLines").size(), change.toString());
+        assertEquals("c", change.get("theirsLines").get(2).asText(), change.toString());
+        assertEquals(0, change.get("oursLines").size(), change.toString());
     }
 
     @Test

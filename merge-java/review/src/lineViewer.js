@@ -76,7 +76,20 @@ export function lineRows({ sides, composition, resolution }, lineIndex) {
     return { ...base, note: 'the report carries no per-line composition for this conflict' }
   }
   if (composition.composable !== true) {
-    return { ...base, note: 'not composable — the block has no base side' }
+    // A4: when the absence is git's doing, say how to undo it. Git's default merge style
+    // (`merge`) writes ours/theirs markers without the base, so the tool has nothing to compose
+    // against and the per-line view degrades to two columns. `zdiff3` records the base in the
+    // markers; re-merging with it gives the next run the third side (2026-12-24, real merge: every
+    // block of the run came from a default-style merge).
+    const noBaseRecorded = !(sides?.base ?? '').trim()
+    return {
+      ...base,
+      note: noBaseRecorded
+        ? 'not composable — the block has no base side. git recorded none: re-merge with '
+          + '`git config merge.conflictStyle zdiff3` so the markers carry the base, then re-run '
+          + 'the tool for the per-line view.'
+        : 'not composable — the block has no base side',
+    }
   }
   const segment = segmentForLine(composition, current)
   if (!segment) {

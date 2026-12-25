@@ -10,6 +10,12 @@
     "shot": "bun run src_build/screenshot.js"
   },
   "devDependencies": {
+    "@acode.app/canvas-view": "^0.0.19",
+    "@codemirror/commands": "^6.11.1",
+    "@codemirror/lang-java": "^6.0.3",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.43.15",
     "esbuild": "^0.25.0"
   }
 }

@@ -16,9 +16,11 @@ line-based comparison sees "both sides replaced this region", which is true and 
 
 [../../../src/test/java/com/codebuddy/merge/ConflictFixtures.java](../../../src/test/java/com/codebuddy/merge/ConflictFixtures.java#member-add-sample)
 ```java
+    //#region member-add-sample
     static final String MEMBER_ADD_BASE = "void audit() { log.write(); }";
     static final String MEMBER_ADD_BRANCH1 = "void audit() { log.write(); }\nvoid charge() { ledger.debit(); }";
     static final String MEMBER_ADD_BRANCH2 = "void audit() { log.write(); }\nvoid refund() { ledger.credit(); }";
+    //#endregion
 ```
 
 ## What it decides
@@ -29,6 +31,7 @@ a text-level claim has no business outranking it.
 
 [../../../src/test/java/com/codebuddy/merge/MemberAddConflictResolverTest.java](../../../src/test/java/com/codebuddy/merge/MemberAddConflictResolverTest.java#keeps-both-distinct-members)
 ```java
+    //#region keeps-both-distinct-members
     @Test
     @DisplayName("keeps both additions, and the shared member exactly once")
     void keepsBothDistinctMembers() {
@@ -55,6 +58,7 @@ a text-level claim has no business outranking it.
         assertEquals(3, DeclarationScanner.declarationsIn(merged).size(),
             "audit(), charge() and refund(), each once: " + merged);
     }
+    //#endregion
 ```
 
 **Keeping both sides is not concatenation,** and this sample is why: both sides carry `audit()`, the
@@ -71,6 +75,7 @@ block becomes a human's decision rather than a guess:
 
 [../../../src/test/java/com/codebuddy/merge/MemberAddConflictResolverTest.java](../../../src/test/java/com/codebuddy/merge/MemberAddConflictResolverTest.java#refuses-a-shared-signature)
 ```java
+    //#region refuses-a-shared-signature
     @Test
     @DisplayName("refuses two additions with the same signature - only one member can exist")
     void refusesASharedSignature() {
@@ -87,6 +92,7 @@ block becomes a human's decision rather than a guess:
             "a collision is refused rather than guessed: " + resolution.getExplanation());
         assertTrue(resolution.requiresHumanDecision());
     }
+    //#endregion
 ```
 
 A union that cannot be shown sound is refused too. If the two sides share anything *past* the common
@@ -95,6 +101,7 @@ lines happen to be harmless, the construction is declined:
 
 [../../../src/test/java/com/codebuddy/merge/MemberAddConflictResolverTest.java](../../../src/test/java/com/codebuddy/merge/MemberAddConflictResolverTest.java#union-needs-a-shared-prefix)
 ```java
+    //#region union-needs-a-shared-prefix
     @Test
     @DisplayName("the union is refused when the sides share more than a prefix")
     void unionIsRefusedWhenTheSidesShareMoreThanAPrefix() {
@@ -113,6 +120,7 @@ lines happen to be harmless, the construction is declined:
             union);
         assertEquals(1, occurrences(union, "void audit()"), union);
     }
+    //#endregion
 ```
 
 ## Detection: the base must be known, and empty is not the same as absent
@@ -149,6 +157,7 @@ The canonical detection test, including the removal and identical-addition refus
 
 [../../../src/test/java/com/codebuddy/merge/MemberAddConflictResolverTest.java](../../../src/test/java/com/codebuddy/merge/MemberAddConflictResolverTest.java#detector-requires-a-known-base)
 ```java
+    //#region detector-requires-a-known-base
     @Test
     @DisplayName("detection requires a base side, so an addition is never confused with a deletion")
     void detectionRequiresAKnownBase() {
@@ -173,6 +182,7 @@ The canonical detection test, including the removal and identical-addition refus
             branch1, branch1).size() > 0,
             "identical additions are not two additions");
     }
+    //#endregion
 ```
 
 ## Where it stops

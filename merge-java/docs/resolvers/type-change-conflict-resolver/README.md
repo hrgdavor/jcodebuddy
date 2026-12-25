@@ -71,13 +71,16 @@ declaration that is adopted:
 
 [../../../src/test/java/com/codebuddy/merge/ConflictFixtures.java](../../../src/test/java/com/codebuddy/merge/ConflictFixtures.java#type-change-sample)
 ```java
+    //#region type-change-sample
     static final String TYPE_CHANGE_BASE = "int count = 0;";
     static final String TYPE_CHANGE_BRANCH1 = "long count = 0;";
     static final String TYPE_CHANGE_BRANCH2 = "double count = 0;";
+    //#endregion
 ```
 
 [../../../src/test/java/com/codebuddy/merge/TypeChangeConflictResolverTest.java](../../../src/test/java/com/codebuddy/merge/TypeChangeConflictResolverTest.java#adopts-wider-type)
 ```java
+    //#region adopts-wider-type
     @Test
     @DisplayName("adopts the wider type declared on branch 2")
     void adoptsWiderType() {
@@ -95,6 +98,7 @@ declaration that is adopted:
         assertTrue(resolution.getExplanation().contains("double"),
             "the explanation must name the adopted type: " + resolution.getExplanation());
     }
+    //#endregion
 ```
 
 The direction is whatever the evidence says — when branch 2 holds the wider
@@ -102,6 +106,7 @@ type, branch 2 wins:
 
 [../../../src/test/java/com/codebuddy/merge/TypeChangeConflictResolverTest.java](../../../src/test/java/com/codebuddy/merge/TypeChangeConflictResolverTest.java#adopts-one-sided-widening)
 ```java
+    //#region adopts-one-sided-widening
     @Test
     @DisplayName("adopts the wider type when branch 2 is the wider one")
     void adoptsWiderTypeFromBranch2() {
@@ -114,6 +119,7 @@ type, branch 2 wins:
             resolution.getResolutionStrategy());
         assertTrue(resolution.getResolvedCode().contains("long count"));
     }
+    //#endregion
 ```
 
 ## Example: reference-type widening
@@ -123,6 +129,7 @@ adopted automatically — and so is a supertype the deleted table never listed:
 
 [../../../src/test/java/com/codebuddy/merge/TypeChangeConflictResolverTest.java](../../../src/test/java/com/codebuddy/merge/TypeChangeConflictResolverTest.java#adopts-collection-supertype)
 ```java
+    //#region adopts-collection-supertype
     @Test
     @DisplayName("adopts a collection supertype when one branch widens the declaration")
     void adoptsCollectionSupertype() {
@@ -141,6 +148,7 @@ adopted automatically — and so is a supertype the deleted table never listed:
         assertTrue(resolution.getResolvedCode().contains("Collection"),
             "the supertype declaration must be adopted: " + resolution.getResolvedCode());
     }
+    //#endregion
 ```
 
 Generic arguments are part of the resolved type, so they now decide as well as the
@@ -150,6 +158,7 @@ drops them, and varargs/array spellings still canonicalise to the same type:
 
 [../../../src/test/java/com/codebuddy/merge/TypeChangeConflictResolverTest.java](../../../src/test/java/com/codebuddy/merge/TypeChangeConflictResolverTest.java#ignores-generic-arguments)
 ```java
+    //#region ignores-generic-arguments
     @Test
     @DisplayName("keeps generic arguments rather than dropping them, and still classifies")
     void ignoresGenericArguments() {
@@ -166,12 +175,14 @@ drops them, and varargs/array spellings still canonicalise to the same type:
         assertFalse(resolvesAsWidening("java.util.Collection<Integer>", "java.util.List<String>"),
             "an unrelated type argument is not a widening, whatever the raw names say");
     }
+    //#endregion
 ```
 
 And widening is never assumed in both directions:
 
 [../../../src/test/java/com/codebuddy/merge/TypeChangeConflictResolverTest.java](../../../src/test/java/com/codebuddy/merge/TypeChangeConflictResolverTest.java#widening-is-directional)
 ```java
+    //#region widening-is-directional
     @Test
     @DisplayName("widening is directional")
     void wideningIsDirectional() {
@@ -180,6 +191,7 @@ And widening is never assumed in both directions:
         assertTrue(TypeChangeConflictResolver.widens("double", "long"));
         assertFalse(TypeChangeConflictResolver.widens("long", "double"));
     }
+    //#endregion
 ```
 
 ## Example: unrelated types escalate
@@ -189,6 +201,7 @@ every call site, so a reviewer decides:
 
 [../../../src/test/java/com/codebuddy/merge/TypeChangeConflictResolverTest.java](../../../src/test/java/com/codebuddy/merge/TypeChangeConflictResolverTest.java#escalates-unrelated-types)
 ```java
+    //#region escalates-unrelated-types
     @Test
     @DisplayName("escalates unrelated types to a reviewer")
     void escalatesUnrelatedTypes() {
@@ -201,6 +214,7 @@ every call site, so a reviewer decides:
             "int and String have no widening relationship");
         assertFalse(resolution.getAlternativePaths().isEmpty());
     }
+    //#endregion
 ```
 
 ## When it declines
@@ -209,6 +223,7 @@ Both branches agreeing on the new type is an agreed change, not a conflict:
 
 [../../../src/test/java/com/codebuddy/merge/TypeChangeConflictResolverTest.java](../../../src/test/java/com/codebuddy/merge/TypeChangeConflictResolverTest.java#declines-when-types-agree)
 ```java
+    //#region declines-when-types-agree
     @Test
     @DisplayName("declines when both branches agree on the type")
     void declinesWhenTypesAgree() {
@@ -218,6 +233,7 @@ Both branches agreeing on the new type is an agreed change, not a conflict:
         assertEquals(ConflictResolution.ResolutionKind.MANUAL, resolver.resolve(conflict).getKind(),
             "an agreed type change is not this resolver's conflict");
     }
+    //#endregion
 ```
 
 ## When it degrades
@@ -228,6 +244,7 @@ every resolution it produces that way:
 
 [../../../src/test/java/com/codebuddy/merge/TypeChangeConflictResolverTest.java](../../../src/test/java/com/codebuddy/merge/TypeChangeConflictResolverTest.java#degrades-without-a-context)
 ```java
+    //#region degrades-without-a-context
     @Test
     @DisplayName("degrades without a type context: decides the common cases and warns")
     void degradesWithoutAContext() {
@@ -257,6 +274,7 @@ every resolution it produces that way:
         assertTrue(collection.getWarnings().contains(TypeChangeConflictResolver.DEGRADED_WARNING),
             "the basis is weaker, so the resolution says so: " + collection.getWarnings());
     }
+    //#endregion
 ```
 
 What the table does not carry still escalates, and the warning is the difference
@@ -265,6 +283,7 @@ check":
 
 [../../../src/test/java/com/codebuddy/merge/TypeChangeConflictResolverTest.java](../../../src/test/java/com/codebuddy/merge/TypeChangeConflictResolverTest.java#degraded-escalation)
 ```java
+    //#region degraded-escalation
     @Test
     @DisplayName("escalates what the built-in table does not carry, and says why")
     void degradesToReviewForWhatTheTableDoesNotCarry() {
@@ -319,6 +338,7 @@ check":
         assertTrue(TypeChangeConflictResolver.widensFromBuiltInTable("NavigableSet", "TreeSet"),
             "and the fallback still knows a real supertype the removed table never listed");
     }
+    //#endregion
 ```
 
 ## What changed when the table was demoted

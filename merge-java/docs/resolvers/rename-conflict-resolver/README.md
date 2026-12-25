@@ -33,9 +33,11 @@ Base declares `order`; ours renames it to `purchase`, theirs to `invoice`:
 
 [../../../src/test/java/com/codebuddy/merge/ConflictFixtures.java](../../../src/test/java/com/codebuddy/merge/ConflictFixtures.java#variable-rename-sample)
 ```java
+    //#region variable-rename-sample
     static final String VARIABLE_RENAME_BASE = "int order = 1;";
     static final String VARIABLE_RENAME_BRANCH1 = "int purchase = 1;";
     static final String VARIABLE_RENAME_BRANCH2 = "int invoice = 1;";
+    //#endregion
 ```
 
 The resolver never picks a winner itself — it surfaces both names and marks the
@@ -43,6 +45,7 @@ decision as one that must be replayed later:
 
 [../../../src/test/java/com/codebuddy/merge/RenameConflictResolverTest.java](../../../src/test/java/com/codebuddy/merge/RenameConflictResolverTest.java#offers-competing-names)
 ```java
+    //#region offers-competing-names
     @Test
     @DisplayName("never renames silently, but offers the competing names")
     void offersCompetingNames() {
@@ -59,6 +62,7 @@ decision as one that must be replayed later:
         assertTrue(resolution.getExplanation().contains("invoice"),
             "branch 2's name must be named: " + resolution.getExplanation());
     }
+    //#endregion
 ```
 
 ## The sticky loop: decided once, replayed forever
@@ -71,6 +75,7 @@ re-anchored to the incoming file path:
 
 [../../../src/test/java/com/codebuddy/merge/MergeConflictResolverTest.java](../../../src/test/java/com/codebuddy/merge/MergeConflictResolverTest.java#replays-sticky-decision)
 ```java
+    //#region replays-sticky-decision
     @Test
     @DisplayName("replays a sticky decision recorded by a previous run")
     void replaysStickyDecision() {
@@ -114,6 +119,7 @@ re-anchored to the incoming file path:
         assertEquals(conflict.getFilePath(), replayed.getFilePath(),
             "the replayed decision must be re-anchored to the incoming file");
     }
+    //#endregion
 ```
 
 ## Example: the base-compatible name is recommended
@@ -123,6 +129,7 @@ it minimises the diff:
 
 [../../../src/test/java/com/codebuddy/merge/RenameConflictResolverTest.java](../../../src/test/java/com/codebuddy/merge/RenameConflictResolverTest.java#recommends-base-compatible-name)
 ```java
+    //#region recommends-base-compatible-name
     @Test
     @DisplayName("recommends the name that matches the base branch")
     void recommendsBaseCompatibleName() {
@@ -138,12 +145,14 @@ it minimises the diff:
         assertTrue(primary.getRecommended().contains("order"),
             "the base-compatible name minimises the diff: " + primary.getRecommended());
     }
+    //#endregion
 ```
 
 The reviewer is also always offered the option to make the choice permanent:
 
 [../../../src/test/java/com/codebuddy/merge/RenameConflictResolverTest.java](../../../src/test/java/com/codebuddy/merge/RenameConflictResolverTest.java#offers-to-remember-decision)
 ```java
+    //#region offers-to-remember-decision
     @Test
     @DisplayName("offers to remember the decision")
     void offersToRememberDecision() {
@@ -152,6 +161,7 @@ The reviewer is also always offered the option to make the choice permanent:
         assertTrue(fixPaths.stream().anyMatch(path -> path.getDescription().toLowerCase().contains("sticky")),
             "the reviewer must be able to make the choice permanent: " + fixPaths);
     }
+    //#endregion
 ```
 
 ## Example: the name pattern is conservative
@@ -161,12 +171,14 @@ Control-flow statements are not declarations, so the resolver never mistakes an
 
 [../../../src/test/java/com/codebuddy/merge/RenameConflictResolverTest.java](../../../src/test/java/com/codebuddy/merge/RenameConflictResolverTest.java#ignores-control-flow-keywords)
 ```java
+    //#region ignores-control-flow-keywords
     @Test
     @DisplayName("does not treat control-flow keywords as declarations")
     void ignoresControlFlowKeywords() {
         assertTrue(RenameConflictResolver.firstDeclaredName("if (ready) { return; }").isEmpty(),
             "an if-statement is not a declaration");
     }
+    //#endregion
 ```
 
 ## When it declines
@@ -175,6 +187,7 @@ Both branches renaming to the *same* name is agreement, not a conflict:
 
 [../../../src/test/java/com/codebuddy/merge/RenameConflictResolverTest.java](../../../src/test/java/com/codebuddy/merge/RenameConflictResolverTest.java#declines-when-names-agree)
 ```java
+    //#region declines-when-names-agree
     @Test
     @DisplayName("declines when both branches use the same name")
     void declinesWhenNamesAgree() {
@@ -184,6 +197,7 @@ Both branches renaming to the *same* name is agreement, not a conflict:
         assertEquals(ConflictResolution.ResolutionKind.MANUAL, resolver.resolve(conflict).getKind(),
             "an agreed rename is not a conflict");
     }
+    //#endregion
 ```
 
 ## What it emits
