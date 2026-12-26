@@ -874,7 +874,10 @@ function paneEditorArgs(file, materials, panes, pane) {
  * keep their own meaning. All read the selection at EVENT time — the handlers outlive any
  * single selection — and `file` is fixed for the host's life. The keyboard gesture reaches a
  * host only while focus lives inside it (the event's path through the tree), the same scoping
- * as hovering a pane for the wheel.
+ * as hovering a pane for the wheel. BOTH gestures run in CAPTURE and stop the event at the
+ * host: canvas-view's surface binds its own wheel handler (it maps the delta onto scrollTop
+ * without checking defaultPrevented), and in bubble order it would move the hovered pane before
+ * the gesture ran.
  *
  * @param {HTMLElement} el the pane host
  * @param {() => object|null} getHandle the host's current mountCodeEditor handle
@@ -917,10 +920,19 @@ function attachHostGestures(el, getHandle, file) {
   el.addEventListener('wheel', (event) => {
     if (!event.altKey) return
     event.preventDefault()
+    // CAPTURE + stop, the keyboard twin's shape (the ask of 2026-12-26): the gesture owns the
+    // wheel before anything inner sees it. canvas-view's surface binds its OWN wheel listener
+    // that maps the delta onto scrollTop WITHOUT checking defaultPrevented — in plain bubble
+    // order it moved the hovered pane before this handler ran, and the landing's stay check
+    // then read the moved position as the prior one and KEPT it: Alt-step 3/9 to 4/9 moved only
+    // the editor under the mouse (the canvas renderer being the default). Stopping at the host
+    // keeps the event off the inner handlers entirely; preventDefault owns the DOM's native
+    // scroll. A wheel WITHOUT Alt is left alone — it scrolls the pane it hovers, as before.
+    event.stopPropagation()
     const step = wheelStep(event.deltaY)
     if (!step) return
     stepChanges(step)
-  }, { passive: false })
+  }, { passive: false, capture: true })
   // Ctrl+Up/Down: the keyboard twin of Alt+wheel, ONE keydown one step. CAPTURE so the gesture
   // owns the keys while Ctrl+Arrow is held — the event stops at the host and CodeMirror's key
   // handling never sees it (it binds neither arrow on Windows/Linux; the capture also beats any

@@ -1157,7 +1157,7 @@ test('selectionModelFor: a disjoint union keys the ours pane\'s gap ABOVE the an
 test('the gutter mark rides every range: hunk side-aware, block its own, leftover conflict', () => {
   // The scroll marker's vocabulary (classes.js): every range the panes decorate carries the mark
   // the gutter icon draws — a hunk's arrow reads off which side carries its lines (both of
-  // walkFile's hunks are INSERTIONS of theirs' lines: green ↓), a block its class (walkFile's two
+  // walkFile's hunks are INSERTIONS of theirs' lines: green ←), a block its class (walkFile's two
   // blocks are AUTO-resolved — the tooling's purple ●).
   const file = walkFile()
   const ordered = orderedBlockList(file)
@@ -1172,7 +1172,7 @@ test('the gutter mark rides every range: hunk side-aware, block its own, leftove
     assert.equal(r.mark, 'tool', 'the resolved block is the tooling\'s')
   }
 
-  // A DELETION hunk is the inverse: ours carried the line, the merge dropped it — blue ↑.
+  // A DELETION hunk is the inverse: ours carried the line, the merge dropped it — blue →.
   const del = deletionFile()
   const delRanges = allChangesRanges({
     ordered: orderedBlockList(del), changes: del.changes, doc: reconstructHead(del), space: 'head',

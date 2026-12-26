@@ -305,9 +305,11 @@ export function dimField(dimming) {
 
 // The gutter scroll marker (the ask of 2026-12-26, second report: the underline was "too
 // aggressive and noisy" — the marker moved to a coloured icon beside the line numbers). One icon
-// per change region, the same across the blocks and both renderers, answering "what happened
-// here, to WHOSE lines" — classes.js's MARK_* vocabulary: green ↓ lines arrived (theirs insert /
-// rewritten region), blue ↑ ours' lines the merge dropped, purple ● tool-resolved, red ● still
+// per LINE of every change region — the tints are rather thin (sixth report), so per-line markers
+// make the region noticeable — the same across the blocks and both renderers, answering "what
+// happened here, to WHOSE lines" — classes.js's MARK_* vocabulary: the result's arrows point the way the
+// lines travel (fifth report): green ← in from theirs, blue → ours' lines the merge dropped,
+// purple ● tool-resolved, red ● still
 // conflict. The icon rides a GUTTER column (CM6's `gutter` + `GutterMarker`), left of the line
 // numbers in both renderers: the DOM view appends the marker's `toDOM` span and the page's CSS
 // paints it; the canvas view asks `toCanvas` first (canvas-view's `Gutters.look` draws a shape —
@@ -361,12 +363,13 @@ class ClassMark extends GutterMarker {
 }
 
 /**
- * One pane's gutter mark set: every change range that carries a `mark` drops an icon at its FIRST
- * line's start — one icon per region, not per line (the noise ask): the region's tint and the
- * selection's blue show its extent, the icon says what happened there. Two ranges sharing a first
- * line share one icon (the first wins): canvas draws at most one marker per line per column, and
- * the DOM would stack two. A range without a mark, or with a mark outside the vocabulary, is
- * skipped rather than drawing nothing.
+ * One pane's gutter mark set: every LINE of every change range that carries a `mark` drops an
+ * icon — not one per region: the region's tint is rather thin (the ask of 2026-12-26, sixth report:
+ * "with this would be noticeable"), so the marker rides every highlighted line and the region
+ * reads at a glance. Two ranges covering one line share one icon (the FIRST wins — blocks are
+ * pushed before hunks, so a class dot outranks a hunk arrow where they overlap): canvas draws at
+ * most one marker per line per column, and the DOM would stack two. A range without a mark, or
+ * with a mark outside the vocabulary, is skipped rather than drawing nothing.
  *
  * <p>The glyph is the PANE's (the ask of 2026-12-26, third report): the result pane draws the
  * arrows and dots, ours and theirs plus/minus ({@link markGlyph}). A SIDE pane additionally skips
@@ -374,12 +377,12 @@ class ClassMark extends GutterMarker {
  * means the side carries none of the change's lines, it did not contribute, so a +/− there would
  * mark a line the side never had. The blank block stays discernible through its tint, just
  * unmarked. Anchors only ever carry hunk marks ('insert'/'delete'), so the dots are untouched.
- * The result pane KEEPS its arrows at the anchor: there ↑ is the merge's own story (ours' lines
+ * The result pane KEEPS its arrows at the anchor: there → is the merge's own story (ours' lines
  * left the result), told in the document the arrows describe.</p>
  *
  * @param {Array<{from?: number, mark?: string, anchor?: boolean}>|null|undefined} marks the pane's
  *   change ranges
- * @param {string|null|undefined} doc the pane's document, to find each range's first line start
+ * @param {string|null|undefined} doc the pane's document, to walk each range's lines
  * @param {string|null|undefined} [paneSide] the pane key ('ours'/'theirs'/'result') whose glyph
  *   table the marks draw in
  * @returns {import('@codemirror/state').RangeSet<ClassMark>}
@@ -390,15 +393,23 @@ export function classMarkSet(marks, doc, paneSide = 'result') {
   const seen = new Set()
   // A side pane skips the anchors: the side contributed nothing at them (see the doc above).
   const side = paneSide === 'ours' || paneSide === 'theirs'
+  const lineStartOf = (offset) => doc.lastIndexOf('\n', offset - 1) + 1
   for (const range of marks) {
     const mark = range?.mark
     if (typeof mark !== 'string' || !MARK_GLYPHS[mark]) continue
     if (!Number.isFinite(range.from)) continue
     if (side && range.anchor) continue
-    const lineStart = doc.lastIndexOf('\n', range.from - 1) + 1
-    if (seen.has(lineStart)) continue
-    seen.add(lineStart)
-    out.push(new Range(lineStart, lineStart, new ClassMark(mark, markGlyph(mark, paneSide))))
+    // Every line the range covers — an empty range (the result pane's anchor) is its one line.
+    const last = lineStartOf(range.to > range.from ? range.to - 1 : range.from)
+    for (let line = lineStartOf(range.from); line <= last; ) {
+      if (!seen.has(line)) {
+        seen.add(line)
+        out.push(new Range(line, line, new ClassMark(mark, markGlyph(mark, paneSide))))
+      }
+      const next = doc.indexOf('\n', line)
+      if (next === -1) break
+      line = next + 1
+    }
   }
   return RangeSet.of(out, true)
 }

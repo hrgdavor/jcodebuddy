@@ -120,8 +120,8 @@ test('hunkMark reads the acting side off which side carries the hunk\'s lines', 
 
 test('the mark vocabulary: four marks, glyphs paired with the canvas palette', () => {
   assert.deepEqual(Object.keys(MARK_GLYPHS).sort(), ['conflict', 'delete', 'insert', 'tool'])
-  assert.equal(MARK_GLYPHS[MARK_INSERT], '↓')
-  assert.equal(MARK_GLYPHS[MARK_DELETE], '↑')
+  assert.equal(MARK_GLYPHS[MARK_INSERT], '←')
+  assert.equal(MARK_GLYPHS[MARK_DELETE], '→')
   assert.equal(MARK_GLYPHS[MARK_TOOL], '●')
   assert.equal(MARK_GLYPHS[MARK_CONFLICT], '●')
   // MARK_COLORS is what the canvas marker's toCanvas draws from; index.html's --mark-* variables
@@ -135,8 +135,8 @@ test('the mark vocabulary: four marks, glyphs paired with the canvas palette', (
 test('markGlyph: the result pane keeps arrows and dots, the sides carry plus/minus', () => {
   // The ask of 2026-12-26, third report: the arrows/dots are the RESULT editor's; ours and
   // theirs depict plus minus for the simple insertion or deletion instead.
-  assert.equal(markGlyph(MARK_INSERT, 'result'), '↓')
-  assert.equal(markGlyph(MARK_DELETE, 'result'), '↑')
+  assert.equal(markGlyph(MARK_INSERT, 'result'), '←')
+  assert.equal(markGlyph(MARK_DELETE, 'result'), '→')
   assert.equal(markGlyph(MARK_INSERT, 'ours'), '+')
   assert.equal(markGlyph(MARK_DELETE, 'ours'), '-')
   assert.equal(markGlyph(MARK_INSERT, 'theirs'), '+')
@@ -149,6 +149,6 @@ test('markGlyph: the result pane keeps arrows and dots, the sides carry plus/min
   assert.equal(markGlyph(MARK_CONFLICT, 'theirs'), '●')
   assert.equal(markGlyph(MARK_TOOL, 'result'), '●')
   // An unknown pane side falls back to the result set rather than drawing nothing.
-  assert.equal(markGlyph(MARK_INSERT, 'diff'), '↓')
-  assert.equal(markGlyph(MARK_INSERT, null), '↓')
+  assert.equal(markGlyph(MARK_INSERT, 'diff'), '←')
+  assert.equal(markGlyph(MARK_INSERT, null), '←')
 })

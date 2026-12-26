@@ -192,17 +192,17 @@ test('the dimming builder makes line-class marks that map through edits', () => 
   assert.equal(dimDecorationSet(null).size, 0, 'no dimming is an empty set, not a crash')
 })
 
-test('classMarkSet drops one icon per region start and skips what it cannot draw', () => {
-  // The gutter marker's geometry (the ask of 2026-12-26, second report): one icon per change
-  // region at its FIRST line — not per line — and two ranges sharing a first line share one icon
-  // (canvas draws at most one marker per line per column; the DOM would stack two).
+test('classMarkSet drops one icon per LINE of every region and skips what it cannot draw', () => {
+  // The gutter marker's geometry (the ask of 2026-12-26, sixth report): the region's tint is
+  // rather thin, so the icon rides EVERY line of the region — not just its first. Two ranges
+  // covering one line share one icon (canvas draws at most one marker per line per column; the
+  // DOM would stack two) and the FIRST wins: blocks are pushed before hunks, so the dot outranks.
   const doc = 'aaa\nbbb\nccc\n'
   const set = classMarkSet([
-    { from: 0, mark: 'insert' },
-    { from: 2, mark: 'delete' }, // same first line (line 0 starts at 0) — the first wins
-    { from: 4, mark: 'tool' }, // line 1 starts at 4
-    { from: 8, mark: 'nonsense' }, // not in the vocabulary — skipped
-    { from: 8 }, // no mark — skipped
+    { from: 4, to: 7, mark: 'tool' }, // line 1 ('bbb') — the class dot
+    { from: 0, to: 7, mark: 'insert' }, // lines 0-1 — line 0's arrow, line 1 already taken
+    { from: 8, to: 11, mark: 'nonsense' }, // not in the vocabulary — skipped
+    { from: 8, to: 11 }, // no mark — skipped
     { mark: 'insert' }, // no offset — skipped
   ], doc)
   const seen = []
@@ -213,7 +213,14 @@ test('classMarkSet drops one icon per region start and skips what it cannot draw
   assert.deepEqual(seen, [
     [0, 0, 'insert'],
     [4, 4, 'tool'],
-  ], 'point markers at the region starts, one per line, first wins')
+  ], 'line 0 the arrow, line 1 the dot — first range wins the overlap')
+  // One icon per line of a single region: lines 0 and 1 both carry the arrow.
+  const multiSeen = []
+  classMarkSet([{ from: 0, to: 7, mark: 'insert' }], doc).between(0, 20, (from, to, value) => {
+    multiSeen.push([from, value.mark])
+    return true
+  })
+  assert.deepEqual(multiSeen, [[0, 'insert'], [4, 'insert']], 'every line of the region')
   assert.equal(classMarkSet(null, doc).size, 0)
   assert.equal(classMarkSet([], doc).size, 0)
   assert.equal(classMarkSet([{ from: 0, mark: 'insert' }], null).size, 0, 'no document, no icons')
@@ -239,17 +246,17 @@ test('the pane picks the glyph: result arrows, sides plus/minus, dots everywhere
     })
     return seen
   }
-  assert.deepEqual(glyphsOf('result'), ['↓', '↑', '●', '●'])
+  assert.deepEqual(glyphsOf('result'), ['←', '→', '●', '●'])
   assert.deepEqual(glyphsOf('ours'), ['+', '-', '●', '●'])
   assert.deepEqual(glyphsOf('theirs'), ['+', '-', '●', '●'])
-  assert.deepEqual(glyphsOf(undefined), ['↓', '↑', '●', '●'], 'no pane side: the result set')
-  assert.deepEqual(glyphsOf('diff'), ['↓', '↑', '●', '●'], 'an unknown pane falls back to the arrows')
+  assert.deepEqual(glyphsOf(undefined), ['←', '→', '●', '●'], 'no pane side: the result set')
+  assert.deepEqual(glyphsOf('diff'), ['←', '→', '●', '●'], 'an unknown pane falls back to the arrows')
 })
 
 test('a side pane carries no icon at the change\'s anchor — the side did not contribute', () => {
   // The ask of 2026-12-26, fourth report: an empty range (allChangesRanges tags it `anchor`)
   // means the side carries none of the change's lines — it did not contribute — so a +/− there
-  // would mark a line the side never had. The result pane keeps its arrow at the anchor: ↑ is
+  // would mark a line the side never had. The result pane keeps its arrow at the anchor: → is
   // the merge's own story, lines left the result, told in the document the arrows describe.
   const doc = 'aaa\nbbb\nccc\nddd\n'
   const marks = [
@@ -269,7 +276,7 @@ test('a side pane carries no icon at the change\'s anchor — the side did not c
   assert.deepEqual(glyphsOf('theirs'), [[4, '-']])
   assert.deepEqual(
     glyphsOf('result'),
-    [[0, '↓'], [4, '↑'], [8, '↓']],
+    [[0, '←'], [4, '→'], [8, '←']],
     'result keeps every arrow, anchor included',
   )
 })
@@ -327,10 +334,10 @@ test('the gutter marker draws its glyph in the DOM and its shape or text in the 
     assert.equal(insertMark.elementClass, 'cm-mark-insert')
     const dom = insertMark.toDOM()
     assert.equal(dom.className, 'cm-class-mark cm-mark-insert')
-    assert.equal(dom.textContent, '↓')
+    assert.equal(dom.textContent, '←')
     assert.equal(dom['aria-label'], 'change: insert')
     // The canvas half: an arrow is TEXT in the mark's colour; a dot is a SHAPE in its background.
-    assert.deepEqual(insertMark.toCanvas(), { text: '↓', style: { color: '#1a7f37' } })
+    assert.deepEqual(insertMark.toCanvas(), { text: '←', style: { color: '#1a7f37' } })
     const toolMark = pick([{ from: 0, mark: 'tool' }], 'aaa\n')
     assert.deepEqual(toolMark.toCanvas(), { shape: 'dot', style: { background: '#8250df' } })
     const conflictMark = pick([{ from: 0, mark: 'conflict' }], 'aaa\n')

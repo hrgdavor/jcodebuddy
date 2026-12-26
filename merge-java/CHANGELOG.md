@@ -17,10 +17,12 @@
 - **2026-12-26 - the review page classes every change: trivial / tool-resolved / still conflict.**
   `review/src/classes.js` holds the rules (pure, headless-tested): the file list's rows carry
   per-class count badges, and the merge view marks every change region with a coloured icon in the
-  gutter beside the line numbers — the ask of the day's second report ("the underline was too
+  gutter beside the line numbers — on EVERY line of it (the day's sixth report: the tint is rather
+  thin, so per-line icons make the region noticeable) — the ask of the day's second report ("the underline was too
   aggressive and noisy") moved the marker off the lines onto a gutter column. The glyphs are pane-aware (the day's third
-  report: the arrows are the result editor's): the result pane keeps ↓ where the merge brought
-  lines in and ↑ where lines ours carried are gone, while ours and theirs carry +/− for the simple
+  report: the arrows are the result editor's, and the day's fifth report turned them directional —
+  ← in from theirs, → from ours): the result pane keeps ← where the merge brought lines in and →
+  where lines ours carried are gone, while ours and theirs carry +/− for the simple
   insertion or deletion instead — and only where the pane carries the lines: a side whose block is
   empty for the change did not contribute and gets no icon there (fourth report), the blank block
   reading through its tint alone — and the class dots (purple tool-resolved, red still-conflict)

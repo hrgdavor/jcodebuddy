@@ -99,16 +99,20 @@ export function classCounts(file) {
 /**
  * The gutter scroll marker's vocabulary (the ask of 2026-12-26, second report: the underline was
  * "too aggressive and noisy" — the marker moved to a coloured icon beside the line numbers, one
- * per change region, the same across the blocks and both renderers). The icon answers "what
- * happened HERE, to WHOSE lines":
+ * per LINE of every change region (the day's sixth report: the tints are rather thin, so per-line
+ * markers make the region noticeable), the same across the blocks and both renderers). The icon
+ * answers "what happened HERE, to WHOSE lines":
  *
  * <ul>
- *   <li>{@code insert} — a green DOWN arrow: the merge brought lines INTO this region. A theirs
- *   side simple insert (ours carries no lines of the hunk, theirs does), or a replacement region
- *   whose result lines differ from ours' — in both, new lines arrived.</li>
- *   <li>{@code delete} — a blue UP arrow: lines OURS carried are gone from the merge. The hunk's
- *   ours side has lines, theirs side has none: branch 2 dropped them. "From ours" — the marked
- *   line is branch 1's own content the merge no longer has.</li>
+ *   <li>{@code insert} — a green LEFT arrow: the merge brought lines INTO this region FROM THEIRS.
+ *   A theirs side simple insert (ours carries no lines of the hunk, theirs does), or a replacement
+ *   region whose result lines differ from ours' — in both, new lines arrived. The arrows point the
+ *   way the lines travel (the ask of 2026-12-26, fifth report): the theirs pane sits RIGHT of the
+ *   result, so lines flowing in from it travel LEFT.</li>
+ *   <li>{@code delete} — a blue RIGHT arrow: lines OURS carried are gone from the merge. The
+ *   hunk's ours side has lines, theirs side has none: branch 2 dropped them. "From ours" — the
+ *   ours pane sits LEFT of the result, so the arrow points RIGHT, away from the side the lines
+ *   came from.</li>
  *   <li>{@code tool} — a purple dot: the tooling resolved the block (every conflict carries an
  *   answer). The section is the tooling's until the reviewer accepts or refuses.</li>
  *   <li>{@code conflict} — a red dot: still needs a person (an unanswered block, a leftover).</li>
@@ -121,9 +125,9 @@ export function classCounts(file) {
  * colours pair with the file list's badges: green is the trivial insert's, purple the tooling's,
  * red the conflict's; blue is the ours side's own (the block tint's blue).</p>
  */
-/** lines arrived in the merge (theirs insert / rewritten region): green ↓. */
+/** lines arrived in the merge (theirs insert / rewritten region): green ←, in from theirs. */
 export const MARK_INSERT = 'insert'
-/** lines ours carried are gone from the merge: blue ↑. */
+/** lines ours carried are gone from the merge: blue →, from ours (the left pane). */
 export const MARK_DELETE = 'delete'
 /** the tooling resolved the block: purple ●. */
 export const MARK_TOOL = 'tool'
@@ -131,11 +135,13 @@ export const MARK_TOOL = 'tool'
 export const MARK_CONFLICT = 'conflict'
 
 /** The glyph each mark draws in the RESULT pane's gutter (DOM: this character; canvas: the same
- * character through its glyph atlas, or the dot shape). The sides carry their own set —
+ * character through its glyph atlas, or the dot shape). The result's arrows are DIRECTIONAL (the
+ * ask of 2026-12-26, fifth report): they point the way the lines travel — ← in from theirs (the
+ * right pane), → from ours (the left pane). The sides carry their own set —
  * {@link MARK_GLYPHS_BY_PANE}. */
 export const MARK_GLYPHS = {
-  [MARK_INSERT]: '↓',
-  [MARK_DELETE]: '↑',
+  [MARK_INSERT]: '←',
+  [MARK_DELETE]: '→',
   [MARK_TOOL]: '●',
   [MARK_CONFLICT]: '●',
 }

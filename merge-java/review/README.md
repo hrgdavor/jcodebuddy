@@ -202,19 +202,24 @@ vanilla renderers (AGENTS.md § 1).
   selection, and the page shows it in two places with ONE vocabulary: the **file list's count
   badges** — "N trivial", "N tool-resolved", "N still conflict", green / purple / red, each badge's
   tooltip naming what the class means — and the merge view's **gutter scroll marker**: a coloured
-  icon beside the line numbers, one per change region, in BOTH renderers. The ask of 2026-12-26's
+  icon beside the line numbers on EVERY line of every change region, in BOTH renderers (the day's
+  sixth report: the region's tint is rather thin, so the per-line icons make the region
+  noticeable). The ask of 2026-12-26's
   second report moved the marker off the lines ("the underline was too aggressive and noisy") onto
   a gutter column (`codeEditor.classMarkGutter`: a CM6 `gutter` placed BEFORE `lineNumbers()` in
   the extension order — the same side canvas-view draws its marker columns on). The glyphs are
   PANE-AWARE (the day's third report: the arrows are the RESULT editor's; the sides depict plus
   minus for the simple insertion or deletion — `classes.js`'s MARK_GLYPHS_BY_PANE via `markGlyph`):
-  the result pane keeps the arrows and dots — it is the document the merge produced, so a green ↓
-  marks where lines arrived (a theirs-side simple insert, or a rewritten region whose result lines
-  differ from ours') and a blue ↑ where lines OURS carried are gone from the merge — while the two
+  the result pane keeps the arrows and dots — it is the document the merge produced, and its arrows
+  point the way the lines TRAVEL (the day's fifth report): a green ← marks where lines came in from
+  THEIRS (the theirs pane sits right of the result, so lines flowing in travel left — a theirs-side
+  simple insert, or a rewritten region whose result lines differ from ours') and a blue → where
+  lines OURS carried are gone from the merge (the arrow points right, away from the left pane they
+  came from) — while the two
   sides carry +/− instead, and ONLY where the pane's own document carries the change's lines: the
   empty range (`allChangesRanges` tags it `anchor`) means that side did not contribute, so it
   carries no icon there and the blank block stays discernible through its tint alone (the day's
-  fourth report). The result pane keeps its ↑ at a deletion's anchor — there the arrow is the
+  fourth report). The result pane keeps its → at a deletion's anchor — there the arrow is the
   merge's own story, lines left the result. The dots are class facts and stay ● in every pane:
   purple on a tool-resolved block, red on a still-conflict one. Both renderers read ONE marker: the
   DOM view appends the marker's `toDOM` span and the page's CSS paints the glyph (`--mark-*`
@@ -259,7 +264,11 @@ vanilla renderers (AGENTS.md § 1).
     accumulated-threshold rule this replaced sat just above a notch, so every step took two
     clicks (measured 2026-12-25); smooth-scroller bursts are deliberately not optimized for. The
     gesture owns the wheel while Alt is held (no native scroll); without Alt the panes keep
-    scrolling natively, selection untouched.
+    scrolling natively, selection untouched. The wheel listener runs in CAPTURE and stops the
+    event at the host: canvas-view's surface binds its own wheel handler that maps the delta onto
+    scrollTop without checking defaultPrevented, and in bubble order it moved the hovered pane
+    before the step ran, so the landing's stay check read the moved position as the prior one and
+    kept it (measured 2026-12-26: Alt-step 3/9 to 4/9 moved only the editor under the mouse).
 - **The git-changes awareness layer** (2026-12-24): the report lists EVERY file the merge touched,
   not only the conflicted ones. Clean files git resolved alone carry `changes` — their line diff vs
   HEAD, line endings normalised — and whole sources too (ours = HEAD, theirs = the merge's result).

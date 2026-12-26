@@ -43,15 +43,15 @@
         --class-tool: #8250df;
         --class-conflict: #cf222e;
         /* The ours side's own blue — the block tint's blue — the colour the gutter's delete mark
-           draws in (↑ in the result pane, − on the sides): lines ours carried that the merge
+           draws in (→ in the result pane, − on the sides): lines ours carried that the merge
            dropped. */
         --class-ours: #2f6feb;
         /* The gutter scroll marker's palette (src/classes.js MARK_COLORS, same hexes): one value
            per mark, read by the .cm-mark-* rules below for the DOM renderer; the canvas renderer
            draws from MARK_COLORS directly. The ask of 2026-12-26 (second report): the underline
            was "too aggressive and noisy", so the marker is a small coloured icon beside the line
-           numbers instead. The glyphs are pane-aware (third report): the result pane draws ↓ (lines
-           arrived) / ↑ (ours' lines dropped), the sides +/− only where the side carries the lines
+           numbers instead. The glyphs are pane-aware (third report): the result pane draws ← (lines
+           in from theirs) / → (ours' lines dropped), the sides +/− only where the side carries the lines
            (an empty block means it did not contribute — fourth report), and the dots — purple
            (tool-resolved), red (still conflict) — are in every pane. */
         --mark-insert: #1a7f37;
@@ -405,7 +405,8 @@
        .cm-change-focus .cm-block-focus,
        .cm-block-focus .cm-change-focus { background: var(--cm-block-tint); }
       /* The gutter scroll marker (classes.js): a coloured icon beside the line numbers, one per
-         change region — the DOM half of one marker set; the canvas renderer draws the same marks
+         LINE of every change region (the tints are thin, so per-line markers read at a glance) —
+         the DOM half of one marker set; the canvas renderer draws the same marks
          from MARK_COLORS via the marker's toCanvas. The column sits LEFT of the line numbers
          (codeEditor places classMarkGutter before lineNumbers()); the width is fixed so the tints
          and the text do not shift when a selection arrives. The glyph is a character in the span
