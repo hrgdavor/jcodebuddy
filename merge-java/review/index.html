@@ -247,6 +247,15 @@
       .view-detail { flex: 1; min-height: 0; display: flex; flex-direction: column; }
       .rundetail { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; }
       .rundetail .file { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+      /* The section FileShell renders below the editor set: the diff strip and the action bar.
+         `display: contents` so its children take part in the `.file` column's flex layout
+         directly — the wrapper exists only because jsx6's computed-child path needs the section
+         to compute to ONE node (FileSection's docstring). */
+      .filesection { display: contents; }
+      /* The slot FileShell leaves for the section: its binding is created on a microtask (outside
+         the shell's evaluation — FileShell's docstring), and the slot itself must not become a
+         flex item either. */
+      .section-slot { display: contents; }
       /* The summary view's file rows reuse .filestate/.filecounts from the run list. */
       .summaryfiles h2 { font-size: 14px; margin: 18px 0 8px; }
       .summaryfiles ul { list-style: none; margin: 0; padding: 0; }
@@ -313,6 +322,18 @@
         flex: initial;
         min-height: initial;
       }
+      /* The line height the alignment spacers are computed at (codeEditor.lineHeightPxOf reads the
+         host's computed 12px/1.45 = 17.4px) must be the line height every row RENDERS at, or the
+         blank blocks drift from the lines they mirror. canvas-view's global base theme puts a
+         unitless `line-height: 1.4` on `.cm-scroller` — registered once, applied to EVERY view built
+         after the import, DOM and canvas alike — so the rendered row was 1.4 x 12 = 16.8px while a
+         spacer row measured 17.4px: every spacer came out taller than the region it stands in for,
+         by 0.6px a row, accumulating with every gap above it (measured 2026-12-25 on the review
+         page). Both renderers measure the row off the scroller's computed line-height (canvas-view
+         probes a hidden .cm-content inside it), so this one rule puts both back on the host's
+         ratio; three classes outrank the base theme's single-class selector however the cascade
+         lands. */
+      .pane .editor-host .cm-scroller { line-height: 1.45; }
       /* The diff layout's body: the changes strip scrolls inside the card, never the page. */
       .panes-diff { overflow-y: auto; }
       /* The dimming: the DOM view puts the decoration classes on the line spans, so opacity fades
@@ -321,6 +342,28 @@
        --cm-dimmed above); these rules are the DOM half of one decoration set. */
       .cm-dimmed { opacity: 0.35; }
       .cm-block-focus { background: var(--cm-block-tint); }
+      /* The alignment spacers: blank rows between the lines (CodeMirror block-widget decorations,
+         never document text) that put the panes' equivalent lines at the same vertical position —
+         the top bar's "align" toggle. A subtle hatch, so a spacer row reads as "no corresponding
+         line" and never as a real empty line of code. The height is inline (count × the host's
+         line height, set by src/spacers.js); both renderers show this DOM — the canvas view's
+         BlockLayer places the widget element over the canvas — so one rule serves both. */
+      .cm-diff-spacer {
+        background: repeating-linear-gradient(
+          45deg,
+          transparent 0 5px,
+          rgba(110, 110, 108, 0.09) 5px 6px
+        );
+      }
+      /* A spacer that IS a marked region's body on this pane (a pure insertion/deletion's empty
+         range): alignPanes.emptyRegionTints moves the tint off the line after the block and onto
+         the widget, so the blank rows read marked — and the next line, ordinary source, keeps its
+         cm-dimmed complement when dimming is on (it fades like the source around it; the stray
+         bright line reported 2026-12-25). The compound selector (two classes) outranks the plain
+         tint rules below whichever way the cascade lands, and the hatch gives way to the flat
+         tint — the block reads marked, not blank. */
+      .cm-diff-spacer.cm-change-focus { background: var(--cm-change-tint); }
+      .cm-diff-spacer.cm-block-focus { background: var(--cm-block-tint); }
       /* The dimming toggle's off state: every change in the file carries the amber tint, and the
            selected change gets the stronger blue instead: the additional highlight on the change
            the dropdown selected. The selection's lines carry the blue class ALONE — subtractRanges

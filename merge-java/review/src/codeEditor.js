@@ -31,6 +31,14 @@
  * every change, so {@link getBlockCode} reads the block's CURRENT text out of the whole-file
  * document and {@link setBlockCode} splices new code into exactly that range.</p>
  *
+ * <p><b>Alignment spacers (2026-12-25).</b> A mount can carry alignment materials (`alignment`:
+ * the editor set's group, the pane's index in it, the set's documents) — then the pane carries a
+ * directly-provided `DecorationSet` of block-widget blank rows (`spacers.js`) computed by
+ * `alignPanes.js`, so the panes' equivalent lines sit at the same vertical position under the
+ * shared scrollTop. The toggle is `setAlignment`/`currentAlignment` (ON by default, session-only),
+ * the same registry re-creation shape as the dimming toggle; the set is fixed per mount and a
+ * moved map re-anchors on the next re-creation (spacers.js's header).</p>
+ *
  * <p>The mounting is imperative and registry-based, like the rest of this page's interactive
  * parts. `mountCodeEditor` returns at once and instantiates on a microtask, because jsx6's
  * `oncreate` fires before the node is attached to the document; the registry remembers each
@@ -38,15 +46,19 @@
  * renderer — reading each editor's live document first, so a reviewer's edits survive the switch.
  * Entries whose parent has left the document are dropped instead of remounted into nothing.</p>
  */
-import { EditorState, Range, StateField } from '@codemirror/state'
+import { EditorState, Range, StateEffect, StateField } from '@codemirror/state'
 // Decoration lives in @codemirror/view (it is a view-side range value), beside EditorView.
 import { Decoration, EditorView, keymap, lineNumbers } from '@codemirror/view'
 import { java } from '@codemirror/lang-java'
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
 import { defaultHighlightStyle, syntaxHighlighting } from '@codemirror/language'
+// The alignment spacers: the row maps are pure rules (alignPanes.js), the widget and the set are
+// the CodeMirror half (spacers.js). Both import cleanly headless.
+import { alignmentSpacers, emptyRegionTints } from './alignPanes.js'
+import { buildSpacers, retintSpacerDom, spacerRowsBefore } from './spacers.js'
 // The panes' shared scrollTop (scrollSync.js): the scrolling element is `view.scrollDOM` in both
 // renderers, and the sync is pure enough to live in its own tested module.
-import { horizontalSyncAllowed, scrollElementOf, syncContributionAllowed, syncScrollLeft, syncScrollTop, SYNC_ECHO_WINDOW_MS } from './scrollSync.js'
+import { horizontalSyncAllowed, scrollElementOf, scrollEventIsWriteEcho, syncContributionAllowed, syncScrollLeft, syncScrollTop, SYNC_ECHO_WINDOW_MS } from './scrollSync.js'
 import { DEFAULT_LAYOUT } from './views.js'
 import {
   EDITOR_RENDER_CANVAS,
@@ -76,6 +88,54 @@ function computedStyleOf(parent) {
 function cssVar(parent, name, fallback) {
   const value = computedStyleOf(parent)?.getPropertyValue?.(name)?.trim()
   return value || fallback
+}
+
+/**
+ * The line height in px the editor lays its text out at — the number the alignment spacers must
+ * match exactly (`count * lineHeight`, or the two panes drift). Read off the mount's parent the
+ * way the canvas font is: the computed `line-height` when it resolves to px (the page sets
+ * `font: 12px/1.45` on `.editor-host`, so this is 17.4px), else the computed font size times the
+ * page's 1.45 ratio, else the fallback. Both renderers derive their text box from the same host
+ * font — the DOM view's `.cm-line` inherits it, canvas-view measures a probe with it — so one
+ * number serves both.
+ *
+ * <p>The host's number is only the rendered one while nothing between host and row overrides the
+ * line-height: canvas-view's global base theme puts a unitless `1.4` on `.cm-scroller` (every view
+ * built after its import), which would render 16.8px rows against these 17.4px spacers. index.html
+ * pins `.pane .editor-host .cm-scroller { line-height: 1.45; }` to keep the two equal — that rule
+ * and this number are one contract; changing either changes both.</p>
+ *
+ * @param {HTMLElement} [parent]
+ * @param {number} [fallback]
+ * @returns {number}
+ */
+export function lineHeightPxOf(parent, fallback = 18) {
+  const style = computedStyleOf(parent)
+  if (!style) return fallback
+  const lineHeight = Number.parseFloat(style.lineHeight || '')
+  if (Number.isFinite(lineHeight) && lineHeight > 0) return lineHeight
+  const size = Number.parseFloat(style.fontSize || '')
+  if (Number.isFinite(size) && size > 0) return size * 1.45
+  return fallback
+}
+
+/**
+ * The row height (px) every row→pixel scroll computation uses: the RENDERED line box, read off
+ * the view's scroller — the same 17.4px the alignment spacers are built at (index.html pins
+ * `.pane .editor-host .cm-scroller { line-height: 1.45; }`, lineHeightPxOf's contract).
+ *
+ * <p>NOT `view.lineHeight`: CodeMirror's view exposes no such property (the height oracle's
+ * pre-measurement guess is `defaultLineHeight` — 14 until the first layout). Every site that read
+ * `Number(view.lineHeight) || 18` therefore computed against 18 while the rows render at 17.4: a
+ * drift of ~3.5% of the scroll depth that grows with the row number — a jump to row 1579 landed
+ * 55 rows past its target, beyond the render margin, so the change region never rendered (the
+ * invisible hunk 7 of 2026-12-25).</p>
+ *
+ * @param {object|null|undefined} view an EditorView or CanvasView
+ * @returns {number}
+ */
+export function rowHeightOf(view) {
+  return lineHeightPxOf(scrollElementOf(view) ?? view?.dom, 18)
 }
 
 /**
@@ -201,23 +261,40 @@ export function dimDecorationSet(dimming) {
 }
 
 /**
+ * The effect that replaces one pane's decoration ranges IN PLACE: its value is the range list
+ * {@link dimDecorationSet} builds a set from. A selection change repaints the highlight on the
+ * LIVE view through it ({@link updateCodeEditor}) instead of re-creating the mount — the ask of
+ * 2026-12-25, second selection report: moving the selection is a repaint, not a teardown.
+ */
+export const setDimRanges = StateEffect.define()
+
+/**
  * The decoration field for one pane's block dimming: the set {@link dimDecorationSet} builds,
- * mapped through later edits so the dimming follows the text. A StateField because the ranges
- * must survive the document changing: a plain facet value would be read unmapped against the
- * new text.
+ * mapped through later edits so the dimming follows the text, and REBUILT from the range list a
+ * {@link setDimRanges} effect arrives with (a selection change repaints in place). A StateField
+ * because the ranges must survive the document changing: a plain facet value would be read
+ * unmapped against the new text.
  *
  * <p>The ranges are computed against the document at mount time. An editor re-created after edits
  * (a renderer switch) reuses them as they are — a visual guide that may sit slightly off in a
  * document the reviewer has since rewritten, never a crash.</p>
  *
+ * <p>Exported for the tests only: the field is a state-side value, so the effect's rebuild is
+ * testable headless without mounting a view.</p>
+ *
  * @param {Array<{from: number, to: number, className: string}>} dimming
  * @returns {import('@codemirror/state').StateField<import('@codemirror/state').RangeSet<import('@codemirror/view').Decoration>>}
  */
-function dimField(dimming) {
+export function dimField(dimming) {
   const set = dimDecorationSet(dimming)
   return StateField.define({
     create: () => set,
-    update: (current, tr) => (tr.docChanged ? current.map(tr.changes) : current),
+    update: (current, tr) => {
+      for (const effect of tr.effects) {
+        if (effect.is(setDimRanges)) return dimDecorationSet(effect.value)
+      }
+      return tr.docChanged ? current.map(tr.changes) : current
+    },
     provide: (field) => EditorView.decorations.from(field),
   })
 }
@@ -235,11 +312,30 @@ function dimField(dimming) {
  * object always describes the block in the CURRENT document — that is what lets
  * {@link getBlockCode} read the block's text out of the whole-file document after edits.</p>
  *
+ * <p>The alignment spacers are a third optional part: `spacers` is the pane's `Map<lineNo, count>`
+ * (see `alignPanes.js`), `spacerDoc` the document those line numbers name, `spacerLineHeight` the
+ * host's line height in px, `spacerTints` the SHARED tint map the widgets read at render time.
+ * Present, the pane carries the spacer set as a DIRECT `EditorView.decorations` facet entry —
+ * block-widget blank rows between the lines, never document text. Direct, not a field: the
+ * facet's doc reserves vertical-layout influence for directly-provided sets (spacers.js's header
+ * — the measured history of the invisible-spacers bug of 2026-12-25).</p>
+ *
  * @param {{ readOnly: boolean, onChange?: ((code: string) => void)|null,
  *           dimming?: Array<{from: number, to: number, className: string}>|null,
- *           blockState?: {from: number, to: number}|null }} options
+ *           blockState?: {from: number, to: number}|null,
+ *           spacers?: Map<number, number>|null, spacerDoc?: string,
+ *           spacerLineHeight?: number, spacerTints?: Map<number, string>|null }} options
  */
-export function editorExtensions({ readOnly, onChange = null, dimming = null, blockState = null }) {
+export function editorExtensions({
+  readOnly,
+  onChange = null,
+  dimming = null,
+  blockState = null,
+  spacers = null,
+  spacerDoc = '',
+  spacerLineHeight = 18,
+  spacerTints = null,
+}) {
   // Order matters: the block mapper must run before the change handler reads the block's text.
   const listeners = []
   if (blockState) {
@@ -268,7 +364,19 @@ export function editorExtensions({ readOnly, onChange = null, dimming = null, bl
     ...(readOnly
       ? []
       : [history(), keymap.of([...defaultKeymap, ...historyKeymap])]),
-    ...(dimming?.length ? [dimField(dimming)] : []),
+    // The dimming field rides EVERY mount, empty range list included — the spacer field's rule
+    // (see below): a selection change repaints the highlight on the LIVE view through
+    // `setDimRanges`, and a field that only exists when the list is non-empty would drop those
+    // updates. An empty set decorates nothing, so the cost of carrying it is nil.
+    dimField(dimming ?? []),
+    // The spacer set rides EVERY aligned mount, empty map included — as a DIRECT facet entry,
+    // never a field: the facet's doc reserves vertical-layout influence for direct sets
+    // (spacers.js's header). An empty map builds an empty set, which decorates nothing; the
+    // entry is here so the shape is uniform and the re-creation that follows a moved map always
+    // carries the fresh set.
+    ...(spacers instanceof Map
+      ? [EditorView.decorations.of(buildSpacers(spacers, spacerDoc, spacerLineHeight, spacerTints))]
+      : []),
     ...listeners,
   ]
 }
@@ -280,16 +388,39 @@ export function editorExtensions({ readOnly, onChange = null, dimming = null, bl
  *
  * @param {{ doc?: string, readOnly?: boolean, onChange?: ((code: string) => void)|null,
  *           dimming?: Array<{from: number, to: number, className: string}>|null,
- *           blockState?: {from: number, to: number}|null }} options
+ *           blockState?: {from: number, to: number}|null,
+ *           spacers?: Map<number, number>|null, spacerLineHeight?: number,
+ *           spacerTints?: Map<number, string>|null }} options
  * @returns {import('@codemirror/state').EditorState}
  */
-export function editorStateFor({ doc = '', readOnly = false, onChange = null, dimming = null, blockState = null } = {}) {
+export function editorStateFor({
+  doc = '',
+  readOnly = false,
+  onChange = null,
+  dimming = null,
+  blockState = null,
+  spacers = null,
+  spacerLineHeight = 18,
+  spacerTints = null,
+} = {}) {
+  // Normalised here so the state's document and the offsets the model computed (sourcePanes'
+  // lineSpanRange normalises too) live in the same line-ending space; CodeMirror would
+  // normalise internally anyway, but the decoration ranges must be measured in that space.
+  const normalised = typeof doc === 'string' ? doc.replace(/\r\n/g, '\n').replace(/\r/g, '\n') : doc
   return EditorState.create({
-    // Normalised here so the state's document and the offsets the model computed (sourcePanes'
-    // lineSpanRange normalises too) live in the same line-ending space; CodeMirror would
-    // normalise internally anyway, but the decoration ranges must be measured in that space.
-    doc: typeof doc === 'string' ? doc.replace(/\r\n/g, '\n').replace(/\r/g, '\n') : doc,
-    extensions: editorExtensions({ readOnly, onChange, dimming, blockState }),
+    doc: normalised,
+    extensions: editorExtensions({
+      readOnly,
+      onChange,
+      dimming,
+      blockState,
+      // The spacer map's line numbers name the NORMALISED document — the same space the state's
+      // document lands in (alignPanes splits on "\n", and a CRLF document would shift every line).
+      spacers,
+      spacerDoc: typeof normalised === 'string' ? normalised : '',
+      spacerLineHeight,
+      spacerTints,
+    }),
   })
 }
 
@@ -461,6 +592,113 @@ export function setDimming(on) {
   return true
 }
 
+// ---------------------------------------------------------------------------
+// The line alignment toggle: equivalent lines of the panes sit at the same vertical position,
+// via block-widget spacer rows (alignPanes.js computes the maps, spacers.js renders them). Same
+// shape as the dimming toggle above: module state read at instantiate, the registry's re-creation
+// pass carrying the switch to every pane, scroll preserved.
+// ---------------------------------------------------------------------------
+
+/** Whether the panes pad their shorter sides so equivalent lines align — ON by default. */
+let alignmentEnabled = true
+
+/**
+ * Whether the panes align their equivalent lines with spacer rows. The toggle's state, ON by
+ * default (the ask of 2026-12-25): flipped off, every pane drops its spacers and returns to its
+ * natural layout — the spacers are decorations, so nothing else moves.
+ *
+ * @returns {boolean}
+ */
+export function currentAlignment() {
+  return alignmentEnabled
+}
+
+/**
+ * Set the alignment toggle and re-create every mounted editor with it — the same pass
+ * {@link setDimming} uses, scroll preserved. Editors mounted after the switch read the live state
+ * at instantiate, so a pane layout entered later carries it too.
+ *
+ * @param {boolean} on
+ * @returns {boolean} whether the toggle moved
+ */
+export function setAlignment(on) {
+  const next = Boolean(on)
+  if (next === alignmentEnabled) return false
+  alignmentEnabled = next
+  remountAll()
+  return true
+}
+
+/**
+ * This mount's spacer map and line height, or `null` when the pane carries no alignment
+ * materials or the toggle is off. The peers' documents are read LIVE from the registry when their
+ * views are alive (the editable result pane's edits must reach the maps), falling back to the
+ * documents the selection carried at mount. Pure of the DOM beyond that read: the map arithmetic
+ * is `alignmentSpacers`, tested headless.
+ *
+ * @param {object} entry the mount (alignment: {group, index, docs})
+ * @returns {{ spacers: Map<number, number>, lineHeight: number }|null}
+ */
+function alignmentFor(entry) {
+  const materials = entry.alignment
+  if (!materials || !alignmentEnabled) return null
+  const docs = materials.docs.map((fallback, i) => {
+    // This pane's own document is the entry's: remountAll keeps `entry.doc` read from the live
+    // view before the old one goes away, so it is the freshest text at re-creation time.
+    if (i === materials.index) return entry.doc ?? fallback
+    const peer = mounted.find(
+      (other) =>
+        other !== entry &&
+        !other.destroyed &&
+        other.alignment?.group === materials.group &&
+        other.alignment?.index === i,
+    )
+    if (!peer) return fallback
+    // A peer with a live view reads its live document; a peer mid re-creation (remountAll
+    // destroyed its view before this microtask ran) reads `peer.doc`, which remountAll kept
+    // fresh from the live view — never the stale selection-time document.
+    if (peer.view) return peer.view.state.doc.toString?.() ?? peer.doc ?? fallback
+    return peer.doc ?? fallback
+  })
+  const spacers = alignmentSpacers(docs, undefined, materials.insertions ?? null).get(materials.index) ?? new Map()
+  if (!spacers.size) return null
+  return { spacers, lineHeight: lineHeightPxOf(entry.parent) }
+}
+
+/**
+ * Whether two spacer maps ask for the same rows: the same size and the same count per line. The
+ * recompute dispatches only what moved, so a keystroke that changes nothing about the alignment
+ * dispatches nothing.
+ *
+ * @param {Map<number, number>} a
+ * @param {Map<number, number>|null|undefined} b
+ * @returns {boolean}
+ */
+export function sameSpacerMap(a, b) {
+  // A missing map is the empty map: "no spacers" and "spacers that ask for no rows" are the
+  // same layout, and the recompute must not dispatch for the difference.
+  const left = a instanceof Map ? a : new Map()
+  const right = b instanceof Map ? b : new Map()
+  if (left.size !== right.size) return false
+  for (const [line, count] of left) {
+    if (right.get(line) !== count) return false
+  }
+  return true
+}
+
+// There is no edit-time spacer rebuild — and there cannot be one: the set is provided DIRECTLY
+// to the decorations facet (spacers.js's header — the facet's doc reserves vertical-layout
+// influence for directly-provided sets), so it is fixed for the state's lifetime and no effect
+// can move it. What an edit does NOT do is map it through either: CodeMirror re-runs the height
+// builder with the SAME set at the new document's coordinates (HeightMap.applyChanges), so after
+// an edit the spacer positions are stale against the edited document until the next re-creation.
+// That window is narrow by construction: the editable pane is read-only at every hunk selection
+// (editing lives in the block selection's result pane only), and any document change escalates
+// the next selection repaint to a re-creation — the in-place path requires an unchanged document
+// AND escalates when the fresh map differs from the rendered one (updateCodeEditor), every
+// toggle re-creates (setAlignment / setDimming), and a file switch does. A stale set is never
+// carried across a navigation.
+
 /** Take one mount out of the registry and tear its view down. */
 function unmount(entry) {
   entry.destroyed = true
@@ -605,10 +843,15 @@ function detachScrollbarDrag(entry) {
  * Put this mount's scroller under its group's sync: one listener on `view.scrollDOM` — the
  * scrolling element in BOTH renderers (CodeMirror's DOM view and the canvas view's CanvasView
  * expose it; the canvas one carries a defined scrollTop property) — writing the group's other
- * positions on scroll. Attached at instantiate, when the view exists; the echo of a write is a
- * no-op (scrollSync compares positions and carries the re-entrance flag).
+ * positions on scroll. Attached at instantiate, when the view exists; the echo of a write is
+ * consumed BY VALUE (wroteTop — the position recorded at the write), and the re-entrance flag
+ * plus the position comparison keep a sync's own echoes from feeding it again.
  */
 function attachScrollSync(entry) {
+  // A fresh view carries no pending write echo: whatever the previous view's scroll pass left
+  // in wroteTop is a position of a view that no longer exists — a stale match could consume
+  // the new view's first event by mistake.
+  entry.wroteTop = null
   const el = scrollElementOf(entry.view)
   if (!el || !entry.scrollGroup) return
   entry.onScroll = () => {
@@ -623,25 +866,37 @@ function attachScrollSync(entry) {
     // 180000px scrollTop pinned all of them to the bottom). The prune drops these eventually, but
     // only on the NEXT mount, so the guard has to live here.
     if (!entry.parent?.isConnected) return
-    // Two windows keep the group riding USER scrolls only. (1) The selection's own
-    // scroll-to-region write (settleUntil): its echo is not a user scroll, and syncing it would
-    // drag every pane to one position, undoing each pane's own jump to its focus (Task-6, bug 3).
-    // (2) The sync's own echo targets (echoUntil): a pane the sync just wrote to — and the
-    // CodeMirror measure corrections that ride its scroll events (EditorView.measure pins the
-    // anchor line when lazily-measured heights correct, shifting scrollTop by the difference) —
-    // must not re-drive the group: propagating them was a cascade in which every pane's
-    // correction dragged the next, and the group converged on whichever pane corrected last
-    // (observed 2026-12-24: a 3000 write landed the panes at 2589; a wheel could be cancelled
-    // outright — "scroll does not work on dom render mode"). Both windows are short and
-    // self-expiring, so neither swallows the first real user scroll.
+    // What keeps the group riding USER scrolls is CAUSAL, not temporal. The echo of a position
+    // the page wrote to THIS pane — the jump's landing or the sync's write to it as a target —
+    // is consumed BY VALUE (wroteTop, recorded at the write): it never drives the group,
+    // whenever its event arrives. The 2026-12-25 report is what the old time-window got wrong:
+    // settleUntil blocked EVERY scroll event of the pane for a full second after a jump, so a
+    // reviewer who started scrolling the moment the landing settled got no sync until the
+    // hidden timer expired. Two short windows remain, for what a value cannot name:
+    // (1) settleUntil — the scrollIntoView landing, whose final position CodeMirror resolves
+    // itself and may correct on the measure pass; (2) echoUntil — the measure corrections that
+    // ride a write (EditorView.measure pins the anchor line when lazily-measured heights
+    // correct, shifting scrollTop by the difference; propagating them was the 2026-12-24
+    // cascade — a 3000 write landing the panes at 2589, a wheel cancelled outright) and the
+    // echo targets of a sync write. Both are short and self-expiring.
+    if (scrollEventIsWriteEcho(entry, el.scrollTop)) {
+      entry.wroteTop = null
+      return
+    }
     if (!syncContributionAllowed(entry)) return
     const group = scrollGroups.get(entry.scrollGroup)
     if (!group) return
     const members = [...group]
     if (syncScrollTop(entry.view, members.map((member) => member.view))) {
+      const top = el.scrollTop
       const echoUntil = Date.now() + SYNC_ECHO_WINDOW_MS
       for (const member of members) {
-        if (member.view !== entry.view) member.echoUntil = echoUntil
+        if (member.view !== entry.view) {
+          member.echoUntil = echoUntil
+          // The value the sync just wrote to this target: its echo event is consumed by value
+          // too, so the target rides user scrolls the moment the correction window expires.
+          if (Number.isFinite(top)) member.wroteTop = top
+        }
       }
     }
     // The horizontal axis (asked 2026-12-25): the same user scroll drives the group's sideways
@@ -729,12 +984,36 @@ async function instantiate(entry) {
   // attached the tree), so this mount is a live generation from here on: a later rebuild may
   // prune it, but this pass's other mounts may not.
   entry.wasConnected = true
+  // The alignment spacers, resolved per re-creation: the live toggle, the group's live peer
+  // documents, the host's line height. An aligned mount carries the set even with an empty map
+  // (see editorExtensions); `current` records the map the directly-provided set was built from —
+  // the rendered truth the in-place path compares a fresh map against (a move escalates to this
+  // re-creation, which rebuilds the set from the fresh map).
+  const alignment = alignmentFor(entry)
+  const spacerMap = alignment?.spacers ?? (entry.alignment ? new Map() : null)
+  if (entry.alignment) entry.alignment.current = spacerMap
+  // The blank blocks beside a single-line tint carry that tint AS WELL AS the line: the block is
+  // the region's visual body on this pane, the line its participant — both keep the mark
+  // (alignPanes.emptyRegionTints; the 2026-12-26 reversal of the 2026-12-25 move, which left the
+  // participant line unlit beside its block). Without a spacer map this is a passthrough.
+  const aligned = emptyRegionTints(
+    entry.doc,
+    paneDecorations(entry.dimming, entry.changeHighlight),
+    spacerMap,
+  )
+  // The widget tints are a SHARED map: the widgets built from it read it at render time, and the
+  // in-place repaint mutates it + patches the rendered DOM (spacers.js's header). Keeping the
+  // reference on the mount is what lets updateCodeEditor reach the very map the widgets hold.
+  if (entry.alignment) entry.alignment.tints = aligned.tints
   const state = editorStateFor({
     doc: entry.doc,
     readOnly: entry.readOnly,
     onChange: entry.onChange,
-    dimming: paneDecorations(entry.dimming, entry.changeHighlight),
+    dimming: aligned.kept,
     blockState: entry.block,
+    spacers: spacerMap,
+    spacerTints: aligned.tints,
+    spacerLineHeight: alignment?.lineHeight ?? 18,
   })
   if (currentRenderMode() !== EDITOR_RENDER_DOM && canUseCanvas(entry.parent)) {
     try {
@@ -758,6 +1037,14 @@ async function instantiate(entry) {
       attachScrollbarDrag(entry)
       applyScrollToLine(entry)
       scheduleScrollCorrection(entry)
+      // The late pass: canvas-view's lazy block measurement moves `top` after the frame (the
+      // spacer-row double count of 2026-12-26); re-landing the kept row once it settles keeps
+      // the group aligned. A no-op where the landing held.
+      scheduleScrollSettleCorrection(entry)
+      // And the watcher: answers each self-move the moment it fires, so the misalignment
+      // between the drift and the settle pass is never painted (the window of 2026-12-26,
+      // second jump report).
+      watchScrollDrift(entry)
       return
     } catch {
       // WebGL/font/IME failure: fall through to the DOM editor rather than losing the document.
@@ -775,6 +1062,162 @@ async function instantiate(entry) {
 }
 
 /**
+ * Move one LIVE mount to a new selection IN PLACE — the selection repaint, not a re-creation (the
+ * ask of 2026-12-25, second selection report). A selection change used to re-create the whole
+ * editor set: the pane hosts' keys carried the selection, so every jump tore three full-file
+ * views down and built them again, and the reviewer saw the panes clear between the two. The
+ * hosts stay (their key is the pane, not the selection) and this carries the new model into the
+ * live editors:
+ *
+ * <ul>
+ *   <li><b>Read-only panes with an unchanged document AND an unmoved spacer map</b> — hunk-to-hunk
+ *   and none-to-hunk moves — take ONE transaction: the decoration ranges are replaced through
+ *   {@link setDimRanges}; the spacer tints ride the SHARED map the widgets read (mutated in
+ *   place, the rendered DOM patched on top — spacers.js's header), the set itself staying fixed
+ *   for the state's lifetime; and the scroll lands on the new target. No view goes away, so
+ *   nothing clears.</li>
+ *   <li><b>Anything that changes the state's SHAPE</b> — the document (a block's spliced result
+ *   vs the merged document), the read-only facet (the block's editable result pane), the block
+ *   range (its mapper is bound at state creation), or the spacer MAP (a directly-provided set
+ *   cannot be re-pointed without a new state — spacers.js's header) — re-creates the view
+ *   INSIDE the same host: the old view is destroyed, {@link instantiate} builds the new one on
+ *   a microtask with the fresh map, and the host — and every listener attached to it — never
+ *   leaves the document.</li>
+ * </ul>
+ *
+ * <p>The scroll landing re-decides like a fresh selection jump: the line at the viewport's top
+ * BEFORE the move is the prior position the stay/center check reads, and the kept landing
+ * ({@link applyScrollToLine}'s jumpTarget) is cleared so the new target decides once.</p>
+ *
+ * @param {object|null|undefined} entry the mount ({@link mountCodeEditor}'s return)
+ * @param {object} next this pane's new-model arguments — the same shape {@link mountCodeEditor}
+ *        takes (doc, readOnly, dimming, changeHighlight, block, syncKey, onChange, scrollRow,
+ *        scrollRowHeight, scrollToLine, alignment, paneKey, fileKey)
+ * @returns {boolean} whether the mount carried the update (false when there is no live mount)
+ */
+export function updateCodeEditor(entry, next = {}) {
+  if (!entry || entry.destroyed || !entry.parent?.isConnected) return false
+  const prevDoc = entry.doc
+  const prevReadOnly = entry.readOnly
+  const prevBlock = entry.block
+  const nextReadOnly = Boolean(next.readOnly)
+  const nextDoc = typeof next.doc === 'string' ? next.doc : prevDoc
+  const nextBlock = next.block ? { from: next.block.from, to: next.block.to } : null
+  // Fields every path carries into the mount: instantiate reads them on the re-creation path,
+  // the in-place path reads them after the dispatch.
+  entry.doc = nextDoc
+  entry.dimming = next.dimming ?? null
+  entry.changeHighlight = next.changeHighlight ?? null
+  entry.scrollToLine = next.scrollToLine ?? null
+  entry.scrollRow = next.scrollRow ?? null
+  entry.scrollRowHeight = next.scrollRowHeight ?? null
+  if (next.alignment) entry.alignment = { ...entry.alignment, ...next.alignment }
+  if (next.paneKey != null) entry.paneKey = next.paneKey
+  if (next.fileKey != null) entry.fileKey = next.fileKey
+  if ('syncKey' in next && next.syncKey !== entry.syncKey) {
+    if (entry.syncKey && syncEntries.get(entry.syncKey) === entry) syncEntries.delete(entry.syncKey)
+    entry.syncKey = next.syncKey
+    if (entry.syncKey) syncEntries.set(entry.syncKey, entry)
+  }
+  if ('onChange' in next) entry.onChange = next.onChange
+  // The in-place path: read-only on both sides, no block on either (its mapper is bound at state
+  // creation and cannot be re-pointed without one), the same document, AND a spacer map that has
+  // not moved — a moved map means the rendered blank rows no longer sit where the panes' anchors
+  // are, and a directly-provided set cannot be re-pointed without a new state (spacers.js's
+  // header), so such a move escalates to the re-creation path below. Everything else — including
+  // any move involving the editable result pane — re-creates the view regardless.
+  let inPlace =
+    Boolean(entry.view) &&
+    prevReadOnly === nextReadOnly &&
+    prevBlock == null &&
+    nextBlock == null &&
+    prevDoc === nextDoc
+  let spacerMap = null
+  if (inPlace) {
+    // The spacer map the new decorations ask for: the live peers' documents feed it (the same
+    // read instantiate makes), compared against the map the RENDERED set was built from.
+    const alignment = alignmentFor(entry)
+    spacerMap = alignment?.spacers ?? (entry.alignment ? new Map() : null)
+    if (
+      spacerMap instanceof Map &&
+      entry.alignment?.current instanceof Map &&
+      !sameSpacerMap(spacerMap, entry.alignment.current)
+    ) {
+      inPlace = false
+    }
+  }
+  if (inPlace) {
+    if (entry.alignment) entry.alignment.current = spacerMap
+    const aligned = emptyRegionTints(
+      entry.doc,
+      paneDecorations(entry.dimming, entry.changeHighlight),
+      spacerMap,
+    )
+    // ONE transaction: the decoration ranges are replaced. The spacer tints are not a
+    // transaction — the set is fixed for the state's lifetime — so the SHARED map the widgets
+    // read is mutated in place and the rendered DOM is patched on top of it (a spacer not yet
+    // rendered picks the new tint up on its next render; spacers.js's header).
+    entry.view.dispatch({ effects: [setDimRanges.of(aligned.kept ?? [])] })
+    const tints = entry.alignment?.tints
+    if (tints instanceof Map) {
+      tints.clear()
+      for (const [lineNo, tintClass] of aligned.tints) tints.set(lineNo, tintClass)
+      retintSpacerDom(entry.view.dom, tints)
+    }
+    // The position BEFORE the move is the prior one the landing decision reads.
+    entry.priorScrollLine = topVisibleLineOf(entry.view)
+    const el = scrollElementOf(entry.view)
+    const lineHeight = rowHeightOf(entry.view)
+    entry.priorScrollRow =
+      el && Number.isFinite(el.scrollTop) && lineHeight > 0
+        ? Math.max(0, Math.round(el.scrollTop / lineHeight))
+        : null
+    entry.preservedScrollLine = null
+    entry.jumpTarget = null
+    entry.jumpRow = null
+    applyScrollToLine(entry)
+    scheduleScrollCorrection(entry)
+    return true
+  }
+  // The re-creation path: the view is rebuilt inside the SAME host — the host and its listeners
+  // never leave the document, so the panes do not clear.
+  // THE PRIOR POSITION IS CAPTURED BEFORE THE OLD VIEW GOES (the ask of 2026-12-26, jump report):
+  // the landing decision's stay/center check reads where the reviewer WAS, and this path used to
+  // destroy the view without recording it — the re-created mount then decided from the prior the
+  // ORIGINAL mount had captured (or none at all), so a jump that escalates a pane landed it on a
+  // different row than its synced peers: the left side misaligned in canvas (measured 2026-12-26:
+  // ours 15834px against the merge panes' 15173px after a card-to-hunk-5 jump, back when that
+  // jump swapped the left pane's document). The in-place path has always captured here; this
+  // mirrors it, on the live view, before the destroy.
+  if (entry.view) {
+    entry.priorScrollLine = topVisibleLineOf(entry.view)
+    const priorEl = scrollElementOf(entry.view)
+    const priorLineHeight = rowHeightOf(entry.view)
+    entry.priorScrollRow =
+      priorEl && Number.isFinite(priorEl.scrollTop) && priorLineHeight > 0
+        ? Math.max(0, Math.round(priorEl.scrollTop / priorLineHeight))
+        : null
+  }
+  entry.readOnly = nextReadOnly
+  entry.block = nextBlock
+  entry.preservedScrollLine = null
+  entry.jumpTarget = null
+  entry.jumpRow = null
+  detachScrollSync(entry)
+  detachScrollbarDrag(entry)
+  entry.view?.destroy?.()
+  entry.view = null
+  entry.renderer = null
+  // A generation bump abandons an in-flight instantiate (waiting on the canvas import) instead
+  // of letting it mount a view under the shape it was no longer asked for.
+  entry.gen++
+  queueMicrotask(() => {
+    void instantiate(entry)
+  })
+  return true
+}
+
+/**
  * The mount-time scroll pass can run before the browser has measured the wrapped lines: the
  * content turns out taller than what was measured when the write happened, and the focus line
  * ends up below the fold instead of at its top (measured 509px off on the real report, 2026-12-24).
@@ -789,6 +1232,90 @@ function scheduleScrollCorrection(entry) {
   else setTimeout(run, 0)
 }
 
+// canvas-view's idle measure pass starts ~30ms after the frame and steps every 16ms until the
+// heights settle; the observed drift is done by ~60ms after the rAF correction (traced
+// 2026-12-26). The settle pass waits past all of it.
+const SCROLL_SETTLE_MS = 150
+
+/**
+ * The LATE landing correction, canvas only (the ask of 2026-12-26, jump report: the left side
+ * misaligned after a card-to-hunk-5 jump). canvas-view counts a block widget's rows lazily: a
+ * spacer standing far above the first render window counts as ZERO rows in the height map until
+ * the idle measure pass expands it, and `keepAnchor` then moves `top` to hold whatever sat at
+ * the viewport top when the landing write hit the STALE map — so the panes land identically and
+ * drift apart afterwards (measured: ours ended at 16025px against the merge panes' 15364, the
+ * 39 spacer rows above the anchor counted twice over; the left pane showed the change region
+ * 39 rows below its top). The row target is kept once decided, so re-applying it after the
+ * measure passes settle lands the SAME row on the CORRECT map. Where nothing drifted the write
+ * matches the current position, moves nothing and fires no event — the pass is a no-op on every
+ * jump that was already fine, which is why it is safe to run on every canvas mount. The DOM
+ * renderer resolves positions inside CodeMirror and never drifted; it gets no settle pass.
+ *
+ * @param {object} entry the mount (gen-checked: a later re-creation abandons this pass)
+ */
+function scheduleScrollSettleCorrection(entry) {
+  const gen = entry.gen
+  setTimeout(() => {
+    if (entry.destroyed || gen !== entry.gen) return
+    if (entry.renderer !== EDITOR_RENDER_CANVAS) return
+    applyScrollToLine(entry)
+  }, SCROLL_SETTLE_MS)
+}
+
+// The drift watcher's re-land budget: canvas-view's measure passes step every 16ms until the
+// heights settle, so a handful of answers covers them; past that the settle pass owns the
+// window and the watcher stands down.
+const SCROLL_DRIFT_BUDGET = 6
+
+/**
+ * Answer canvas-view's OWN moves of `top` the moment they fire (the ask of 2026-12-26, after the
+ * jump report: "when I return from bottom one to above these is small window when it is
+ * misaligned and then corrects itself"). The settle pass waits the measure passes OUT (~150ms);
+ * between a `keepAnchor` move (~30-60ms after the landing) and that pass, the misalignment was
+ * PAINTED — the window the reviewer saw. This listener re-lands on the first self-move, so the
+ * drift and the re-land happen inside one task and nothing wrong is ever on screen.
+ *
+ * Armed only for a selection jump's kept row target (the drift is the jump's landing being moved
+ * under it): a preserved line (a toggle) carries no kept row, and a user's own scroll inside the
+ * short window is answered like a drift — the trade of killing the window at all. Own writes are
+ * consumed by value (`wroteTop`), so a re-land's echo never answers itself.
+ *
+ * @param {object} entry the mount (gen-checked: a later re-creation abandons this watcher)
+ */
+function watchScrollDrift(entry) {
+  const el = entry.view && scrollElementOf(entry.view)
+  if (!el || typeof el.addEventListener !== 'function') return
+  // Only a selection jump's kept row on the alignment grid: preservedScrollLine (a toggle's
+  // restore) carries no row, and with the toggle off there are no spacer rows to drift over.
+  if (entry.preservedScrollLine != null || entry.scrollRow == null || !alignmentEnabled) return
+  const gen = entry.gen
+  let left = SCROLL_DRIFT_BUDGET
+  const off = () => el.removeEventListener?.('scroll', onScroll)
+  function onScroll() {
+    if (entry.destroyed || gen !== entry.gen || left <= 0 || !entry.view) {
+      off()
+      return
+    }
+    const live = scrollElementOf(entry.view)
+    if (!live) {
+      off()
+      return
+    }
+    const target = Math.max(0, (entry.jumpRow ?? entry.scrollRow) * rowHeightOf(entry.view))
+    // At the target already, or at our own write's echo: nothing to answer.
+    if (Math.abs(live.scrollTop - target) < 1) return
+    if (entry.wroteTop != null && Math.abs(live.scrollTop - entry.wroteTop) < 1) return
+    left--
+    applyScrollToLine(entry)
+  }
+  el.addEventListener('scroll', onScroll)
+  setTimeout(off, SCROLL_SETTLE_MS + 50)
+}
+
+// The scrollIntoView landing's settle window — the one landing whose final position a value
+// cannot name (CodeMirror resolves it itself, and the measure pass may correct it), so its
+// echo is suppressed by TIME rather than consumed by value (wroteTop). Every other write uses
+// the value-consumed echo plus the short correction window (SYNC_ECHO_WINDOW_MS).
 const SETTLE_WINDOW_MS = 1000
 
 /**
@@ -815,7 +1342,7 @@ export function topVisibleLineOf(view) {
   } catch {
     // A view without the line machinery falls to the px estimate below.
   }
-  const lineHeight = Number(view.lineHeight) || 18
+  const lineHeight = rowHeightOf(view)
   return Math.max(1, Math.floor(top / lineHeight) + 1)
 }
 
@@ -844,7 +1371,7 @@ export function lineAtClientYOf(view, clientY) {
   } catch {
     // A view without the line machinery falls to the px estimate below.
   }
-  const lineHeight = Number(view.lineHeight) || 18
+  const lineHeight = rowHeightOf(view)
   return Math.max(1, Math.floor(h / lineHeight) + 1)
 }
 
@@ -885,6 +1412,40 @@ export function jumpScrollLine(priorTopLine, focusFrom, focusTo, visibleLines) {
     return Math.max(1, focusFrom - pad)
   }
   return focusFrom
+}
+
+/**
+ * The same landing decision as {@link jumpScrollLine}, in the SHARED ALIGNMENT GRID's row space
+ * (0-based rows) instead of a pane's line space — the ask of 2026-12-25: with spacers, the change
+ * region occupies the SAME rows in every pane, so the jump targets one row and each pane writes
+ * `row * lineHeight`, landing the group's scrollTop identically. A pure insertion or deletion has
+ * an empty focus on one side, whose line is the anchor AFTER the block (a row BELOW the region);
+ * a row target read off the side that carries the lines (sourcePanes.alignedScrollRegion) is the
+ * region's top in all of them, which a per-pane line cannot express.
+ *
+ * <p>Identical branches to the line rule: STAY when the region is already fully visible where the
+ * reviewer was, CENTER when it is shorter than the viewport, otherwise TOP-STICK at the region's
+ * top. `null` when the region is missing or malformed — the caller keeps its plain row.</p>
+ *
+ * @param {number|null|undefined} priorTopRow the 0-based row at the top of the prior set's
+ *   viewport, or null when there is none (a file's first jump)
+ * @param {number|null|undefined} fromRow the region's first row, 0-based
+ * @param {number|null|undefined} toRow the region's last row, 0-based, inclusive
+ * @param {number|null|undefined} visibleLines how many rows the viewport holds
+ * @returns {number|null} the 0-based row to land the viewport top on
+ */
+export function jumpScrollRow(priorTopRow, fromRow, toRow, visibleLines) {
+  if (!Number.isInteger(fromRow) || fromRow < 0 || !Number.isInteger(toRow) || toRow < fromRow) return null
+  const blockRows = toRow - fromRow + 1
+  const visible = Number.isInteger(visibleLines) && visibleLines > 0 ? visibleLines : null
+  if (visible && Number.isInteger(priorTopRow) && priorTopRow >= 0) {
+    if (fromRow >= priorTopRow && toRow <= priorTopRow + visible - 1) return priorTopRow
+  }
+  if (visible && blockRows < visible) {
+    const pad = Math.floor((visible - blockRows) / 2)
+    return Math.max(0, fromRow - pad)
+  }
+  return fromRow
 }
 
 /**
@@ -933,6 +1494,32 @@ function priorTopLineOf(entry) {
 }
 
 /**
+ * The 0-based row at the TOP of the PREVIOUS selection's pane of the same kind — the row-space
+ * sibling of {@link priorTopLineOf}, read off the prior view's scroller while it is still alive.
+ * With no word wrap every row is exactly one line height, so `scrollTop / lineHeight` IS the row
+ * (the same exactness the canvas jump's write relies on); rounding to the nearest row is enough
+ * for the stay/center decision. `null` when there is no prior view or no readable position.
+ *
+ * @param {object} entry the mounting entry (fileKey, paneKey, scrollGroup)
+ * @returns {number|null} the 0-based top row, or null
+ */
+function priorTopRowOf(entry) {
+  if (!entry.fileKey || !entry.paneKey) return null
+  let row = null
+  for (const other of mounted) {
+    if (other === entry || other.destroyed || !other.view) continue
+    if (other.fileKey !== entry.fileKey || other.paneKey !== entry.paneKey) continue
+    if (other.scrollGroup === entry.scrollGroup) continue
+    const el = scrollElementOf(other.view)
+    const lineHeight = rowHeightOf(other.view)
+    if (el && Number.isFinite(el.scrollTop) && lineHeight > 0) {
+      row = Math.max(0, Math.round(el.scrollTop / lineHeight))
+    }
+  }
+  return row
+}
+
+/**
  * The jump's landing decision for one pane, once: the focus range in the pane's document, the
  * viewport's line capacity (clientHeight over the line height — the same portable line-space
  * metric the preserved scroll uses), and the prior set's top line. `null` when there is nothing
@@ -949,24 +1536,80 @@ function decideJumpTarget(entry, view) {
   const el = scrollElementOf(view)
   const viewportPx = el && Number.isFinite(el.clientHeight) ? el.clientHeight : 0
   if (viewportPx <= 0) return null
-  const lineHeight = Number(view.lineHeight) || 18
+  const lineHeight = rowHeightOf(view)
   const visibleLines = Math.max(1, Math.floor(viewportPx / lineHeight))
   return jumpScrollLine(entry.priorScrollLine, focus.from, focus.to, visibleLines)
 }
 
 /**
- * Scroll the built view to the line it should show: a RE-CREATED mount restores the line it was
- * showing (`entry.preservedScrollLine`, kept by remountAll so a toggle does not move the view),
- * a fresh mount lands the selection's jump where {@link jumpScrollLine} decides — stay when the
- * change is already fully visible, center it when it fits the viewport, top-stick otherwise. The DOM
- * view through CodeMirror's own `scrollIntoView` effect, the canvas view by writing its scroller's
- * `scrollTop` at the line's height — the canvas measures its own lines (`view.lineHeight`), and
- * its scroller's `scrollTop` is a defined property (scrollSync.js), so both renderers answer the
- * same write. A line past the document clamps to its last line; no line named, nothing happens.
+ * The row-space landing decision for one pane, once: the region's row span (the model's
+ * `scrollRow` / `scrollRowHeight` — the SAME rows in every pane), the viewport's row capacity, and
+ * the prior set's top row. `null` when there is nothing to decide from (no viewport measured yet):
+ * the caller keeps the plain row, and the rAF correction pass decides when the heights are real.
+ *
+ * @param {object} entry the mount (scrollRow, scrollRowHeight, priorScrollRow)
+ * @param {object} view the built view
+ * @returns {number|null} the 0-based row to land on, or null
+ */
+function decideJumpRow(entry, view) {
+  const el = scrollElementOf(view)
+  const viewportPx = el && Number.isFinite(el.clientHeight) ? el.clientHeight : 0
+  if (viewportPx <= 0) return null
+  const lineHeight = rowHeightOf(view)
+  const visibleLines = Math.max(1, Math.floor(viewportPx / lineHeight))
+  const height = Number.isInteger(entry.scrollRowHeight) && entry.scrollRowHeight > 0 ? entry.scrollRowHeight : 1
+  return jumpScrollRow(entry.priorScrollRow, entry.scrollRow, entry.scrollRow + height - 1, visibleLines)
+}
+
+/**
+ * Scroll the built view to where it should show: a RE-CREATED mount restores the line it was
+ * showing (`entry.preservedScrollLine`, kept by remountAll so a toggle does not move the view);
+ * a fresh mount with ALIGNMENT ON lands the selection's jump on the change region's ROW
+ * ({@link jumpScrollRow}) — the same row in every pane, so the group's scrollTop is identical;
+ * otherwise (alignment off, or no region row) the legacy line path runs, landing where
+ * {@link jumpScrollLine} decides on the pane's own focus line.
+ *
+ * <p>THE ROW WRITE IS UNIFORM (the ask of 2026-12-25): with no word wrap every row — code line or
+ * spacer block — is exactly one `lineHeight`, and the row grid starts at scrollTop 0 in both
+ * renderers (the canvas scroller's `scrollTop` is a defined property, the DOM scroller native
+ * overflow), so `scrollTop = row * lineHeight` lands the viewport top on that row in EITHER
+ * renderer with no per-renderer arithmetic. The legacy line path keeps its split — the DOM view's
+ * `scrollIntoView` resolves the position itself, the canvas adds the spacer rows above the line —
+ * because a LINE target needs the pane's own map to become a pixel; a ROW target does not.</p>
+ *
+ * <p>The `lineHeight` of every one of those writes is {@link rowHeightOf} — the RENDERED row box
+ * off the scroller — never `view.lineHeight`, a property CodeMirror's view does not have: its
+ * `|| 18` fallback computed each row→pixel conversion against 18 while the rows render at 17.4,
+ * drifting ~3.5% of the scroll depth and landing deep jumps past the render margin with the
+ * change region never drawn (the invisible hunk 7 of 2026-12-25).</p>
  */
 function applyScrollToLine(entry) {
   const view = entry.view
   if (!view) return
+  // ROW-TARGETED JUMP (alignment on): one row for the change region — alignmentSpacers puts the
+  // region at the SAME row in every pane, so writing `row * lineHeight` lands the group's scrollTop
+  // identically. A pure insertion/deletion's empty side has no line at the region's top (it is
+  // inside a spacer block), which a line target cannot express — the row can. The decision is kept
+  // once made, but an UNMEASURED pass (no viewport yet) decides nothing and leaves the row null, so
+  // the rAF correction — when the heights are real — decides then; until then the plain row lands.
+  if (entry.preservedScrollLine == null && entry.scrollRow != null && alignmentEnabled) {
+    if (entry.jumpRow == null) entry.jumpRow = decideJumpRow(entry, view)
+    const el = scrollElementOf(view)
+    if (!el) return
+    const lineHeight = rowHeightOf(view)
+    // The landing write RECORDS ITS VALUE (wroteTop) so its echo event is consumed by value —
+    // the pane rides user scrolls the moment the correction window expires, not a second later
+    // (the 2026-12-25 report). Only a write that MOVED opens the window: the rAF correction
+    // re-applies every jump, and a re-apply landing on the same pixels fires no event and must
+    // not extend the swallow.
+    const before = el.scrollTop
+    el.scrollTop = Math.max(0, (entry.jumpRow ?? entry.scrollRow) * lineHeight)
+    if (el.scrollTop !== before) {
+      entry.wroteTop = el.scrollTop
+      entry.echoUntil = Date.now() + SYNC_ECHO_WINDOW_MS
+    }
+    return
+  }
   // A fresh selection jump decides its landing ONCE and keeps it: the decision reads the prior
   // set's position and the viewport, and the correction pass (below) must re-land the SAME line,
   // not re-decide — by then the prior set may be gone from the registry. An unmeasured pass
@@ -980,19 +1623,29 @@ function applyScrollToLine(entry) {
   if (!doc?.lines) return
   const line = Math.max(1, Math.min(Math.round(target), doc.lines))
   const block = doc.line(line)
-  // This write settles the pane for a WINDOW: its echo (and the correction re-apply's echo) is
-  // not a user scroll, so attachScrollSync skips it while the window is open. The window also
-  // self-expires when the write moved nothing and no echo will ever come, so it cannot swallow
-  // the first real user scroll.
-  entry.settleUntil = Date.now() + SETTLE_WINDOW_MS
+  // The scrollIntoView landing resolves its final position INSIDE CodeMirror (and the measure
+  // pass may correct it) — a value cannot name that echo, so THIS branch alone keeps the time
+  // window: the pane does not drive the group until the landing and its corrections settle.
+  // The canvas write below records its value instead — echo consumed by value, like the row
+  // branch above.
   if (entry.renderer === EDITOR_RENDER_DOM && typeof view.dispatch === 'function') {
+    entry.settleUntil = Date.now() + SETTLE_WINDOW_MS
     view.dispatch({ effects: EditorView.scrollIntoView(block.from, { y: 'start' }) })
     return
   }
   const el = scrollElementOf(view)
   if (!el) return
-  const lineHeight = Number(view.lineHeight) || 18
-  el.scrollTop = Math.max(0, (line - 1) * lineHeight)
+  const lineHeight = rowHeightOf(view)
+  // The canvas view's write is in raw line heights, so spacer rows above the target line count
+  // too — otherwise a jump lands short by exactly the alignment this pane was given (the DOM
+  // branch needs no such arithmetic: CodeMirror's scrollIntoView resolves the position itself).
+  const spacerRows = alignmentEnabled ? spacerRowsBefore(entry.alignment?.current, line) : 0
+  const before = el.scrollTop
+  el.scrollTop = Math.max(0, (line - 1 + spacerRows) * lineHeight)
+  if (el.scrollTop !== before) {
+    entry.wroteTop = el.scrollTop
+    entry.echoUntil = Date.now() + SYNC_ECHO_WINDOW_MS
+  }
 }
 
 /**
@@ -1006,10 +1659,12 @@ function applyScrollToLine(entry) {
  *           dimming?: Array<{from: number, to: number, className: string}>|null,
  *           changeHighlight?: Array<{from: number, to: number, className: string}>|null,
  *           block?: {from: number, to: number}|null, scrollGroup?: string|null,
- *           scrollToLine?: number|null, paneKey?: string|null, fileKey?: string|null }} options
+ *           scrollToLine?: number|null, scrollRow?: number|null, scrollRowHeight?: number|null,
+ *           paneKey?: string|null, fileKey?: string|null,
+ *           alignment?: {group: string, index: number, docs: string[]}|null }} options
  * @returns {object|null} the registry entry, or `null` without a DOM
  */
-export function mountCodeEditor({ parent, doc = '', readOnly = false, onChange = null, syncKey = null, dimming = null, changeHighlight = null, block = null, scrollGroup = null, scrollToLine = null, paneKey = null, fileKey = null } = {}) {
+export function mountCodeEditor({ parent, doc = '', readOnly = false, onChange = null, syncKey = null, dimming = null, changeHighlight = null, block = null, scrollGroup = null, scrollToLine = null, scrollRow = null, scrollRowHeight = null, paneKey = null, fileKey = null, alignment = null } = {}) {
   if (typeof globalThis.document === 'undefined' || !parent) return null
   // Prune before pushing: the entry added below is not in the list yet, so this only drops the
   // editors of cards an earlier rebuild has already taken out of the document.
@@ -1029,9 +1684,18 @@ export function mountCodeEditor({ parent, doc = '', readOnly = false, onChange =
     // getBlockCode/setBlockCode read it, so the three always agree on where the block is now.
     block: block ? { from: block.from, to: block.to } : null,
     scrollGroup,
-    // The 1-based line the selection names: applied once the view exists (applyScrollToLine),
-    // and kept on the entry so a renderer switch scrolls there again.
+    // The 1-based line the selection names: the LEGACY jump target (alignment off, or no region
+    // row), applied once the view exists (applyScrollToLine), and kept on the entry so a renderer
+    // switch scrolls there again.
     scrollToLine,
+    // The selection jump's ROW-TARGET (alignment on): the change region's first row in the shared
+    // alignment grid — the SAME row in every pane, so `row * lineHeight` lands the group's scrollTop
+    // identically (sourcePanes.alignedScrollRegion). `scrollRowHeight` is the rows the region
+    // spans, for the jump's center decision. `jumpRow` is the landing once decided (kept), and
+    // `priorScrollRow` the prior set's top row the stay/center check reads.
+    scrollRow,
+    scrollRowHeight,
+    jumpRow: null,
     // The line at the top of the viewport when a re-creation pass (a toggle, a renderer switch)
     // preserved it — applyScrollToLine prefers it over the selection's line, so the switch does
     // not move the view; a fresh mount has none and jumps to the selection.
@@ -1044,10 +1708,18 @@ export function mountCodeEditor({ parent, doc = '', readOnly = false, onChange =
     // old), and priorTopLineOf matches on these two to read where the reviewer was looking.
     paneKey,
     fileKey,
+    // The alignment materials: {group, index, docs} — the editor set's scroll group, this pane's
+    // position in the set (the LAST is the anchor the others align against), and the set's
+    // documents at selection time (peer edits read live from the registry instead). `current` is
+    // the map the mount's directly-provided spacer set was built from — the re-creation rebuilds
+    // it, the in-place path compares a fresh map against it, and `tints` is the SHARED map the
+    // widgets read (instantiate stores it; the in-place repaint mutates it + patches the DOM).
+    alignment,
     // The line at the top of the PREVIOUS set's viewport for this pane, captured at mount time
     // while that view is still alive — the selection jump's "already fully visible, stay" check
-    // reads it (jumpScrollLine).
+    // reads it (jumpScrollLine), and priorScrollRow its row-space sibling (jumpScrollRow).
     priorScrollLine: null,
+    priorScrollRow: null,
     onScroll: null,
     view: null,
     renderer: null,
@@ -1056,6 +1728,7 @@ export function mountCodeEditor({ parent, doc = '', readOnly = false, onChange =
     wasConnected: false,
   }
   entry.priorScrollLine = priorTopLineOf(entry)
+  entry.priorScrollRow = priorTopRowOf(entry)
   mounted.push(entry)
   if (syncKey) syncEntries.set(syncKey, entry)
   if (scrollGroup) {
@@ -1069,10 +1742,12 @@ export function mountCodeEditor({ parent, doc = '', readOnly = false, onChange =
 }
 
 /**
- * Drop every mount whose parent has left the document — the registry's prune on its own, for the
- * page's layout handler: switching to the diff layout unmounts the panes without mounting
- * anything else, and nothing else would call the prune, leaving the old views' listeners and
- * canvases attached to detached DOM until the next mount happened to run it.
+ * Drop every mount whose parent has left the document — the registry's prune on its own. The
+ * page no longer calls it directly: the editor frame is static (mounted once per file, hidden
+ * across the diff boundary rather than deleted), so the only thing that detaches a host is a
+ * file switch, and the next file's mounts run {@link mountCodeEditor}'s prune over the old
+ * file's detached hosts. Kept exported for the tests and for any future caller that unmounts
+ * panes without mounting anything else.
  */
 export function pruneEditors() {
   if (typeof globalThis.document === 'undefined') return

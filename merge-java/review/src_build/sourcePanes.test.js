@@ -12,16 +12,20 @@
  */
 import { test } from 'bun:test'
 import assert from 'node:assert/strict'
+import { alignmentSpacers } from '../src/alignPanes.js'
 import {
   blockDocStarts,
   blockRangeFor,
   cardIdFor,
+  changeGapHints,
   dimRanges,
   hunkEntryFor,
   hunkTheirsDelta,
   jumpEntries,
+  keyStep,
   reconstructHead,
   lineSpanRange,
+  mergedResultDoc,
   orderedBlockList,
   sideTextFor,
   spliceResult,
@@ -134,6 +138,30 @@ const unlocatedFile = () => ({
   resolutions: [{ type: 'T1', kind: 'AUTO', region: null, resolvedCode: 'x\n' }],
 })
 
+/**
+ * A conflicted file whose ONE hunk is a DELETION: branch 1 carried 'X', the merge removed it, so
+ * the theirs side is empty in EVERY document the file shows — the tint contract needs a side
+ * that is empty everywhere, which an INSERTION's theirs range (non-empty in sources.ours, the
+ * reconstruction carrying the inserted line) is not.
+ *
+ * HEAD = a X b c; sources.ours = sources.theirs = a b c (the silent merge removed X). The
+ * record: the ours range [1,2) walks HEAD ('X' at 0-based 1); the theirs range is the position
+ * in sources.ours where X would sit (0-based 1, between 'a' and 'b'), empty: the
+ * reconstruction carries no line there. The block sits at region line 3 ('c'), outside the
+ * hunk, so the hunks-outside-blocks invariant holds.
+ */
+const deletionFile = () => ({
+  filePath: 'deletion.java',
+  sources: { ours: 'a\nb\nc\n', theirs: 'a\nb\nc\n', base: null },
+  conflicts: [
+    { type: 'T', region: { startLine: 3, endLine: 3 }, sides: { base: '', branch1: 'c\n', branch2: 'c\n' } },
+  ],
+  resolutions: [{ type: 'T', kind: 'AUTO', region: { startLine: 3, endLine: 3 }, resolvedCode: 'c\n' }],
+  changes: [
+    { kind: 'DELETION', oursStart: 1, oursEnd: 2, theirsStart: 1, theirsEnd: 1, oursLines: ['X'], theirsLines: [] },
+  ],
+})
+
 test('orderedBlockList lays the blocks out in file order with the lengths the walk subtracts', () => {
   const file = walkFile()
   file.leftoverBlocks = [
@@ -219,14 +247,19 @@ test('allChangesRanges lights every change in each pane document\'s own space', 
     texts(oursDoc, allChangesRanges({ ordered, changes: file.changes, doc: oursDoc, space: 'ours' })),
     ['o1\n', 'o2\n', 'q1\n', 'a\n'],
   )
-  // 'head' (rebuilt HEAD = b/o1/m1/o2): hunks on the ours coords, blocks shifted across the
-  // changes before them. The 'q1' hunk's anchor (HEAD line 4) is the blank last line, so it
-  // falls back to the line it follows — 'o2', the same line the block lights: the overlap is the
-  // point, the selected change lights twice over.
+  // 'head' (rebuilt HEAD = b/o1/m1/o2): blocks on the ours-side walk, shifted across the changes
+  // before them. Both hunks' ours ranges are EMPTY (pure insertions — HEAD lacks the lines): they
+  // ride as ANCHORS (2026-12-26) — the tint paints the blank block beside the anchor, never the
+  // anchor line itself (the ask of the second report), and the block stays discernible as part of
+  // the change (the ask of the third report). The 'q1' hunk's anchor (HEAD line 4) is the blank
+  // last line, so it falls back to the line it follows — 'o2'.
   const headDoc = reconstructHead(file)
+  const headRanges = allChangesRanges({ ordered, changes: file.changes, doc: headDoc, space: 'head' })
+  assert.deepEqual(texts(headDoc, headRanges), ['o1\n', 'o2\n', 'o2\n', 'b\n'])
   assert.deepEqual(
-    texts(headDoc, allChangesRanges({ ordered, changes: file.changes, doc: headDoc, space: 'head' })),
-    ['o1\n', 'o2\n', 'o2\n', 'b\n'],
+    headRanges.map((r) => r.anchor ?? false),
+    [false, false, true, true],
+    'the two empty ours ranges ride as anchors — widget tint only, never a line mark',
   )
   // 'theirs' (sources.theirs): blocks on the theirs-side walk, hunks mapped across the block
   // deltas before them (block 0 costs one extra line: delta 1 for the q1 hunk).
@@ -266,21 +299,28 @@ test('the model carries every change\'s ranges per pane document', () => {
   // is the block-0 selection.)
   const firstBlock = jumpEntries(file).find((e) => e.selKind === 'block')
   const m = selectionModelFor({ file, entry: firstBlock, code: 'r1\nr2\nr3\n' })
-  assert.deepEqual(texts(m.panes[0]), ['o1\n', 'o2\n', 'q1\n', 'a\n'])
+  // The ours pane walks HEAD (b o1 m1 o2): the blocks' ours sides shift across the changes lying
+  // before them (hunk 1 removes 'a', hunk 0 removes 'q1' — both AFTER their blocks here, so block
+  // 0 shifts by hunk 1's line: o1 at 0-based 1), and the two INSERTIONS anchor on HEAD: hunk 0's
+  // insertion point sits after 'o2' (the clamp of 4 onto the last line), hunk 1's at line 0 'b'.
+  assert.deepEqual(texts(m.panes[0]), ['o1\n', 'o2\n', 'o2\n', 'b\n'])
   assert.deepEqual(texts(m.panes[1]), ['r1\nr2\nr3\n', 'o2\n', 'q1\n', 'a\n'])
   assert.deepEqual(texts(m.panes[2]), ['t1\nt2\n', 't3\n', 'q1\n', 'a\n'])
-  // A hunk selection on the corpus shape: the ours pane (rebuilt HEAD) carries the block's ours
-  // side and the hunk's anchor — the same line twice; the merge panes the theirs side and the
-  // inserted line. Side texts are referenced, never spelled, so no escape can drift.
+  // A hunk selection on the corpus shape: the ours pane walks the REBUILT HEAD (package, blank,
+  // @Override, void m, }) — the insertion's empty ours range anchors on '\tOverride', the line the
+  // insertion follows, and the block's ours side is that same line shifted by the insertion's
+  // removed line. The RESULT pane carries the MERGED document (the resolution's union over the
+  // ours side — the ask of 2026-12-25) with the block's union lit and the inserted line; the
+  // theirs pane the raw theirs side and the inserted line. Side texts are referenced, never
+  // spelled, so no escape can drift.
   const cfile = corpusFile()
   cfile.changes = [
     { kind: 'INSERTION', oursStart: 2, oursEnd: 2, theirsStart: 2, theirsEnd: 3, oursLines: [], theirsLines: ['class C {'] },
   ]
   const hm = selectionModelFor({ file: cfile, entry: hunkEntryFor(cfile, 0) })
   const blockSide = sideTextFor(cfile.conflicts[0].sides, 'ours')
-  const theirsSide = sideTextFor(cfile.conflicts[0].sides, 'theirs')
   assert.deepEqual(texts(hm.panes[0]), [blockSide + '\n', blockSide + '\n'])
-  assert.deepEqual(texts(hm.panes[1]), [theirsSide + '\n', 'class C {\n'])
+  assert.deepEqual(texts(hm.panes[1]), [`${cfile.resolutions[0].resolvedCode}\n`, 'class C {\n'])
 })
 
 test('spliceResult replaces the block range with the code', () => {
@@ -399,33 +439,40 @@ test('selectionModelFor on a two-block file: every pane dims around ITS side of 
   const second = selectionModelFor({ file, entry: blocks[1], code: file.resolutions[1].resolvedCode })
   assert.deepEqual(bright(second.panes[0]), ['o2'])
   assert.deepEqual(bright(second.panes[2]), ['t3'])
-  // Each pane carries its OWN scroll line: the line its focus starts on (1-based).
-  assert.deepEqual(first.panes.map((p) => p.scrollLine), [3, 3, 3])
-  assert.deepEqual(second.panes.map((p) => p.scrollLine), [5, 5, 6])
+  // Each pane carries its OWN scroll line: the line its focus starts on (1-based). The ours pane
+  // walks HEAD, where hunk 1's removed 'a' sits the blocks one line earlier than sources.ours.
+  assert.deepEqual(first.panes.map((p) => p.scrollLine), [2, 3, 3])
+  assert.deepEqual(second.panes.map((p) => p.scrollLine), [4, 5, 6])
 })
 
 test('selectionModelFor on a conflicted file\'s hunk: the ours pane carries HEAD, the merge panes the merge', () => {
   const file = walkFile()
-  // Hunk 0 inserts sources.ours's 'q1' (0-based 5) into the merge: HEAD lacks it. The ours pane
-  // is the rebuilt HEAD (b o1 m1 o2), the insertion's empty ours range anchors on HEAD's last
-  // content line (the anchor at HEAD 4 is blank, so the fallback line lights); the merge panes
-  // light 'q1' in their own document. The line numbers differ by the drift: HEAD's anchor is
-  // line 4, the merge's lit line 7.
+  // Hunk 0 inserts sources.ours's 'q1' (0-based 5) into the merge: HEAD lacks it. The LEFT pane is
+  // branch 1's FILE — HEAD, rebuilt (b o1 m1 o2) — in EVERY view (the ask of 2026-12-26, third
+  // report: the left pane is the file that did not have the block), so the insertion's empty ours
+  // range anchors there: no participant line lights on the left, the alignment walk pads HEAD's
+  // gap with the tinted placeholder instead, and the shared rows stay shared. The result pane
+  // carries the MERGED document and lights 'q1' there, the theirs pane the raw side and 'q1'.
+  // The scroll lines differ by the drift: HEAD's anchor line 5, the merged doc's lit line 8 (q1
+  // sits two lines past the record's 6 after T1's union grew), the theirs' 7.
   const first = selectionModelFor({ file, entry: hunkEntryFor(file, 0) })
   assert.deepEqual(first.panes.map((p) => p.key), ['ours', 'result', 'theirs'],
     'every change type keeps the three-pane frame')
-  assert.equal(first.panes[0].doc, 'b\no1\nm1\no2\n', 'ours: branch 1\'s actual file, rebuilt')
+  assert.equal(first.panes[0].doc, 'b\no1\nm1\no2\n', 'ours: branch 1\'s file, rebuilt')
   const bright = (pane) => pane.dim.filter((r) => r.className === 'cm-block-focus')
     .map((r) => pane.doc.slice(r.from, r.to).trim())
-  assert.deepEqual(bright(first.panes[0]), ['o2'], 'ours: the line the insertion follows in HEAD')
+  assert.deepEqual(bright(first.panes[0]), [],
+    'ours: the empty range marks no line — the placeholder beside the anchor carries the tint')
   assert.deepEqual(bright(first.panes[1]), ['q1'], 'result: the inserted line, lit in the merge')
   assert.deepEqual(bright(first.panes[2]), ['q1'], 'theirs: the same')
-  assert.deepEqual(first.panes.map((p) => p.scrollLine), [4, 7, 7],
-    'each pane scrolls to its OWN document\'s line for the same change')
-  // Hunk 1 inserts sources.ours's 'a' (0-based 0): HEAD's head line lights, the merge's 'a' too.
+  assert.deepEqual(first.panes.map((p) => p.scrollLine), [4, 8, 7],
+    'each pane scrolls to its OWN document\'s line for the same change (the left pane\'s is the ' +
+    'anchor line, the insertion\'s zero-length focus sitting there)')
+  // Hunk 1 inserts sources.ours's 'a' (0-based 0): HEAD lacks 'a' too — the left pane anchors at
+  // its head, the merge lights 'a' on both sides.
   const second = selectionModelFor({ file, entry: hunkEntryFor(file, 1) })
   assert.equal(second.panes[0].doc, 'b\no1\nm1\no2\n')
-  assert.deepEqual(bright(second.panes[0]), ['b'])
+  assert.deepEqual(bright(second.panes[0]), [])
   assert.deepEqual(bright(second.panes[1]), ['a'])
   assert.deepEqual(bright(second.panes[2]), ['a'])
 })
@@ -437,8 +484,11 @@ test('jumpEntries lists a conflicted file\'s changes in FILE order, hunks betwee
   const file = walkFile()
   const entries = jumpEntries(file)
   assert.deepEqual(entries.map((e) => e.selKind), ['hunk', 'block', 'hunk', 'block'])
-  assert.equal(entries[0].label, 'silent merge: INSERTION ours L0-0')
-  assert.equal(entries[2].label, 'silent merge: INSERTION ours L4-4')
+  assert.equal(entries[0].label, '1/4 · silent merge: INSERTION ours L0-0')
+  assert.equal(entries[2].label, '3/4 · silent merge: INSERTION ours L4-4')
+  // The ordinal leads every title (the ask of 2026-12-26): the place in the list as displayed,
+  // so the reviewer knows where they are and has a number to cite.
+  assert.deepEqual(entries.map((e) => e.label.split(' · ')[0]), ['1/4', '2/4', '3/4', '4/4'])
   assert.equal(entries[0].id, hunkEntryFor(file, 1).id)
   assert.equal(entries[2].id, hunkEntryFor(file, 0).id)
 })
@@ -459,11 +509,11 @@ test('jumpEntries lists every change, easy against needs-a-human', () => {
   const [conflict, leftover] = entries
   assert.equal(conflict.kind, 'conflict')
   assert.equal(conflict.difficulty, 'easy', 'an AUTO block resolves easy')
-  assert.equal(conflict.label, 'lines 4–5 · STRUCTURAL_CHANGE · easy')
+  assert.equal(conflict.label, '1/2 · lines 4–5 · STRUCTURAL_CHANGE · easy')
   assert.equal(conflict.id, cardIdFor('conflicted.java', 'block', { startLine: 4, endLine: 5 }, 0))
   assert.equal(leftover.kind, 'leftover')
   assert.equal(leftover.difficulty, 'manual')
-  assert.equal(leftover.label, 'lines 30–35 · unclassified · needs a human')
+  assert.equal(leftover.label, '2/2 · lines 30–35 · unclassified · needs a human')
 })
 
 test('jumpEntries marks a block manual when any resolution asks for a person', () => {
@@ -541,22 +591,130 @@ test('selectionModelFor on a clean file: three panes, dimmed around the hunk, pe
   assert.equal(first.panes[1].label, 'merged result')
   assert.equal(first.panes[2].doc, file.sources.theirs, 'theirs carries the same merge document')
   assert.equal(first.panes[2].label, 'theirs')
-  // The insertion's ours range is empty: the ours pane anchors line 2 ('l3'); the theirs range
-  // brightens the inserted line ('NEW') in the result pane.
+  // The insertion's ours range is empty: the ours pane's focus range shrinks to zero length at
+  // the anchor, so no line lights there (the anchor line is just an anchor — 2026-12-26); the
+  // merge-side ranges brighten the inserted line ('NEW') in result and theirs alike.
   const brightOurs = first.panes[0].dim.filter((r) => r.className === 'cm-block-focus')
   const brightResult = first.panes[1].dim.filter((r) => r.className === 'cm-block-focus')
-  assert.equal(brightOurs.length, 1)
+  assert.deepEqual(brightOurs, [], 'the empty ours range lights no line')
   assert.equal(brightResult.length, 1)
   const brightTheirs = first.panes[2].dim.filter((r) => r.className === 'cm-block-focus')
   assert.deepEqual(brightTheirs, brightResult, 'theirs lights the same lines as the result')
-  assert.equal(first.scrollLine, 3, 'the hunk anchors ours line 2 (1-based 3)')
-  // The SECOND hunk dims around different lines — the decoration follows the selection.
+  assert.equal(first.scrollLine, 3, 'the hunk anchors ours line 2 (1-based 3) — scroll only')
+  // The SECOND hunk dims around different lines — the decoration follows the selection. Its ours
+  // range is a replacement (both sides carry lines), so ours lights its own line here.
   const second = selectionModelFor({ file, entry: hunkEntryFor(file, 1) })
   const bright2Ours = second.panes[0].dim.filter((r) => r.className === 'cm-block-focus')
   const bright2Result = second.panes[1].dim.filter((r) => r.className === 'cm-block-focus')
   assert.notDeepEqual(bright2Ours, brightOurs, 'a different hunk brightens different lines')
   assert.notDeepEqual(bright2Result, brightResult)
   assert.equal(second.scrollLine, 5)
+})
+
+test('selectionModelFor: the selected change\'s blank block carries the selection tint', () => {
+  // The ask of 2026-12-26, fourth report: the injected blank block is colored in the unselected
+  // view but did not change tint when its change was selected. The empty side's block IS the
+  // change's body on that pane, so while THIS change is the selection it carries the selection's
+  // tint — the same blue the merge panes' inserted lines carry — and the plain change tint when
+  // the change is not the selection. The anchor tag stays on the triple: the line beside the
+  // block keeps no tint of its own (the second report), and the unselected view never enters the
+  // hunk branch, so its block keeps the plain tint (the third report).
+  // A DELETION's theirs side is empty in the MERGE documents (sources.theirs, the merged result),
+  // so the anchor triple rides the blank block in those two panes and carries the selection's
+  // tint while THIS change is the selection. The LEFT pane is branch 1's FILE — HEAD, rebuilt —
+  // which CARRIES the deleted 'X': there the deletion is a participant line (branch 1 had it),
+  // lit as the change's body, no anchor and no placeholder.
+  const file = deletionFile()
+  const anchorOf = (pane, idx) =>
+    (pane.changes ?? []).find((r) => r.anchor === true && r.index === idx)?.className
+  const participantOf = (pane, idx) =>
+    (pane.changes ?? []).find((r) => r.selKind === 'hunk' && r.index === idx && !r.anchor)?.className
+  const first = selectionModelFor({ file, entry: hunkEntryFor(file, 0) })
+  for (const pane of [first.panes[1], first.panes[2]]) {
+    assert.equal(anchorOf(pane, 0), 'cm-block-focus',
+      `${pane.key}: the selected deletion's blank block carries the selection tint`)
+  }
+  assert.equal(anchorOf(first.panes[0], 0), undefined,
+    'ours: HEAD carries the deleted line — a participant, not an anchor')
+  assert.equal(participantOf(first.panes[0], 0), 'cm-change-focus')
+  const del = first.panes[0].changes.find((r) => r.selKind === 'hunk' && r.index === 0 && !r.anchor)
+  assert.equal(first.panes[0].doc.slice(del.from, del.to), 'X\n',
+    'the participant on HEAD is the deleted line itself')
+  // Unselected: the plain change tint, the third report's colour.
+  const none = selectionModelFor({ file, entry: null })
+  for (const pane of [none.panes[1], none.panes[2]]) {
+    assert.equal(anchorOf(pane, 0), 'cm-change-focus',
+      `${pane.key}: unselected keeps the plain change tint`)
+  }
+  assert.equal(anchorOf(none.panes[0], 0), undefined)
+  assert.equal(participantOf(none.panes[0], 0), 'cm-change-focus',
+    'ours: the deleted line stays the participant, selected or not')
+})
+
+test('selectionModelFor keeps every pane\'s source stable across selections (the trade ask)', () => {
+  // The ask of 2026-12-26: "two line in left panel trade places depending is change is selected
+  // or not ... you must add some tests to cover stability of source code for each panel when
+  // doing these visual things". The left pane's document is sources.ours in EVERY selection —
+  // the selection moves markers, not content — so the lines a change lights are the same lines
+  // selected or not, and a selection change between two changes that share their documents is a
+  // marker-only repaint: no re-creation, no remount, no trade.
+  const file = walkFile()
+  const blockEntry = jumpEntries(file).find((e) => e.selKind === 'block')
+  const models = {
+    none: selectionModelFor({ file, entry: null }),
+    hunk0: selectionModelFor({ file, entry: hunkEntryFor(file, 0) }),
+    hunk1: selectionModelFor({ file, entry: hunkEntryFor(file, 1) }),
+    block: selectionModelFor({ file, entry: blockEntry, code: file.resolutions[0].resolvedCode }),
+  }
+  for (const [name, model] of Object.entries(models)) {
+    assert.equal(model.panes[0].doc, reconstructHead(file),
+      `${name}: the left pane keeps branch 1's file — HEAD, rebuilt, in every selection`)
+    assert.equal(model.panes[2].doc, file.sources.theirs, `${name}: theirs keeps its source`)
+  }
+  // The result pane: the merged document in every selection that does not splice a working code
+  // over a block — the block card's own splice is its content (a document difference, not a
+  // trade); the hunk selections and the unselected view share one document.
+  assert.equal(models.none.panes[1].doc, models.hunk0.panes[1].doc)
+  assert.equal(models.hunk0.panes[1].doc, models.hunk1.panes[1].doc)
+  // The lines hunk 0 marks in the left pane: the SAME geometry selected or not — the trade is
+  // gone. (An insertion's empty ours range anchors on HEAD in both views; only the anchor's
+  // CLASS moves with the selection — the tint loop — which is the marker change the ask allows.)
+  const marksOf = (pane) =>
+    (pane.changes ?? []).filter((r) => r.selKind === 'hunk' && r.index === 0)
+      .map((r) => ({ from: r.from, to: r.to, anchor: Boolean(r.anchor) }))
+  assert.deepEqual(marksOf(models.hunk0.panes[0]), marksOf(models.none.panes[0]),
+    'hunk 0 marks the same lines selected or not')
+  // The gap hints: the selection branches share ONE construction, so the spacer map does not
+  // move when the documents do not.
+  assert.deepEqual(models.hunk0.panes.map((p) => p.hints), models.block.panes.map((p) => p.hints),
+    'the selection branches key their gaps the same way')
+  // The scroll line names the left pane's document: the OURS coords, which walk HEAD — hunk 0's
+  // ours range anchors at HEAD line 4, 1-based 5.
+  assert.equal(models.hunk0.scrollLine, 5)
+})
+
+test('selectionModelFor: the jump targets ONE shared row — the region top, not a per-pane line', () => {
+  // The ask of 2026-12-25: with spacers the change region occupies the SAME rows in every pane,
+  // so the jump targets one row and each pane writes `row * lineHeight` — the group's scrollTop
+  // lands identically. A pure insertion's empty side has NO line at the region top (it is inside
+  // the spacer block), so a per-pane line cannot express it; the row can.
+  const file = cleanFile()
+  // Hunk 0: INSERTION of 'NEW' (theirs line index 2). Ours lacks it and alignment pads a spacer
+  // before 'l3'; the region top is 'NEW's row — 2 (0-based) — and ours' spacer block sits at row 2.
+  const ins = selectionModelFor({ file, entry: hunkEntryFor(file, 0) })
+  assert.equal(ins.scrollRow, 2, "the region top is 'NEW's shared row")
+  assert.equal(ins.scrollRowHeight, 1, 'the inserted line spans one row')
+  // The LEGACY per-pane line disagrees by the block height: ours anchors 'l3' (1-based line 3),
+  // whose row is 3 — one BELOW the region top — while theirs anchors 'NEW' at row 2. The row
+  // target (2) is what every pane lands on; the line target would top ours on the wrong row.
+  assert.equal(ins.panes[0].scrollLine, 3, 'ours legacy line is the anchor below the block')
+  // Hunk 1: REPLACEMENT 'l5' -> 'FIVE' — both sides carry a line and they share row 5 (ours'
+  // spacer above pushes 'l5' from row 4 to row 5, matching 'FIVE' in theirs).
+  const rep = selectionModelFor({ file, entry: hunkEntryFor(file, 1) })
+  assert.equal(rep.scrollRow, 5, "the replacement's shared row")
+  assert.equal(rep.scrollRowHeight, 1)
+  // A file with no change carrying lines on any side (here: no selection) has no region row.
+  assert.equal(selectionModelFor({ file, entry: null }).scrollRow, null)
 })
 
 test('selectionModelFor on a clean file without sources: nothing to show, the strip carries it', () => {
@@ -594,22 +752,65 @@ test('selectionModelFor on a conflicted file: three panes for a block, the selec
 test('selectionModelFor on a conflicted file with a hunk selection: three panes around the hunk', () => {
   const file = corpusFile()
   // The record's contract: theirs coords walk sources.ours ('class C {' at 0-based 2), ours
-  // coords walk the rebuilt HEAD, where the insertion anchors on '\tOverride' (0-based 2).
+  // coords walk the rebuilt HEAD, where the insertion anchors on the '\t@Override' line (0-based 2).
+  // The LEFT pane is branch 1's FILE — HEAD, rebuilt — in EVERY view (the ask of 2026-12-26,
+  // third report): HEAD lacks the inserted line, the empty ours range anchors there, and the
+  // alignment walk pads the gap with the tinted placeholder instead of lighting text.
   file.changes = [{ kind: 'INSERTION', oursStart: 2, oursEnd: 2, theirsStart: 2, theirsEnd: 3, oursLines: [], theirsLines: ['class C {'] }]
   const model = selectionModelFor({ file, entry: hunkEntryFor(file, 0) })
   assert.deepEqual(model.panes.map((p) => p.key), ['ours', 'result', 'theirs'],
     'the frame stays three-wide; the hunk is git\'s silent merge in all three')
-  assert.equal(model.panes[0].doc, reconstructHead(file), 'ours: HEAD, rebuilt from the records')
-  assert.notEqual(model.panes[0].doc, file.sources.ours, 'the reconstruction is not HEAD')
-  assert.equal(model.panes[1].doc, file.sources.theirs)
+  assert.equal(model.panes[0].doc, reconstructHead(file),
+    'ours: branch 1\'s file, rebuilt — the document every selection shows')
+  // The result pane is the MERGED document — the resolution's union over the ours side — not the
+  // raw theirs side (the ask of 2026-12-25): the KEEP_BOTH union's @Override is visible here
+  // before anything is selected, and so in every selection view.
+  assert.equal(
+    model.panes[1].doc,
+    'package p;\n\nclass C {\n\tvoid m() {}\n\tvoid extra() {}\n\t@Override\n\tvoid m() {}\n}\n',
+  )
   assert.equal(model.panes[1].label, 'result')
   assert.equal(model.panes[2].doc, file.sources.theirs)
   assert.equal(model.panes[2].label, 'theirs (branch 2)')
   const bright = (pane) => pane.dim.filter((r) => r.className === 'cm-block-focus')
     .map((r) => pane.doc.slice(r.from, r.to).trim())
-  assert.deepEqual(bright(model.panes[0]), ['@Override'], 'ours: the anchor line in HEAD')
+  // The insertion's empty ours range lights nothing on the left — HEAD has no line there — the
+  // placeholder beside the anchor carries the tint; the merge panes light the inserted line.
+  assert.deepEqual(bright(model.panes[0]), [], 'ours: anchor only, the placeholder carries the tint')
   assert.deepEqual(bright(model.panes[1]), ['class C {'], 'result: the inserted line in the merge')
   assert.deepEqual(bright(model.panes[2]), ['class C {'])
+  // The scroll line names the left pane's document: the ours coords (0-based 2, 1-based 3) — the
+  // same line HEAD's anchor sits on.
+  assert.equal(model.scrollLine, 3)
+})
+
+test('selectionModelFor: a conflicted file\'s INSERTION pads the left pane with the placeholder, alignment shared', () => {
+  // The ask of 2026-12-26, third report: the left pane is branch 1's FILE — the one that did not
+  // have the block — so where the merge spliced lines in, the area is the EMPTY PLACEHOLDER, and
+  // it must not affect alignment: the walk pads HEAD's gap until every pane's row count matches
+  // the shared grid, and the record's hint keys the pad above the anchor line (the ours coords,
+  // which walk HEAD). The placeholder carries the tint (emptyRegionTints, spacers.js); here the
+  // contract under test is that the pad EXISTS on the left pane and the rows stay shared.
+  const file = corpusFile()
+  file.changes = [{ kind: 'INSERTION', oursStart: 2, oursEnd: 2, theirsStart: 2, theirsEnd: 3, oursLines: [], theirsLines: ['class C {'] }]
+  const model = selectionModelFor({ file, entry: hunkEntryFor(file, 0) })
+  const headDoc = model.panes[0].doc
+  assert.equal(headDoc, reconstructHead(file), 'the left pane is branch 1\'s file, rebuilt')
+  assert.equal(headDoc.indexOf('class C {'), -1, 'the left pane lacks the spliced line')
+  const anchor = (model.panes[0].changes ?? []).find((r) => r.selKind === 'hunk' && r.index === 0)
+  assert.ok(anchor?.anchor, 'the empty ours range rides as an anchor: no participant line on HEAD')
+  const ordered = orderedBlockList(file)
+  const hints = changeGapHints(ordered, file.changes, { hasConflicts: true, oursDoc: headDoc, mergedResult: true })
+  const spacers = alignmentSpacers(model.panes.map((p) => p.doc), undefined, hints)
+  // The left pane CARRIES a pad: HEAD lacks the merge's lines, so the walk pads its gap with
+  // blank rows — the placeholder — where the other panes show their own.
+  assert.ok((spacers.get(0)?.size ?? 0) > 0, 'the left pane carries the placeholder pad')
+  // Alignment untouched: every pane's row count after padding matches the shared grid.
+  const rows = (i) =>
+    model.panes[i].doc.split('\n').length - 1 +
+    [...(spacers.get(i)?.values() ?? [])].reduce((a, b) => a + b, 0)
+  assert.equal(rows(0), rows(1), 'ours and result share the row count')
+  assert.equal(rows(1), rows(2), 'result and theirs share the row count')
 })
 
 test('selectionModelFor: an INSERTION whose ours anchor line is blank falls back to the line it follows', () => {
@@ -693,7 +894,7 @@ test('jumpEntries lists the changes by where they sit in the file, not by kind',
   const entries = jumpEntries(file)
   assert.deepEqual(entries.map((e) => e.selKind), ['hunk', 'block', 'hunk'],
     'hunk (line 1), block (line 4), hunk (line 6): file order beats kind priority')
-  // The per-kind index each consumer relies on (tagIndex, the dropdown, shift+wheel) is the
+  // The per-kind index each consumer relies on (tagIndex, the dropdown, alt+wheel) is the
   // position within its own kind, so reordering must not renumber it.
   assert.deepEqual(entries.map((e) => e.index), [0, 0, 1])
   // The sort's position key is internal — it must not leak into the entries.
@@ -728,6 +929,100 @@ test('snapRangeToLines finds where the record\'s lines actually sit, one line of
   assert.equal(snapRangeToLines(doc, modeled, ['e'], 1), modeled, 'e sits two lines past a 1-line window')
 })
 
+test('mergedResultDoc applies every resolution over the ours side — the merge result, not a side', () => {
+  // The ask of 2026-12-25: the writer's sources.theirs replaces every block with THEIRS SIDE's
+  // text, so the unselected result pane showed branch 2 raw — the resolutions' union missing
+  // until a block was selected. The merged document is ours with every resolution's code
+  // applied: walkFile's o1 -> r1 r2 r3 and o2 -> r4.
+  const file = walkFile()
+  const doc = mergedResultDoc(orderedBlockList(file), file.sources.ours)
+  assert.equal(doc, 'a\nb\nr1\nr2\nr3\nm1\nr4\nq1\n')
+})
+
+test('mergedResultDoc keeps the ours side at unresolved blocks and deletes an empty resolution', () => {
+  const file = walkFile()
+  // Index-parallel pairing: one resolution answers the first conflict, the second keeps its side.
+  file.resolutions = [file.resolutions[0]]
+  assert.equal(mergedResultDoc(orderedBlockList(file), file.sources.ours), 'a\nb\nr1\nr2\nr3\nm1\no2\nq1\n')
+  // A resolution whose code is the empty string is a deletion: the block's span goes away.
+  const empty = walkFile()
+  empty.resolutions[1].resolvedCode = ''
+  assert.equal(mergedResultDoc(orderedBlockList(empty), empty.sources.ours), 'a\nb\nr1\nr2\nr3\nm1\nq1\n')
+  // A code whose last line has no ending gets one, the block selection's rule: the union's last
+  // line must not merge into the line after the block.
+  const noEnd = walkFile()
+  noEnd.resolutions[0].resolvedCode = 'r1\nr2\nr3'
+  assert.equal(mergedResultDoc(orderedBlockList(noEnd), noEnd.sources.ours).split('\n')[4], 'r3')
+})
+
+test("selectionModelFor: a conflicted file's unselected result pane is the merged document", () => {
+  const file = walkFile()
+  const model = selectionModelFor({ file, entry: null, code: null })
+  const result = model.panes.find((p) => p.key === 'result')
+  const theirs = model.panes.find((p) => p.key === 'theirs')
+  assert.equal(result.doc, 'a\nb\nr1\nr2\nr3\nm1\nr4\nq1\n', 'the resolutions applied before anything is selected')
+  assert.equal(theirs.doc, file.sources.theirs, 'the theirs pane stays the raw theirs side')
+  assert.equal(theirs.doc.includes('r4'), false, 'the raw side carries neither resolution')
+  assert.equal(result.doc.includes('r4'), true)
+  // A clean file is untouched by the rule: its sources.theirs IS the merge result.
+  const clean = { ...file, conflicts: [], resolutions: [] }
+  const cleanModel = selectionModelFor({ file: clean, entry: null, code: null })
+  assert.equal(cleanModel.panes.find((p) => p.key === 'result').doc, clean.sources.theirs)
+})
+
+test('allChangesRanges merged space walks the merged document', () => {
+  const file = walkFile()
+  const ordered = orderedBlockList(file)
+  const doc = mergedResultDoc(ordered, file.sources.ours)
+  const ranges = allChangesRanges({ ordered, changes: file.changes, doc, space: 'merged' })
+  const cover = (r) => doc.slice(r.from, r.to)
+  // Blocks on their union lines: T1 spans r1 r2 r3, T2 the r4 line — the merged document's own.
+  assert.deepEqual(ranges.filter((r) => r.selKind !== 'hunk').map(cover), ['r1\nr2\nr3\n', 'r4\n'])
+  // Hunks: the record's theirs coords walk sources.ours, and the merged document is ours-based at
+  // the unresolved blocks — the delta carries them onto it, and the record's lines snap the rest.
+  // q1 sits at merged line 8 (two lines past its modeled 6 after T1's union grew by two).
+  assert.deepEqual(ranges.filter((r) => r.selKind === 'hunk').map(cover), ['q1\n', 'a\n'])
+})
+
+const lineOfOffset1 = (doc, off) => {
+  let l = 1
+  for (let i = 0; i < off; i++) if (doc[i] === '\n') l++
+  return l
+}
+
+test("selectionModelFor: a conflicted file's HUNK selection shows the merged document, focus on the hunk", () => {
+  const file = walkFile()
+  // change[0]: INSERTION of q1, theirs coords [5,6) walking sources.ours.
+  const model = selectionModelFor({ file, entry: hunkEntryFor(file, 0), code: null })
+  const result = model.panes.find((p) => p.key === 'result')
+  const theirs = model.panes.find((p) => p.key === 'theirs')
+  assert.equal(result.doc, 'a\nb\nr1\nr2\nr3\nm1\nr4\nq1\n', 'the merged document, not the raw theirs side')
+  // The focus lands on the hunk's line in the merged document: q1 sits at line 8, two lines past
+  // the record's modeled 6 after T1's union grew by two — the merged delta — and the snap confirms.
+  assert.equal(lineOfOffset1(result.doc, result.block.from), 8)
+  assert.equal(theirs.doc, file.sources.theirs, 'the theirs pane keeps sources.theirs')
+  // The clean-file path is untouched: sources.theirs IS the merge result there.
+  const clean = { ...file, conflicts: [], resolutions: [] }
+  const cleanModel = selectionModelFor({ file: clean, entry: hunkEntryFor(clean, 0), code: null })
+  assert.equal(cleanModel.panes.find((p) => p.key === 'result').doc, clean.sources.theirs)
+})
+
+test('selectionModelFor: a LEFTOVER selection shows the merged document with the ours side at the leftover', () => {
+  const file = walkFile()
+  file.leftoverBlocks = [
+    { startLine: 15, endLine: 16, outcome: 'LEFT_UNCLASSIFIED', sides: { branch1: 'q1\n', branch2: 'q1\n' } },
+  ]
+  const model = selectionModelFor({
+    file,
+    entry: { id: 'l0', kind: 'leftover', selKind: 'leftover', index: 0 },
+    code: null,
+  })
+  const result = model.panes.find((p) => p.key === 'result')
+  assert.equal(result.doc, 'a\nb\nr1\nr2\nr3\nm1\nr4\nq1\n', 'the merged document; the unresolved leftover keeps the ours side')
+  // The leftover's span in the merged document is the q1 line (the walk on the merged lengths).
+  assert.equal(lineOfOffset1(result.doc, result.block.from), 8)
+})
+
 test('wheelStep steps ONE discrete wheel event — one click, one change', () => {
   // The reviewer's mouse steps discretely (~100px per physical click); the accumulated-threshold
   // rule this replaced made every step take two clicks (the threshold sat just above a notch —
@@ -738,4 +1033,123 @@ test('wheelStep steps ONE discrete wheel event — one click, one change', () =>
   assert.equal(wheelStep(3), 1, 'a line-mode notch steps too — discrete stepping, no threshold')
   assert.equal(wheelStep(0), 0, 'a delta of none steps nothing')
   assert.equal(wheelStep(Number.NaN), 0, 'no delta, no step')
+})
+
+test('selectionModelFor: hunk entries carry the records\' gap keys per pane (hints)', () => {
+  // The mis-placed blank block of 2026-12-26: the ours side's change line (@Override) sat inside
+  // the gap the alignment walk keys from the NEXT matched line, so the block landed BELOW it. The
+  // model now carries, per pane, the 1-based lines the gaps must sit before: a short side whose
+  // lines are the longer side's TAIL puts the gap above its change (start + 1).
+  const file = {
+    filePath: 'conflicted.java',
+    sources: {
+      ours: 'package p;\n\n\t@Override\n\tpublic void checkMissed(PhoneCall call) {\n\t}\n',
+      theirs:
+        'package p;\n\n\tprivate void reloadWrapupSettings(PhoneCall call) {\n\t\treload();\n\t}\n\n\t@Override\n\tpublic void checkMissed(PhoneCall call) {\n\t}\n',
+      base: null,
+    },
+    blocks: [],
+    changes: [
+      {
+        type: 'STRUCTURAL_CHANGE',
+        oursStart: 2,
+        oursEnd: 3,
+        theirsStart: 2,
+        theirsEnd: 7,
+        oursLines: ['\t@Override'],
+        theirsLines: [
+          '\tprivate void reloadWrapupSettings(PhoneCall call) {',
+          '\t\treload();',
+          '\t}',
+          '',
+          '\t@Override',
+        ],
+      },
+    ],
+  }
+  const model = selectionModelFor({ file, entry: { selKind: 'hunk', index: 0 } })
+  assert.deepEqual(model.panes[0].hints, [3], 'the ours gap sits above its own @Override line')
+  assert.deepEqual(model.panes[1].hints, [], 'the result pane carries the lines — no gap hint')
+  assert.deepEqual(model.panes[2].hints, [], 'the theirs pane carries the lines — no gap hint')
+  // An EMPTY range names its insertion line: the gap sits before the line the position names.
+  const emptyFile = {
+    ...file,
+    changes: [
+      {
+        type: 'STRUCTURAL_CHANGE',
+        oursStart: 3,
+        oursEnd: 3,
+        theirsStart: 2,
+        theirsEnd: 3,
+        oursLines: [],
+        theirsLines: ['\t\treload();'],
+      },
+    ],
+  }
+  const emptyModel = selectionModelFor({ file: emptyFile, entry: { selKind: 'hunk', index: 0 } })
+  assert.deepEqual(emptyModel.panes[0].hints, [4], 'an empty ours range anchors its insertion line')
+  assert.deepEqual(emptyModel.panes[1].hints, [])
+  assert.deepEqual(emptyModel.panes[2].hints, [])
+})
+
+test('keyStep steps ONE Ctrl+Arrow keydown — the keyboard twin of the wheel', () => {
+  // The ask of 2026-12-25: Ctrl+Up/Down moves change to change like Alt+scroll. One keydown
+  // is one step; without Ctrl the arrow keys belong to the editor (cursor movement), so they
+  // step nothing — and no other key steps.
+  assert.equal(keyStep('ArrowDown', true), 1, 'Ctrl+Down: the next change')
+  assert.equal(keyStep('ArrowUp', true), -1, 'Ctrl+Up: the previous change')
+  assert.equal(keyStep('ArrowDown', false), 0, 'no Ctrl: the editor owns the key')
+  assert.equal(keyStep('ArrowUp', false), 0)
+  assert.equal(keyStep('Enter', true), 0, 'Ctrl+Enter steps nothing')
+  assert.equal(keyStep('a', true), 0)
+})
+
+test('selectionModelFor: a disjoint union keys the ours pane\'s gap ABOVE the annotation (hints)', () => {
+  // The mis-placed blank block of 2026-12-26, shrunk: ours' @Override (branch 1) and theirs'
+  // method (branch 2) are disjoint members at the same spot; the union keeps both with the
+  // annotation LAST. The ours pane's gap — the blank space standing in for branch 2's method —
+  // must sit ABOVE the annotation line, but the alignment walk keys the gap before the next line
+  // every pane matched, and theirs carries no annotation, so that is the line after it: the block
+  // sank below the annotation.
+  const file = {
+    filePath: 'union.java',
+    sources: {
+      ours: 'package p;\n\nclass C {\n\t@Override\n}\n',
+      theirs: 'package p;\n\nclass C {\n\tvoid m() {}\n\tvoid extra() {}\n}\n',
+      base: null,
+    },
+    conflicts: [
+      {
+        type: 'STRUCTURAL_CHANGE',
+        region: { startLine: 4, endLine: 4 },
+        sides: {
+          base: '',
+          branch1: '\t@Override',
+          branch2: '\tvoid m() {}\n\tvoid extra() {}',
+        },
+      },
+    ],
+    resolutions: [
+      {
+        type: 'STRUCTURAL_CHANGE',
+        kind: 'AUTO',
+        region: { startLine: 4, endLine: 4 },
+        resolvedCode: '\tvoid m() {}\n\tvoid extra() {}\n\t@Override',
+      },
+    ],
+    changes: [],
+  }
+  const blocks = jumpEntries(file).filter((e) => e.selKind === 'block')
+  const model = selectionModelFor({ file, entry: blocks[0], code: file.resolutions[0].resolvedCode })
+  assert.deepEqual(model.panes[0].hints, [4], 'the union puts branch 2 above ours\' @Override — the gap sits before it')
+  assert.deepEqual(model.panes[1].hints, [], 'the result pane carries every line — no gap')
+  assert.deepEqual(model.panes[2].hints, [], 'theirs\' gap sits after branch 2\'s content, where the walk puts it')
+  // End to end through the walk: without the hint the block sinks below the annotation (before
+  // `}`); with it the block sits above @Override.
+  const docs = model.panes.map((p) => p.doc)
+  const hinted = alignmentSpacers(docs, undefined, model.panes.map((p) => p.hints ?? null))
+  assert.equal(hinted.get(0)?.get(4), 2, 'the ours gap sits above the annotation line')
+  assert.equal(hinted.get(0)?.has(5), false)
+  const plain = alignmentSpacers(docs)
+  assert.equal(plain.get(0)?.get(5), 2, 'without the hint the walk keys the gap before `}`')
 })

@@ -34,8 +34,10 @@
  * (HEAD) and the merged result — because theirs IS the merge result; a conflicted file's hunk
  * selection is the two sides around the hunk, and its block selection is the three panes.</p>
  */
+import { alignmentSpacers } from './alignPanes.js'
 import { blockLabel, blocksOf } from './blocks.js'
 import { changesFor, hunkCardId, hunkLabel, silentHunkLabel } from './changes.js'
+import { spacerRowsBefore } from './spacers.js'
 
 /**
  * The side text for one side of a block, in both spellings the report has used.
@@ -133,6 +135,56 @@ export function orderedBlockList(file) {
 }
 
 /**
+ * The gap keys the CONFLICT records know for the ours pane: a block whose two sides are disjoint
+ * members at the same spot (KEEP_BOTH's "same spot, disjoint changes") carries its union's own
+ * order in the resolved code, and that order says where the OTHER side's blank space stands
+ * relative to ours' lines. Branch 2's content ABOVE branch 1's — the union keeping both members
+ * with the annotation last — puts the blank space standing in for branch 2's content ABOVE the
+ * region's ours-side line, not after it: the alignment walk keys a gap before the next line every
+ * pane matched, and theirs carrying no annotation means that line is the one after it, so the
+ * block sank below the annotation (the mis-placed blank block reported 2026-12-26). The reverse
+ * order keys nothing: theirs' gap then sits after branch 2's content, where the walk puts it.
+ *
+ * @param {Array<object>} ordered the file's orderedBlockList
+ * @param {(k: number) => number|null} oursLineOf the block's index → the 1-based line its ours
+ *   side starts at in the ours pane's document (null when the walk did not place it)
+ * @returns {Array<number>} the 1-based lines the ours pane's gaps must sit before
+ */
+function unionOrderHints(ordered, oursLineOf) {
+  const hints = []
+  const firstLine = (text) => {
+    for (const line of String(text ?? '').split('\n')) {
+      if (line.trim() !== '') return line.trim()
+    }
+    return ''
+  }
+  for (let k = 0; k < ordered.length; k++) {
+    const e = ordered[k]
+    if (e.kind !== 'block' && e.kind !== 'leftover') continue
+    const isBlock = e.kind === 'block'
+    const first = isBlock ? (e.block?.entries?.[0] ?? null) : e.leftover
+    const sides = isBlock
+      ? (first?.conflict?.sides ?? first?.resolution?.sides ?? null)
+      : (first?.sides ?? null)
+    const code =
+      typeof first?.resolution?.resolvedCode === 'string'
+        ? first.resolution.resolvedCode
+        : typeof first?.resolvedCode === 'string'
+          ? first.resolvedCode
+          : ''
+    const b1 = firstLine(sides?.branch1)
+    const b2 = firstLine(sides?.branch2)
+    if (!b1 || !b2 || !code) continue
+    const b1At = code.indexOf(b1)
+    const b2At = code.indexOf(b2)
+    if (b1At < 0 || b2At < 0 || b2At >= b1At) continue
+    const line = oursLineOf(k)
+    if (Number.isInteger(line) && line > 0) hints.push(line)
+  }
+  return hints
+}
+
+/**
  * The offset walk: where each ordered block's side sits in ONE pane's document, 0-based.
  *
  * <p>`docStart(k) = (region.startLine - 1) - sum over j<k of (wtLen_j - len_j)`, the worktree
@@ -155,15 +207,136 @@ export function blockDocStarts(ordered, paneKind, selectedIndex = -1, codeLines 
       : paneKind === 'result'
         ? (j === selectedIndex ? codeLines : ordered[j].oursLen)
         : ordered[j].oursLen
+  return blockStartsWithLengths(ordered, lenOf)
+}
+
+/**
+ * The walk itself, on per-block lengths instead of a pane kind: where each ordered block starts,
+ * the worktree line walked back by what every earlier block costs HERE (`lenAt`). Every pane is
+ * this walk with its own lengths — a side pane the side text's lines, the result pane the spliced
+ * code's — and so is the merged result document ({@link mergedResultDoc}): resolved blocks carry
+ * their resolution's code, the others the theirs side.
+ *
+ * @param {Array<object>} ordered the file's orderedBlockList
+ * @param {(j: number) => number} lenAt the lines block j occupies in the document walked
+ * @returns {Array<number|null>} one 0-based start line per ordered block, null when unlocated
+ */
+function blockStartsWithLengths(ordered, lenAt) {
   const starts = []
   let shift = 0
   for (let k = 0; k < ordered.length; k++) {
     const region = ordered[k].region
     const located = Number.isInteger(region?.startLine) && region.startLine >= 1
     starts.push(located ? region.startLine - 1 - shift : null)
-    if (located && Number.isInteger(region.endLine)) shift += ordered[k].wtLen - lenOf(k)
+    if (located && Number.isInteger(region.endLine)) shift += ordered[k].wtLen - lenAt(k)
   }
   return starts
+}
+
+/**
+ * The lines each ordered block occupies in the MERGED result document: the resolution's code's
+ * line count at a resolved block, the OURS side's length elsewhere. The one length list the
+ * merged document's walk and its decoration ranges share, so a block's start and its span never
+ * disagree ({@link mergedResultDoc}, {@link allChangesRanges}' `merged` space).
+ *
+ * @param {Array<object>} ordered the file's orderedBlockList
+ * @returns {number[]} one line count per ordered block
+ */
+function mergedLengthsOf(ordered) {
+  const list = Array.isArray(ordered) ? ordered : []
+  const codes = mergedBlockCodes(list)
+  // `!= null`, not a truthiness test: a resolution whose code is the EMPTY STRING is a deletion
+  // resolution — zero lines in the merged document, not "unresolved, keep the ours side".
+  return list.map((e, j) => (codes[j] != null ? textLineCount(codes[j]) : e?.oursLen ?? 0))
+}
+
+/**
+ * Each ordered block's code in the MERGED result document: the block's first resolution's
+ * resolved code in LF space, or `null` when the block carries none (unresolved, a leftover, or a
+ * resolution without code) — those blocks keep the theirs side in the merged document, exactly
+ * where {@link mergedResultDoc} leaves them.
+ *
+ * @param {Array<object>} ordered the file's orderedBlockList
+ * @returns {Array<string|null>} one code (or null) per ordered block
+ */
+export function mergedBlockCodes(ordered) {
+  const list = Array.isArray(ordered) ? ordered : []
+  return list.map((e) => {
+    const code = e?.block?.entries?.[0]?.resolution?.resolvedCode
+    return typeof code === 'string' ? code.replace(/\r\n/g, '\n').replace(/\r/g, '\n') : null
+  })
+}
+
+/**
+ * The character range one ordered block's span occupies in the MERGED document — the merged
+ * sibling of {@link blockRangeFor}: the walk on the merged lengths ({@link mergedLengthsOf}), so
+ * a resolved block spans its resolution's code and an unresolved one the ours side, exactly where
+ * {@link mergedResultDoc} put them. `null` when the block is unlocated or the document is absent.
+ *
+ * @param {Array<object>} ordered the file's orderedBlockList
+ * @param {number} k the ordered block's index
+ * @param {string|null|undefined} doc the merged document
+ * @returns {{from: number, to: number}|null}
+ */
+export function mergedRangeFor(ordered, k, doc) {
+  const list = Array.isArray(ordered) ? ordered : []
+  const lengths = mergedLengthsOf(list)
+  const starts = blockStartsWithLengths(list, (j) => lengths[j])
+  const start = starts[k]
+  if (!Number.isInteger(start) || typeof doc !== 'string') return null
+  return lineSpanRange(doc, start, start + lengths[k])
+}
+
+/**
+ * The merged result document of a conflicted file: `sources.ours` with every RESOLVED block's
+ * ours-side span replaced by its resolution's code — the union the merge actually produced.
+ *
+ * <p>WHY (the ask of 2026-12-25): the writer's `sources.theirs` is the whole file with every
+ * conflict block replaced by THEIRS SIDE's text (MergeConflictResolver's WholeSources contract),
+ * so an unselected review pane built on it shows branch 2 raw — a KEEP_BOTH union's `@Override`
+ * (branch 1's line, kept by the resolution) was MISSING from the result pane until the block was
+ * selected, because only the block selection splices the resolved code. The merge result is not a
+ * side: it is the sides' resolution applied, and the report carries every piece of it (the block
+ * regions, the sides' spans, each resolution's code).</p>
+ *
+ * <p>OUR BASIS, NOT THEIRS' (the consistency rule): the block selection's result pane is
+ * `sources.ours` with the selected block's code spliced over the block's OURS-side span, so an
+ * ours-based merged document is the block selection's document with every block's resolution
+ * applied — the unselected view and the selected view agree line for line at the selected block,
+ * blank lines included (a theirs-based walk would carry theirs' post-block context and separate
+ * the union's annotation from its declaration by a line the selection's view does not have).
+ * Unresolved blocks keep the ours side: at a spot nothing resolved, the result is branch 1 until
+ * a reviewer resolves it, the same text the ours pane shows there.</p>
+ *
+ * <p>The splice replaces WHOLE lines and a code whose last line has no ending gets one here, the
+ * same rule the block selection's splice applies: without it the code's last line merges into the
+ * line after the block. Positions come from the offset walk on the merged lengths
+ * ({@link blockStartsWithLengths}): a resolved block costs `codeLines` where ours carried
+ * `oursLen`, and every later block's start moves by the difference.</p>
+ *
+ * @param {Array<object>} ordered the file's orderedBlockList
+ * @param {string|null|undefined} oursWhole the LF-normalised sources.ours
+ * @returns {string|null} the merged document, or null without an ours document to walk
+ */
+export function mergedResultDoc(ordered, oursWhole) {
+  if (typeof oursWhole !== 'string' || oursWhole.length === 0) return null
+  const list = Array.isArray(ordered) ? ordered : []
+  const lengths = mergedLengthsOf(list)
+  const starts = blockStartsWithLengths(list, (j) => lengths[j])
+  const codes = mergedBlockCodes(list)
+  let doc = oursWhole
+  for (let k = 0; k < list.length; k++) {
+    const code = codes[k]
+    const start = starts[k]
+    if (code == null || !Number.isInteger(start)) continue
+    // The span the block occupies in the document SO FAR: before its own splice that is the
+    // ours side's length (what the walk's start was walked against for the blocks after it).
+    const from = lineSpanRange(doc, start, start + list[k].oursLen)
+    if (!from) continue
+    const spliced = code.length > 0 && !code.endsWith('\n') ? `${code}\n` : code
+    doc = spliceResult(doc, from.from, from.to, spliced)
+  }
+  return doc
 }
 
 /**
@@ -213,6 +386,124 @@ export function hunkTheirsDelta(ordered, start) {
     if (s + entry.oursLen <= start) delta += entry.theirsLen - entry.oursLen
   }
   return delta
+}
+
+/**
+ * The merged document's hunk delta: what every ordered block lying before `start` (same
+ * ours-space test as {@link hunkTheirsDelta}) gained or lost against the OURS side in the MERGED
+ * document — a resolved block's code lines instead of the ours side's. A change record's theirs
+ * coords walk `sources.ours`, and the merged document IS ours-based at the unresolved blocks, so
+ * this delta alone carries the record onto it: no theirs-side walk to add.
+ *
+ * @param {Array<object>} ordered the file's orderedBlockList
+ * @param {number} start the position in ours-space the delta is measured from
+ * @returns {number}
+ */
+export function mergedExtraDelta(ordered, start) {
+  if (!Number.isInteger(start) || start < 0) return 0
+  const oursStarts = blockDocStarts(ordered, 'ours')
+  const lengths = mergedLengthsOf(ordered)
+  let delta = 0
+  for (const [j, entry] of ordered.entries()) {
+    const s = oursStarts[j]
+    if (!Number.isInteger(s)) continue
+    if (s + entry.oursLen <= start) delta += (lengths[j] ?? entry.oursLen) - entry.oursLen
+  }
+  return delta
+}
+
+/**
+ * The 1-based lines each pane's gaps must sit BEFORE, from the change records' own knowledge —
+ * ONE construction every selection branch (block, leftover, hunk) uses, so the spacer map is a
+ * function of the documents and the records alone. It does not move when the selection moves
+ * between two changes that share their documents, and those jumps repaint in place instead of
+ * re-creating every editor (the ask of 2026-12-26, the stability report: the branches used to
+ * key their gaps differently — the block branch alone over the blocks' union order, the hunk
+ * branch over its own records walk with the SELECTED change's deltas carried across every
+ * change — so the maps differed and every such jump was a rebuild).
+ *
+ * <p>Per pane, in the pane's OWN document's line space: the ours pane (HEAD — the rebuilt branch
+ * 1 file on a conflicted one, sources.ours on a clean one which IS HEAD — walked by the record's
+ * OURS coords), the result pane (the merged document when `mergedResult`:
+ * the theirs coords across each change's own {@link mergedExtraDelta}; otherwise the theirs
+ * coords as they stand — a clean file's result IS sources.theirs), the theirs pane
+ * (sources.theirs: the theirs coords across each change's own {@link hunkTheirsDelta}). A pure
+ * insertion/deletion's empty side keys its anchor line (start + 1); the short side of a ragged
+ * replacement keys its tail/prefix fact (the blank block's side); the union order over the
+ * blocks' own ranges keys the ours pane's gaps (disjoint sides at the same spot — see
+ * {@link unionOrderHints}). Each change's deltas are measured across the blocks lying before
+ * THAT change — the old code carried the selected change's delta across every change's keys,
+ * so the other hunks' keys named lines their pane's document does not have them at.</p>
+ *
+ * @param {Array<object>} ordered the file's orderedBlockList
+ * @param {Array<object>} changes the file's change records
+ * @param {{ hasConflicts: boolean, oursDoc: string|null|undefined, mergedResult: boolean }} options
+ * @returns {Array<Array<number>>} the three panes' hint lists
+ */
+export function changeGapHints(ordered, changes, { hasConflicts, oursDoc, mergedResult }) {
+  const hintLists = [[], [], []]
+  const list = Array.isArray(changes) ? changes : []
+  const ord = Array.isArray(ordered) ? ordered : []
+  for (const c of list) {
+    const tDelta = hasConflicts ? hunkTheirsDelta(ord, c.theirsStart) : 0
+    const rDelta = mergedResult ? mergedExtraDelta(ord, c.theirsStart) : tDelta
+    // The ours pane's document is HEAD in EVERY case — the rebuilt branch 1 file on a conflicted
+    // one, sources.ours on a clean one (which IS HEAD there) — and the record's OURS coords walk
+    // HEAD, so the ours pane's keys are the ours coords on both.
+    const oStart = Number.isInteger(c.oursStart) ? c.oursStart : -1
+    const oEnd = Number.isInteger(c.oursEnd) ? c.oursEnd : -1
+    const rStart = Number.isInteger(c.theirsStart) ? c.theirsStart + rDelta : -1
+    const rEnd = Number.isInteger(c.theirsEnd) ? c.theirsEnd + rDelta : -1
+    const tStart = Number.isInteger(c.theirsStart) ? c.theirsStart + tDelta : -1
+    const tEnd = Number.isInteger(c.theirsEnd) ? c.theirsEnd + tDelta : -1
+    const oursLen = Number.isInteger(c.oursStart) && Number.isInteger(c.oursEnd) ? c.oursEnd - c.oursStart : -1
+    const theirsLen =
+      Number.isInteger(c.theirsStart) && Number.isInteger(c.theirsEnd) ? c.theirsEnd - c.theirsStart : -1
+    let shortSide = null
+    let fact = null
+    if (oursLen >= 0 && theirsLen >= 0 && oursLen !== theirsLen) {
+      const ourLines = Array.isArray(c.oursLines) ? c.oursLines : []
+      const theirLines = Array.isArray(c.theirsLines) ? c.theirsLines : []
+      const shortList = oursLen < theirsLen ? ourLines : theirLines
+      const longList = oursLen < theirsLen ? theirLines : ourLines
+      const lo = Math.min(shortList.length, longList.length)
+      const hi = Math.max(shortList.length, longList.length)
+      if (lo > 0 && lo < hi) {
+        const isTail = shortList.every((line, k) => line === longList[longList.length - lo + k])
+        const isPrefix = shortList.every((line, k) => line === longList[k])
+        fact = isTail ? 'tail' : isPrefix ? 'prefix' : null
+      }
+      if (fact) shortSide = oursLen < theirsLen ? 0 : 2
+    }
+    const hint = (start, end, paneIdx) => {
+      if (start < 0 || end < 0) return
+      if (start === end) {
+        hintLists[paneIdx].push(start + 1)
+        return
+      }
+      if (shortSide !== paneIdx || fact == null) return
+      hintLists[paneIdx].push(fact === 'tail' ? start + 1 : end + 1)
+    }
+    hint(oStart, oEnd, 0)
+    hint(rStart, rEnd, 1)
+    hint(tStart, tEnd, 2)
+  }
+  // The union order over the blocks' own ranges, read off the ours pane's document — HEAD on a
+  // conflicted file, where each block's ours-walk position shifts across the changes lying
+  // before it (headLineDelta, the shift the 'head' space applies); sources.ours on a clean one,
+  // where no blocks stand. Every branch's ours-pane hints are the same list over the same doc.
+  const blockStarts = ord.length ? blockDocStarts(ord, 'ours') : null
+  hintLists[0].push(
+    ...unionOrderHints(ord, (kk) => {
+      if (!oursDoc || !blockStarts) return null
+      const s = blockStarts[kk]
+      if (!Number.isInteger(s)) return null
+      const at = hasConflicts ? s + headLineDelta(list, s) : s
+      const r = lineSpanRange(oursDoc, at, at + ord[kk].oursLen)
+      return r ? lineOfOffset(oursDoc, r.from) : null
+    }),
+  )
+  return hintLists
 }
 
 /**
@@ -284,11 +575,13 @@ export function snapRangeToLines(doc, modeled, lines, window = 80) {
  * each theirs range with its ours lines. Descending order is what keeps every earlier
  * coordinate valid while the later splices move it.</p>
  *
- * <p>This is what gives a conflicted file's hunk selection a real ours pane — branch 1's actual
- * content, with the change's ours-side coords reading directly in it. The line numbers then
- * differ from the merge-side panes by exactly the silent merges' drift, and each pane scrolls to
- * its own document's line for the same logical change: the three editors show actual content,
- * the way the IDE's merge view does.</p>
+ * <p>This is the left pane's document on a conflicted file, in EVERY selection and the
+ * unselected view alike (the ask of 2026-12-26, third report: the left pane is branch 1's file —
+ * the one that did not have the block — and where the merge spliced lines in, the area is the
+ * empty placeholder the alignment walk pads, tinted by whether the change is the selection).
+ * HEAD-everywhere is what keeps the stability promise too: the document does not move under the
+ * selection, so marked lines never trade places between selections and the editors repaint in
+ * place instead of re-creating. A clean file's `sources.ours` IS HEAD and needs no rebuild.</p>
  *
  * @param {object|null} file the report's file
  * @returns {string|null} HEAD's text with LF line endings, or null when no whole source carries
@@ -448,6 +741,17 @@ export function allChangesRanges({ ordered, changes, doc, space, codeLines = 0, 
       const range = blockRangeFor(ordered, k, 'theirs', doc)
       if (range) out.push({ ...range, className: 'cm-change-focus', ...tagOf(k) })
     }
+  } else if (space === 'merged') {
+    // The merged result document (mergedResultDoc): a resolved block spans its resolution's code,
+    // the others the theirs side — the walk on those lengths is the document's own.
+    const lengths = mergedLengthsOf(ordered)
+    const starts = blockStartsWithLengths(ordered, (j) => lengths[j])
+    for (let k = 0; k < ordered.length; k++) {
+      const s = starts[k]
+      if (!Number.isInteger(s)) continue
+      const range = lineSpanRange(doc, s, s + lengths[k])
+      if (range) out.push({ ...range, className: 'cm-change-focus', ...tagOf(k) })
+    }
   } else {
     // 'ours' and 'head' share the ours-side walk; HEAD shifts every block across the changes
     // lying before it.
@@ -473,6 +777,13 @@ export function allChangesRanges({ ordered, changes, doc, space, codeLines = 0, 
       const delta = hunkTheirsDelta(ordered, c?.theirsStart)
       start = Number.isInteger(c?.theirsStart) ? c.theirsStart + delta : null
       end = Number.isInteger(c?.theirsEnd) ? c.theirsEnd + delta : null
+    } else if (space === 'merged') {
+      // The merged document is ours-based at unresolved blocks and code-based at resolved ones:
+      // the record's theirs coords (which walk sources.ours) plus what every earlier resolved
+      // block gained or lost against the ours side. The record's own lines snap the rest.
+      const delta = mergedExtraDelta(ordered, c?.theirsStart)
+      start = Number.isInteger(c?.theirsStart) ? c.theirsStart + delta : null
+      end = Number.isInteger(c?.theirsEnd) ? c.theirsEnd + delta : null
     } else {
       // result: ours-space lines, shifted across the splice when the hunk lies after it.
       const starts = blockDocStarts(ordered, 'ours')
@@ -486,10 +797,28 @@ export function allChangesRanges({ ordered, changes, doc, space, codeLines = 0, 
         if (Number.isInteger(end) && end >= selStart + selLen) end += shift
       }
     }
+    // An EMPTY range is a position, not a participant (the ask of 2026-12-26, second report): the
+    // side that carries no lines of the change must not mark its anchor line as one — but the
+    // blank block standing in for the OTHER side's content must stay discernible as part of the
+    // change (the ask of 2026-12-26, third report: an uncoloured block read as plain padding). So
+    // the range rides along TAGGED `anchor`: emptyRegionTints paints its widget carrying the tint
+    // and strips it from the line list, and the dimming complement's keep spares nothing — the
+    // anchor line stays dimmed like the source around it.
+    if (Number.isInteger(start) && Number.isInteger(end) && start === end) {
+      const anchor = anchorRange(doc, { start, end })
+      if (anchor) {
+        out.push({ ...anchor, className: 'cm-change-focus', selKind: 'hunk', index: i, anchor: true })
+      }
+      continue
+    }
     // 'theirs' walks sources.theirs, whose lines the block deltas only MODEL (snapRangeToLines):
     // snap the range to the record's own lines there. The other spaces walk the document their
     // coords were computed in, so their modeled range stands.
-    const range = snapRangeToLines(doc, anchorRange(doc, { start, end }), space === 'theirs' ? c?.theirsLines : null)
+    const range = snapRangeToLines(
+      doc,
+      anchorRange(doc, { start, end }),
+      space === 'theirs' || space === 'merged' ? c?.theirsLines : null,
+    )
     if (range) out.push({ ...range, className: 'cm-change-focus', selKind: 'hunk', index: i })
   }
   return out.length ? out : null
@@ -542,7 +871,7 @@ export function tagIndex(file, tag) {
 }
 
 /**
- * The direction ONE shift+wheel event steps the selection through the file's changes: the sign
+ * The direction ONE alt+wheel event steps the selection through the file's changes: the sign
  * of its delta — `+1` (down, the next change), `-1` (up, the previous one), `0` for a delta of
  * none. ONE EVENT IS ONE STEP: a discrete mouse steps ~100px per physical click, and the
  * accumulated threshold that came before (120px) sat just above a notch, so every step took two
@@ -559,6 +888,28 @@ export function wheelStep(deltaY) {
   return deltaY > 0 ? 1 : -1
 }
 
+/**
+ * The direction ONE Ctrl+Arrow keydown steps the selection through the file's changes — the
+ * keyboard twin of {@link wheelStep} (asked 2026-12-25): ArrowDown is the next change (+1),
+ * ArrowUp the previous one (-1), and any key without Ctrl is no step (0) — the cursor's own
+ * keys stay the editor's. ONE KEYDOWN IS ONE STEP, the wheel's rule: the page does not
+ * accumulate, and the gesture owns the keys while Ctrl+Arrow is held — the page's listener runs
+ * in capture and stops the event there, so the editor's key handling never sees it (CodeMirror
+ * binds neither arrow on Windows/Linux; the capture also beats any platform default). Pure, so
+ * the gesture rule is assertable headless; the wiring that calls it lives in the page
+ * (index.jsx).
+ *
+ * @param {string} key one keydown event's key — 'ArrowUp' / 'ArrowDown' / anything else
+ * @param {boolean} ctrlKey whether the event carried Ctrl
+ * @returns {-1|0|1}
+ */
+export function keyStep(key, ctrlKey) {
+  if (!ctrlKey) return 0
+  if (key === 'ArrowDown') return 1
+  if (key === 'ArrowUp') return -1
+  return 0
+}
+
 /** The 1-based line an offset sits on — the scroll target when a region names no lines. */
 function lineOfOffset(doc, offset) {
   let line = 1
@@ -567,6 +918,51 @@ function lineOfOffset(doc, offset) {
     if (doc[i] === '\n') line++
   }
   return line
+}
+
+/**
+ * The selection jump's target as a ROW of the shared alignment grid — `{ row, height }`, or
+ * `null` when no pane carries the change's lines.
+ *
+ * <p>WHY A ROW AND NOT A LINE (the ask of 2026-12-25): alignmentSpacers puts every common anchor
+ * at the same row in every pane, so the change region — the gap between two anchors — occupies the
+ * SAME rows in all of them. A line target cannot express that: a pure insertion or deletion has an
+ * EMPTY focus on one side, and that side's anchor line (anchorRange) sits at or BELOW the region,
+ * so its row would land the viewport past the block (measured on the live report: the insertion at
+ * ours 410 scrolled ours to row 427 while result/theirs landed on row 410 — a 17-row spread, up to
+ * 169 on a whole-file insertion).</p>
+ *
+ * <p>THE REGION'S TOP IS THE TOPMOST FOCUS START. The side the change lives in starts its focus at
+ * the region's top row; the empty side's anchor is the line AFTER the gap, at or below the region's
+ * bottom — so the MINIMUM focus-start row across the panes is the region top. (A blank anchor line
+ * falls back to the line the insertion follows, one row above the region — the min still lands on
+ * that content line, which is what the legacy jump asked for.) `height` is the tallest side's line
+ * count — the rows the region spans, for the jump's center decision.</p>
+ *
+ * @param {Array<{doc?: string|null, block?: {from: number, to: number}|null}>} panes the set's
+ *        panes in order, each with its document and focus range
+ * @returns {{row: number, height: number}|null}
+ */
+function alignedScrollRegion(panes) {
+  const list = Array.isArray(panes) ? panes : []
+  const docs = list.map((p) => p?.doc ?? '')
+  if (docs.length < 2) return null
+  // The same gap keys the mounts render with: a hint re-key moves the region's rows too, so the
+  // jump lands on the block's top row instead of the line beside a mis-placed one.
+  const maps = alignmentSpacers(docs, undefined, list.map((p) => p?.hints ?? null))
+  let row = null
+  let height = 1
+  for (let i = 0; i < panes.length; i++) {
+    const block = panes[i]?.block
+    if (!block || !Number.isInteger(block.from) || !Number.isInteger(block.to) || block.to <= block.from) continue
+    const doc = panes[i].doc ?? ''
+    const fromLine = lineOfOffset(doc, block.from)
+    const toLine = lineOfOffset(doc, Math.max(block.from, block.to - 1))
+    const candidate = (fromLine - 1) + spacerRowsBefore(maps.get(i), fromLine)
+    row = row == null ? candidate : Math.min(row, candidate)
+    height = Math.max(height, toLine - fromLine + 1)
+  }
+  return row == null ? null : { row, height }
 }
 
 /** A region's start line when it is one, `null` otherwise. */
@@ -709,6 +1105,10 @@ export function hunkEntryFor(file, index) {
  * and every leftover is "needs a human". A block with several conflicts is easy only when every
  * one of them is: the dropdown marks the work, not the majority of it.</p>
  *
+ * <p>Every label leads with its ordinal — `3/9` — its place in the list as displayed (file order,
+ * {@link numbered}): the reviewer knows where in the process they are, and the number is what
+ * they cite when reporting a problem with one change (the ask of 2026-12-26, jump-list report).</p>
+ *
  * @param {object|null|undefined} file one entry of the report's `files`
  * @returns {Array<{id: string, label: string, difficulty: 'easy'|'manual', kind: 'conflict'|'leftover'|'change', selKind: 'block'|'leftover'|'hunk', index: number}>}
  */
@@ -724,6 +1124,22 @@ function byPosition(entries) {
   return [...entries]
     .sort((a, b) => (a.pos ?? Infinity) - (b.pos ?? Infinity))
     .map(({ pos, ...entry }) => entry)
+}
+
+/**
+ * The ordinal in every title (the ask of 2026-12-26, jump-list report: "titles of each change
+ * must contain 1/3 2/3 etc so I know where I am in the process. also then I have number to report
+ * what part has issues"). Each label leads with its place in the list — `3/9` — counted over the
+ * list AS THE DROPDOWN SHOWS IT (file order, {@link byPosition}), so the number a reviewer cites
+ * is the number they see. Applied after the sort: the ordinal is the displayed position, not the
+ * build order, and not the per-kind `index` (which each consumer keeps as its own).
+ *
+ * @param {Array<object>} entries the entries in display order
+ * @returns {Array<object>} the same entries with the ordinal prefixed to their label
+ */
+function numbered(entries) {
+  const total = entries.length
+  return entries.map((entry, i) => ({ ...entry, label: `${i + 1}/${total} · ${entry.label}` }))
 }
 
 export function jumpEntries(file) {
@@ -744,7 +1160,7 @@ export function jumpEntries(file) {
         pos: Number.isInteger(change?.oursStart) ? change.oursStart : Infinity,
       })
     }
-    return byPosition(entries)
+    return numbered(byPosition(entries))
   }
   for (const block of blocks) {
     const kinds = block.entries.map((entry) => entry.resolution?.kind)
@@ -791,7 +1207,7 @@ export function jumpEntries(file) {
         : Number.isInteger(change?.theirsStart) ? change.theirsStart : Infinity,
     })
   }
-  return byPosition(entries)
+  return numbered(byPosition(entries))
 }
 
 /**
@@ -802,23 +1218,38 @@ export function jumpEntries(file) {
  * <p><b>Block selection</b> (conflicted file): the three panes — the whole sources with the
  * block's side walked to in each ({@link blockRangeFor}), the result the whole ours file with the
  * block's CURRENT code spliced over it — plus each pane's own scroll line. <b>Leftover
- * selection</b>: the same three panes, result and theirs both carrying the merge document walked
- * to the leftover's region. <b>Hunk selection</b>: three panes dimmed around the hunk's own
- * ranges — an empty range anchors its line ({@link lineSpanRange}), falling back to the line it
- * follows when the named one is blank. A hunk's record walks TWO documents: the ours-side range
- * reads in branch 1's file and the theirs-side range in the merge reconstruction. A clean-merged
- * file's `sources.ours` IS HEAD, so both ranges read directly in the panes; on a conflicted file
- * the ours pane's real document is HEAD, rebuilt from the records ({@link reconstructHead}), so
- * the silent merge's before/after is visible — ours without what the merge added, the
- * merge-side panes with it — and the panes' line numbers differ by exactly that drift, each pane
- * scrolling to its own line for the same change. Without whole sources there is nothing to dim
- * against and no documents to show: the panes are empty and the strip carries the change (the
- * fallback contract), except a block or leftover selection, which keeps the sides'-text fallback
- * exactly as before. With no selection at all and sources present, the full sources show
- * UNDIMMED (a clean file git merged with nothing to select).</p>
+ * selection</b>: the same three panes, the result carrying the MERGED document ({@link
+ * mergedResultDoc}) walked to the leftover's region and theirs carrying sources.theirs. <b>Hunk
+ * selection</b>: three panes dimmed around the hunk's own ranges — an empty range anchors its
+ * line ({@link lineSpanRange}), falling back to the line it follows when the named one is blank,
+ * but leaves the anchor line itself unmarked: the side carrying no lines of the change has no
+ * participant, so its focus range shrinks to zero length at the anchor and the anchor line stays
+ * ordinary source — dimmed like the context around it — while the blank block beside it carries
+ * the change's tint, so the gap still reads as part of the change (the asks of 2026-12-26, second
+ * and third reports); on a conflicted file the result pane is the merged document and the hunk's
+ * range walks it the same way. A hunk's record walks TWO documents: the ours-side range reads in
+ * branch 1's file and the theirs-side range in the merge reconstruction, whose coords walk
+ * `sources.ours`. The ours pane is branch 1's FILE — the rebuilt HEAD on a conflicted one,
+ * `sources.ours` on a clean one which IS HEAD — in the unselected, block, leftover AND hunk
+ * views alike (the ask of 2026-12-26, third report: the left pane is the file that did NOT have
+ * the block; its area is the empty placeholder, and the placeholder must not affect alignment —
+ * the walk pads HEAD's gap with the tinted blank block, the shared rows untouched).
+ * HEAD-everywhere is also the stability ask's shape (the first report): the document does not
+ * move between selections, so marked lines never trade places and a selection change between two
+ * changes that share their documents is a marker-only repaint, never a re-creation. The panes'
+ * line numbers differ by exactly the blocks' drift, each pane scrolling to its own document's
+ * line for the same change. Without whole sources there is nothing to dim against and no documents to
+ * show: the panes are empty and the strip carries the change (the fallback contract), except a
+ * block or leftover selection, which keeps the sides'-text fallback exactly as before. With no
+ * selection at all and sources present, the full sources show
+ * UNDIMMED (a clean file git merged with nothing to select) — and a CONFLICTED file's result
+ * pane shows the MERGED document ({@link mergedResultDoc}: the ours side with every resolution's
+ * code applied — the block selection's own basis), not the raw theirs side the writer emits, so a
+ * resolution's union is visible before anything is selected.</p>
  *
  * @param {{ file?: object|null, entry?: object|null, code?: string|null }} options
  * @returns {{ fallback: boolean, twoPane: boolean, scrollLine: number|null,
+ *   scrollRow: number|null, scrollRowHeight: number|null,
  *   panes: Array<{key: 'ours'|'result'|'theirs', label: string, doc: string,
  *                 block: {from: number, to: number}|null,
  *                 dim: Array<{from: number, to: number, className: string}>|null,
@@ -838,8 +1269,19 @@ export function selectionModelFor({ file, entry, code } = {}) {
     typeof text === 'string' ? text.replace(/\r\n/g, '\n').replace(/\r/g, '\n') : text
   const oursWhole = hasSources && typeof sources.ours === 'string' ? asLF(sources.ours) : null
   const theirsWhole = hasSources && typeof sources.theirs === 'string' ? asLF(sources.theirs) : null
+  // The left pane is branch 1's FILE (the ask of 2026-12-26, third report: "left pane is file
+  // that did not have that code block ... that area ... should have been empty placeholder and
+  // it should not affect alignment at all"): on a conflicted file that is the rebuilt HEAD
+  // ({@link reconstructHead}). The working file carries the silent merges' spliced lines, and
+  // showing them on the left reads as branch 1 having had the text; HEAD lacks them, the
+  // alignment walk pads the gap with the tinted placeholder, and the shared rows stay shared.
+  // HEAD-EVERYWHERE is also the stability ask's shape: the document does not move between
+  // selections (unselected, block, leftover, hunk alike), so marked lines never trade places.
+  // On a clean file sources.ours IS HEAD and stands as it is.
+  const headWhole = hasConflicts ? reconstructHead(file) : null
+  const oursDoc = headWhole ?? oursWhole
 
-  const pane = (key, label, doc, block, changes = null) => {
+  const pane = (key, label, doc, block, changes = null, hints = null) => {
     // One line-ending space per pane: the focus offsets arrive in normalised ("\n") space
     // (lineSpanRange normalises), so the dim complement and the scroll line must be measured in
     // the same space — measuring them against a CRLF document puts dim ranges over the focused
@@ -851,15 +1293,32 @@ export function selectionModelFor({ file, entry, code } = {}) {
       doc: lf,
       block: block ?? null,
       // The dimmed complement EXCLUDES every change (the `keep` ranges): the toggle dims the
-      // noise around the changes, and the changes themselves stay visible under their tint.
+      // noise around the changes, and the changes themselves stay visible under their tint. An
+      // ANCHOR triple is excluded from keep too: its line is not a participant (2026-12-26,
+      // second report), so it stays dimmed like the source around it — its tint rides the blank
+      // block beside it instead (emptyRegionTints), not the line.
       dim:
         typeof doc === 'string' && doc.length > 0 && block
-          ? dimRanges(lf, block.from, block.to, Array.isArray(changes) ? changes : [])
+          ? dimRanges(
+              lf,
+              block.from,
+              block.to,
+              (Array.isArray(changes) ? changes : []).filter((r) => !r?.anchor),
+            )
           : null,
       // Every change in the file as decoration ranges in THIS pane's document, tagged with the
       // change's identity (selKind + ref/index): the toggle's off-state decoration carries them,
       // its on-state carries them over the dimmed background, and a click inside one selects it.
       changes: Array.isArray(changes) ? changes : null,
+      // The 1-based lines this pane's gaps must sit BEFORE, from the records' own knowledge of
+      // where the blank space stands: every selection branch keys them with the ONE
+      // {@link changeGapHints} construction — the blocks' union order plus the change records'
+      // knowledge of every gap — so the map is a function of the documents and the records alone
+      // and does not move when the selection moves between changes that share their documents
+      // (the ask of 2026-12-26, the stability report). The unselected view leaves it null and
+      // the alignment walk keys its gaps alone. alignmentSpacers re-keys a gap only when the line
+      // falls inside that gap's segment.
+      hints: Array.isArray(hints) ? hints : null,
       // The line THIS pane scrolls to when the selection changes: the start of its own focus
       // range, 1-based. The panes' documents differ, so their focus lines differ — one shared
       // scroll line would put some pane's top on the wrong line (Task-6, bug 3).
@@ -875,15 +1334,24 @@ export function selectionModelFor({ file, entry, code } = {}) {
     // changes shape, only the layout selector rearranges it. With no selection there is no region
     // to light; on a clean-merged file the result and theirs are the one merge document.
     const ordered = orderedBlockList(file)
+    // A CONFLICTED file's result pane is the MERGED document, not sources.theirs: the writer's
+    // sources.theirs replaces every block with THEIRS SIDE's text (WholeSources' contract), so a
+    // resolution's union — KEEP_BOTH keeping branch 1's line beside branch 2's method — was
+    // MISSING from the unselected result until the block was selected and its code spliced over
+    // ours (the ask of 2026-12-25). mergedResultDoc applies every resolution over the ours side —
+    // the block selection's own basis, so both views agree; a clean file's sources.theirs IS the
+    // merge result and stays as it is.
+    const resultDoc = hasConflicts ? mergedResultDoc(ordered, oursWhole) : theirsWhole
     const panes = [
-      pane('ours', hasConflicts ? 'ours (branch 1)' : 'ours (HEAD)', oursWhole, null,
-        allChangesRanges({ ordered, changes, doc: oursWhole, space: 'ours' })),
-      pane('result', hasConflicts ? 'result' : 'merged result', theirsWhole, null,
-        allChangesRanges({ ordered, changes, doc: theirsWhole, space: 'theirs' })),
+      pane('ours', hasConflicts ? 'ours (branch 1)' : 'ours (HEAD)', oursDoc, null,
+        allChangesRanges({ ordered, changes, doc: oursDoc, space: 'head' })),
+      pane('result', hasConflicts ? 'result' : 'merged result', resultDoc, null,
+        allChangesRanges({ ordered, changes, doc: resultDoc, space: hasConflicts ? 'merged' : 'theirs' })),
       pane('theirs', hasConflicts ? 'theirs (branch 2)' : 'theirs', theirsWhole, null,
         allChangesRanges({ ordered, changes, doc: theirsWhole, space: 'theirs' })),
     ]
-    return { fallback: false, twoPane: false, scrollLine: null, panes }
+    // No selection: nothing to jump to, so no region row (the panes carry no focus range anyway).
+    return { fallback: false, twoPane: false, scrollLine: null, scrollRow: null, scrollRowHeight: null, panes }
   }
 
   if (!entry) return fullSources()
@@ -916,21 +1384,44 @@ export function selectionModelFor({ file, entry, code } = {}) {
     const k = ordered.findIndex((e) => e.kind === 'block' && sameRegion(e.region, block.region))
     if (k < 0) return fullSources()
     const codeLines = textLineCount(codeText)
-    const oursRange = oursWhole ? blockRangeFor(ordered, k, 'ours', oursWhole) : null
+    // The focus range walks HEAD — the left pane's document, branch 1's file rebuilt — at the
+    // block's ours-walk position shifted across the changes lying before it. The splice basis is
+    // a DIFFERENT range: the result document is built over sources.ours, so the block's ours-side
+    // range in THAT document is what the code splices over.
+    const blockStart = blockDocStarts(ordered, 'ours')[k]
+    const headAt = Number.isInteger(blockStart) ? blockStart + headLineDelta(changes, blockStart) : null
+    const oursRange =
+      oursDoc && headAt != null
+        ? lineSpanRange(oursDoc, headAt, headAt + ordered[k].oursLen)
+        : null
+    const srcRange = oursWhole ? blockRangeFor(ordered, k, 'ours', oursWhole) : null
     const theirsRange = theirsWhole ? blockRangeFor(ordered, k, 'theirs', theirsWhole) : null
+    // The gap keys: the SAME construction every selection branch shares ({@link changeGapHints})
+    // — the blocks' union order plus the change records' knowledge of every gap — so the spacer
+    // map is a function of the documents and the records alone: a selection change between two
+    // changes that share their documents moves only the markers (the ask of 2026-12-26, the
+    // stability report). The union order itself: disjoint sides at the same spot, the union
+    // keeping both with branch 2's content first, put the blank space standing in for it ABOVE
+    // ours' annotation line — the walk keys the gap before the next line every pane matched, and
+    // theirs carrying no annotation sinks the block below it.
+    const [oursHints, resultHints, theirsHints] = changeGapHints(ordered, changes, {
+      hasConflicts: true,
+      oursDoc,
+      mergedResult: true,
+    })
     // The result document: the whole ours file with the block's CURRENT code spliced over the
     // block's ours-side range; the block inside it runs from that splice point over the code. The
     // splice replaces WHOLE lines, so a code whose last line has no ending gets one here: without
     // it the code's last line merges into the line after the block (the real report's resolved
     // code ends without a newline, and the merge put @Override and checkMissed on one line).
     const spliced = codeText.length > 0 && !codeText.endsWith('\n') ? `${codeText}\n` : codeText
-    const resultDoc = oursWhole && oursRange ? spliceResult(oursWhole, oursRange.from, oursRange.to, spliced) : null
+    const resultDoc = oursWhole && srcRange ? spliceResult(oursWhole, srcRange.from, srcRange.to, spliced) : null
     const resultPane = resultDoc
       ? pane(
           'result',
           'result',
           resultDoc,
-          { from: oursRange.from, to: oursRange.from + spliced.length },
+          { from: srcRange.from, to: srcRange.from + spliced.length },
           allChangesRanges({
             ordered,
             changes,
@@ -939,21 +1430,26 @@ export function selectionModelFor({ file, entry, code } = {}) {
             codeLines: textLineCount(spliced),
             selectedIndex: k,
           }),
+          resultHints,
         )
-      : pane('result', 'result', codeText, null)
+      : pane('result', 'result', codeText, null, null, [])
+    const blockPanes = [
+      pane('ours', 'ours (branch 1)', oursDoc, oursRange,
+        allChangesRanges({ ordered, changes, doc: oursDoc, space: 'head' }), oursHints),
+      resultPane,
+      pane('theirs', 'theirs (branch 2)', theirsWhole, theirsRange,
+        allChangesRanges({ ordered, changes, doc: theirsWhole, space: 'theirs' }), theirsHints),
+    ]
+    const region = alignedScrollRegion(blockPanes)
     return {
       fallback: false,
       twoPane: false,
       scrollLine:
-        (oursWhole && oursRange ? lineOfOffset(oursWhole, oursRange.from) : null) ??
+        (oursDoc && oursRange ? lineOfOffset(oursDoc, oursRange.from) : null) ??
         saneStartLine(block.region),
-      panes: [
-        pane('ours', 'ours (branch 1)', oursWhole, oursRange,
-          allChangesRanges({ ordered, changes, doc: oursWhole, space: 'ours' })),
-        resultPane,
-        pane('theirs', 'theirs (branch 2)', theirsWhole, theirsRange,
-          allChangesRanges({ ordered, changes, doc: theirsWhole, space: 'theirs' })),
-      ],
+      scrollRow: region?.row ?? null,
+      scrollRowHeight: region?.height ?? null,
+      panes: blockPanes,
     }
   }
 
@@ -976,22 +1472,49 @@ export function selectionModelFor({ file, entry, code } = {}) {
     const ordered = orderedBlockList(file)
     const k = ordered.findIndex((e) => e.kind === 'leftover' && e.leftover === leftover)
     if (k < 0) return fullSources()
-    const oursRange = oursWhole ? blockRangeFor(ordered, k, 'ours', oursWhole) : null
+    // The focus range walks HEAD — the left pane's document — at the leftover's ours-walk
+    // position shifted across the changes lying before it, like every block.
+    const blockStart = blockDocStarts(ordered, 'ours')[k]
+    const headAt = Number.isInteger(blockStart) ? blockStart + headLineDelta(changes, blockStart) : null
+    const oursRange =
+      oursDoc && headAt != null
+        ? lineSpanRange(oursDoc, headAt, headAt + ordered[k].oursLen)
+        : null
     const theirsRange = theirsWhole ? blockRangeFor(ordered, k, 'theirs', theirsWhole) : null
+    // The result pane is the MERGED document, the same document the unselected view shows — the
+    // raw theirs side hid every resolution's union from a leftover selection too (the ask of
+    // 2026-12-25). A leftover is unresolved by definition, so its span in the merged document is
+    // the ours side at the walked position (mergedRangeFor); the theirs pane keeps sources.theirs.
+    const merged = hasConflicts && Boolean(oursWhole)
+    const resultDoc = merged ? (mergedResultDoc(ordered, oursWhole) ?? theirsWhole) : theirsWhole
+    const resultRange = merged ? mergedRangeFor(ordered, k, resultDoc ?? '') : theirsRange
+    const resultChanges = merged
+      ? allChangesRanges({ ordered, changes, doc: resultDoc, space: 'merged' })
+      : allChangesRanges({ ordered, changes, doc: theirsWhole, space: 'theirs' })
+    // The same gap keys as the block branch ({@link changeGapHints}) — one construction for every
+    // selection branch, so the spacer map does not move when the documents do not.
+    const [oursHints, resultHints, theirsHints] = changeGapHints(ordered, changes, {
+      hasConflicts: true,
+      oursDoc,
+      mergedResult: true,
+    })
+    const leftoverPanes = [
+      pane('ours', 'ours (branch 1)', oursDoc, oursRange,
+        allChangesRanges({ ordered, changes, doc: oursDoc, space: 'head' }), oursHints),
+      pane('result', 'result', resultDoc, resultRange, resultChanges, resultHints),
+      pane('theirs', 'theirs (branch 2)', theirsWhole, theirsRange,
+        allChangesRanges({ ordered, changes, doc: theirsWhole, space: 'theirs' }), theirsHints),
+    ]
+    const region = alignedScrollRegion(leftoverPanes)
     return {
       fallback: false,
       twoPane: false,
       scrollLine:
-        (oursWhole && oursRange ? lineOfOffset(oursWhole, oursRange.from) : null) ??
+        (oursDoc && oursRange ? lineOfOffset(oursDoc, oursRange.from) : null) ??
         saneStartLine({ startLine: leftover.startLine }),
-      panes: [
-        pane('ours', 'ours (branch 1)', oursWhole, oursRange,
-          allChangesRanges({ ordered, changes, doc: oursWhole, space: 'ours' })),
-        pane('result', 'result', theirsWhole, theirsRange,
-          allChangesRanges({ ordered, changes, doc: theirsWhole, space: 'theirs' })),
-        pane('theirs', 'theirs (branch 2)', theirsWhole, theirsRange,
-          allChangesRanges({ ordered, changes, doc: theirsWhole, space: 'theirs' })),
-      ],
+      scrollRow: region?.row ?? null,
+      scrollRowHeight: region?.height ?? null,
+      panes: leftoverPanes,
     }
   }
 
@@ -1003,52 +1526,141 @@ export function selectionModelFor({ file, entry, code } = {}) {
     if (!hasSources) return { fallback: true, twoPane: true, scrollLine: null, panes: [] }
     // A hunk's record walks TWO documents (MergeReviewTool's lineChanges(HEAD, sources.ours)):
     // the ours-side range and lines read in branch 1's file, the theirs-side range and lines in
-    // the merge reconstruction. A clean-merged file's sources.ours IS HEAD, so both ranges read
-    // directly in the panes' documents. On a conflicted file sources.ours is the
-    // reconstruction, so the ours pane's real document is HEAD, rebuilt from the records
-    // ({@link reconstructHead}) — branch 1's actual content, the silent merge's "before" — and
-    // the merge-side panes show sources.theirs, which differs from sources.ours at every block by
-    // that block's line delta — so the theirs coords (ours-document space) are mapped across the
-    // blocks lying before the hunk ({@link hunkTheirsDelta}); hunks sit outside blocks, so one
-    // delta covers both of its ends. The panes' line numbers then differ by exactly the drift,
-    // and each pane scrolls to its own document's line for the same change.
-    const headWhole = hasConflicts ? reconstructHead(file) : null
+    // the merge reconstruction, whose coords walk sources.ours. The LEFT pane's document is
+    // branch 1's FILE — HEAD, rebuilt — in EVERY view (the ask of 2026-12-26, third report: the
+    // left pane is the file that did not have the block, its area the empty placeholder, and the
+    // placeholder must not affect alignment — the walk pads HEAD's gap with the tinted blank
+    // block, the shared rows untouched). HEAD-everywhere is also the stability ask's shape (the
+    // first report: "two line in left panel trade places depending is change is selected or not
+    // ... should be just marker change causes dom render ... to be slow"): the document does not
+    // move between selections, so the marked lines never trade and the editors repaint in place.
+    // A pure insertion's OURS range is empty on HEAD: the focus range anchors (zero length, the
+    // line unlit) and the walk's placeholder carries the tint. The merge-side documents differ
+    // from sources.ours at every block: the theirs pane shows sources.theirs, whose line delta is
+    // {@link hunkTheirsDelta}, and the result pane shows the MERGED document ({@link
+    // mergedResultDoc}), whose delta is {@link mergedExtraDelta} — the record's theirs coords are
+    // mapped across the blocks lying before the hunk by whichever of the two the pane's document
+    // is; hunks sit outside blocks, so one delta covers both of its ends. Each pane scrolls to
+    // its own document's line for the same change.
     const oursDoc = headWhole ?? oursWhole
     const ordered = orderedBlockList(file)
     const delta = hasConflicts ? hunkTheirsDelta(ordered, change.theirsStart) : 0
-    const oursRange = anchorRange(oursDoc ?? '', { start: change.oursStart, end: change.oursEnd })
+    // An empty range anchors the scroll but marks no LINE (allChangesRanges rides its triple
+    // tagged `anchor`): the focus range shrinks to zero length AT the anchor offset, so dimRanges
+    // dims the pane's surroundings without lighting the anchor line — the side carries no lines
+    // of the change, so it has no participant to highlight (the ask of 2026-12-26, second report:
+    // the anchor line "is just an anchor and not an actual participant in the change"). The
+    // scroll line still reads the anchor offset; the blank block beside it carries the change's
+    // tint through emptyRegionTints, so the gap stays discernible as part of the change (the ask
+    // of 2026-12-26, third report).
+    const oursEmpty = Number.isInteger(change.oursStart) && change.oursStart === change.oursEnd
+    const theirsEmpty =
+      Number.isInteger(change.theirsStart) && change.theirsStart === change.theirsEnd
+    const anchorOrZero = (empty, range) => (empty && range ? { from: range.from, to: range.from } : range)
+    // The left pane's change position: the OURS range in EVERY case — the document is HEAD (the
+    // rebuilt branch 1 file on a conflicted one, sources.ours on a clean one which IS HEAD), and
+    // the ours coords walk HEAD. An empty ours range is the pure insertion: HEAD carries no lines
+    // there, so the focus range anchors and the walk pads the gap with the placeholder.
+    const oursSideRange = { start: change.oursStart, end: change.oursEnd }
+    const oursSideEmpty = oursEmpty
+    const oursRange = anchorOrZero(oursSideEmpty, anchorRange(oursDoc ?? '', oursSideRange))
     // The modeled theirs span is snapped to the record's own lines: the block deltas model the
     // two documents' side texts, not the blank lines a newline-terminated side text splices in
     // (see snapRangeToLines).
-    const theirsRange = snapRangeToLines(
-      theirsWhole ?? '',
-      anchorRange(theirsWhole ?? '', {
-        start: hasConflicts ? change.theirsStart + delta : change.theirsStart,
-        end: hasConflicts ? change.theirsEnd + delta : change.theirsEnd,
-      }),
-      change.theirsLines,
+    const theirsRange = anchorOrZero(
+      theirsEmpty,
+      snapRangeToLines(
+        theirsWhole ?? '',
+        anchorRange(theirsWhole ?? '', {
+          start: hasConflicts ? change.theirsStart + delta : change.theirsStart,
+          end: hasConflicts ? change.theirsEnd + delta : change.theirsEnd,
+        }),
+        change.theirsLines,
+      ),
     )
     // Always THREE panes — ours | result | theirs. A hunk is a silent merge git already resolved,
     // so on a conflicted file the result and theirs are the one merge document (theirs), and on a
     // clean-merged file likewise; the frame stays three-wide for every change type (Task-8).
-    // Every change lights up in each pane's own document: the ours pane in HEAD (conflicted) or
-    // the reconstruction (clean), the merge panes in sources.theirs.
+    // Every change lights up in each pane's own document: the ours pane in HEAD — the rebuilt
+    // branch 1 file on a conflicted one, sources.ours on a clean one which IS HEAD — the merge
+    // panes in theirs.
     const oursChanges = allChangesRanges({
       ordered,
       changes,
       doc: oursDoc,
-      space: hasConflicts ? 'head' : 'ours',
+      space: 'head',
     })
     const theirsChanges = allChangesRanges({ ordered, changes, doc: theirsWhole, space: 'theirs' })
+    // On a CONFLICTED file the result pane is the MERGED document — the same document the
+    // unselected view shows (mergedResultDoc): the raw theirs side hid every resolution's union
+    // from a silent-merge selection too (the ask of 2026-12-25). Its focus range walks the merged
+    // document: the record's theirs coords walk sources.ours, and the merged document is
+    // ours-based at the unresolved blocks and code-based at the resolved ones, so the resolved
+    // blocks' delta carries the coords onto it (mergedExtraDelta) and the record's own lines snap
+    // the rest. The theirs pane keeps sources.theirs with its own walk.
+    const merged = hasConflicts && Boolean(oursWhole)
+    const resultDoc = merged ? (mergedResultDoc(ordered, oursWhole) ?? theirsWhole) : theirsWhole
+    const mergedDelta = merged ? mergedExtraDelta(ordered, change.theirsStart) : 0
+    const resultRange = merged
+      ? anchorOrZero(
+          theirsEmpty,
+          snapRangeToLines(
+            resultDoc ?? '',
+            anchorRange(resultDoc ?? '', {
+              start: change.theirsStart + mergedDelta,
+              end: change.theirsEnd + mergedDelta,
+            }),
+            change.theirsLines,
+          ),
+        )
+      : theirsRange
+    const resultChanges = merged
+      ? allChangesRanges({ ordered, changes, doc: resultDoc, space: 'merged' })
+      : theirsChanges
+    // The selection's tint on the blank block too (the ask of 2026-12-26, fourth report): the
+    // empty side's block IS the change's body on that pane — while THIS change is the selection,
+    // the merge panes' inserted lines carry the selection's blue, so the block standing in for
+    // them on the empty side must follow (it stayed the plain change tint: "empty block we
+    // inject is colored for default unselected but does not change tint when selected"). The
+    // anchor tag stays on the triple: the line beside the block keeps no tint of its own (the
+    // second report), and the unselected view never reaches here, so its block keeps the plain
+    // change tint (the third report).
+    for (const list of [oursChanges, theirsChanges, resultChanges]) {
+      if (!Array.isArray(list)) continue
+      for (const r of list) {
+        if (r?.anchor && r.selKind === 'hunk' && r.index === entry.index) r.className = 'cm-block-focus'
+      }
+    }
+    // The gap keys: ONE construction every selection branch shares ({@link changeGapHints}) —
+    // the records' own knowledge of where every pane's gaps sit, over the blocks' union order.
+    // The branches used to key differently (this one over its own walk, carrying the SELECTED
+    // change's deltas across every change's keys; the block branch over the union order alone),
+    // so the spacer maps differed and every jump between two changes that shared their documents
+    // re-created the editors. Shared hints over shared documents are a shared map, and those
+    // jumps repaint in place — markers only (the ask of 2026-12-26, the stability report).
+    const [oursHints, resultHints, theirsHints] = changeGapHints(ordered, changes, {
+      hasConflicts,
+      oursDoc,
+      mergedResult: merged,
+    })
     const panes = [
-      pane('ours', hasConflicts ? 'ours (branch 1)' : 'ours (HEAD)', oursDoc, oursRange, oursChanges),
-      pane('result', hasConflicts ? 'result' : 'merged result', theirsWhole, theirsRange, theirsChanges),
-      pane('theirs', hasConflicts ? 'theirs (branch 2)' : 'theirs', theirsWhole, theirsRange, theirsChanges),
+      pane('ours', hasConflicts ? 'ours (branch 1)' : 'ours (HEAD)', oursDoc, oursRange, oursChanges, oursHints),
+      pane('result', hasConflicts ? 'result' : 'merged result', resultDoc, resultRange, resultChanges, resultHints),
+      pane('theirs', hasConflicts ? 'theirs (branch 2)' : 'theirs', theirsWhole, theirsRange, theirsChanges, theirsHints),
     ]
+    const region = alignedScrollRegion(panes)
     return {
       fallback: false,
       twoPane: false,
-      scrollLine: Number.isInteger(change.oursStart) && change.oursStart >= 0 ? change.oursStart + 1 : null,
+      // The scroll line names the LEFT pane's document: the OURS coords, which walk HEAD — the
+      // rebuilt branch 1 file on a conflicted one, sources.ours on a clean one which IS HEAD.
+      // The legacy line the row target supersedes; the panes land on scrollRow.
+      scrollLine: (() => {
+        const line = change.oursStart
+        return Number.isInteger(line) && line >= 0 ? line + 1 : null
+      })(),
+      scrollRow: region?.row ?? null,
+      scrollRowHeight: region?.height ?? null,
       panes,
     }
   }

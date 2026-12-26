@@ -107,10 +107,14 @@ test('builds one self-contained page from a report', () => {
   assert.ok(html.includes('subtractRanges'), 'the decoration subtraction must be in the page')
   // Click-to-focus: the lookup that maps a clicked line to the change it lies in is in the page.
   assert.ok(html.includes('changeAtLine'), 'the click-to-focus lookup must be in the page')
-  // Shift+scroll steps the selection through the changes: the pure gesture rule and the wheel
+  // Alt+scroll steps the selection through the changes: the pure gesture rule and the wheel
   // listener that reads it both ship in the page.
-  assert.ok(html.includes('wheelStep'), 'the shift+wheel step rule must be in the page')
-  assert.ok(html.includes('shiftKey'), 'and the wheel listener that reads it')
+  assert.ok(html.includes('wheelStep'), 'the alt+wheel step rule must be in the page')
+  assert.ok(html.includes('altKey'), 'and the wheel listener that reads it')
+  // The keyboard twin (Ctrl+Up/Down, asked 2026-12-25) ships the same way: the pure rule and
+  // the capture listener that reads it.
+  assert.ok(html.includes('keyStep'), 'the ctrl+arrow step rule must be in the page')
+  assert.ok(html.includes('ctrlKey'), 'and the keydown listener that reads it')
   // The content-aware snap (a hunk's modeled theirs range searched for the record's own lines)
   // and the file-position dropdown order must both ship in the page.
   assert.ok(html.includes('snapRangeToLines'), 'the content-aware hunk snap must be in the page')
@@ -120,6 +124,12 @@ test('builds one self-contained page from a report', () => {
   // The horizontal scroll sync (all three editors; result excluded in grid) ships in the page.
   assert.ok(html.includes('syncScrollLeft'), 'the horizontal sync must be in the page')
   assert.ok(html.includes('horizontalSyncAllowed'), "and the grid exception rule for it")
+  // Write echoes are consumed BY VALUE (wroteTop), not by a time window — the 2026-12-25
+  // sync-delay fix: the rule ships in the page.
+  assert.ok(html.includes('scrollEventIsWriteEcho'), 'the write-echo consumption rule must be in the page')
+  // The gap keys the change records know ship with the alignment materials (the mis-placed blank
+  // block of 2026-12-26): the per-pane hints reach alignmentSpacers through the mount.
+  assert.ok(html.includes('insertions'), 'the per-pane gap keys must ship in the page')
   // canvas-view draws its scrollbar as an indicator only; the page's draggable-strip geometry ships too.
   assert.ok(html.includes('scrollbarThumbTravel'), 'the canvas scrollbar drag geometry must be in the page')
   assert.ok(html.includes('jump to change'), 'the jump dropdown must be in the page')
@@ -154,6 +164,11 @@ test('builds one self-contained page from a report', () => {
   // The dimming toggle (default on) sits next to the renderer toggle; the minified bundle keeps
   // the label template's literal prefix, which is the assertion's handle on the button.
   assert.ok(html.includes('dimming: '), 'the dimming toggle button must be in the page')
+  // The line-alignment toggle (default on, 2026-12-25) sits with them, and the spacer rows it
+  // puts between the lines carry their own class — the hatch rule and the widget's className.
+  assert.ok(html.includes('align: '), 'the alignment toggle button must be in the page')
+  assert.ok(html.includes('cm-diff-spacer'), 'the spacer class must be in the page (widget and CSS)')
+  assert.ok(html.includes('data-spacer-line'), 'and the attribute the in-place retint patches rendered spacers by')
   assert.ok(html.includes('panes-body.two.layout-columns'),
     'the two-pane track modifier must be styled in the page')
   assert.ok(!html.includes('SourcePanes('), 'the per-card pane set is gone')

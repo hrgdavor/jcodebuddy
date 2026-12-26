@@ -29,19 +29,21 @@ import {
 import { changeSuffixes, decisionTallies, fileBadge, fileStatus, runStatus } from './status.js'
 import { isServed, saveDecisions, startReview } from './save.js'
 import { analyzePayload } from './launcher.js'
-import { changeAtLine, hunkEntryFor, jumpEntries, selectionModelFor, tagIndex, wheelStep } from './sourcePanes.js'
+import { changeAtLine, hunkEntryFor, jumpEntries, keyStep, selectionModelFor, tagIndex, wheelStep } from './sourcePanes.js'
 import { DEFAULT_LAYOUT, initialView, LAYOUTS, normalizeLayout, setClass } from './views.js'
 import {
+  currentAlignment,
   currentDimming,
   currentRenderMode,
   getBlockCode,
   lineAtClientYOf,
   mountCodeEditor,
-  pruneEditors,
+  setAlignment,
   setBlockCode,
   setDimming,
   setRenderMode,
   setScrollLayout,
+  updateCodeEditor,
 } from './codeEditor.js'
 
 /**
@@ -180,8 +182,9 @@ const $selected = signal(initialFile())
  * `jumpEntries` lists (`{id, label, difficulty, kind, selKind, index}`), written by the jump
  * dropdown and by the strip's hunk clicks. Opening a file selects its first change; a file with
  * no changes selects nothing, and the set shows the full sources undimmed (or nothing, without
- * sources). App's `$section` subscribes it — a selection change rebuilds the section, which is
- * how the set re-decorates, recomputes its result document, and re-scrolls.
+ * sources). App's `$section` subscribes it — a selection change rebuilds the section (the action
+ * bar, the strip's highlight), while the editor set's hosts stay and their subscription repaints
+ * the selection in place (codeEditor.updateCodeEditor — see EditorSet's docstring).
  */
 const firstSelectionFor = (filePath) => {
   const files = report.files ?? []
@@ -648,17 +651,19 @@ function ChangesStrip({ file, title = null, emptyNote, onPick = null, selectedId
 }
 
 /**
- * The detail view's body for the open file: ONE editor set and the action bar for the selected
- * change (Task-5). The per-card editor sets are gone — the user's words: "single editor set
- * that streches acrross all avaialble space that is not header ... must show full source and
- * dim parts that are not current selected change."
+ * The detail view's selection-driven half: the diff layout's strip and the action bar for the
+ * selected change (Task-5). THIS is the subtree `$change` rebuilds — the strip's highlight
+ * moves and the action bar swaps to the new change's decisions. The editor set is NOT in here:
+ * it is the fixed frame {@link FileShell} mounts once per file and updates in place
+ * ({@link EditorSet}'s subscription), because rebuilding three full-file views to move a
+ * highlight is what the reviewer saw as the 1000ms clear-then-show (the ask of 2026-12-25).
  *
- * <p>The selection (`$change`) drives everything below the fixed top bar: the editor set shows
- * the file's FULL sources with the selected change's region bright, the action bar is the
- * selected change's actions. Hunks are picked from the jump dropdown; the collapsed strip that
- * used to sit above the panes is gone (Task-8) — the diff layout is the strip's home, there it
- * IS the body (expanded, hunks still selecting), the editor set steps aside and the action bar
- * stays: the selection's decisions do not depend on which layout is showing.</p>
+ * <p>The per-card editor sets are gone — the user's words: "single editor set that streches
+ * acrross all avaialble space that is not header ... must show full source and dim parts that
+ * are not current selected change." Hunks are picked from the jump dropdown; the collapsed
+ * strip that used to sit above the panes is gone (Task-8) — the diff layout is the strip's
+ * home, there it IS the body (expanded, hunks still selecting), the editor set steps aside and
+ * the action bar stays: the selection's decisions do not depend on which layout is showing.</p>
  */
 function FileSection({ file }) {
   const isDiff = detailLayout === 'diff'
@@ -672,8 +677,14 @@ function FileSection({ file }) {
     if (!hunk || $change()?.id === hunk.id) return
     $change(hunk)
   }
+  // ONE root element, never a fragment: this component's return value is what `$section` computes
+  // to, and jsx6's observable-child path (nodeFromObservable) only survives a computed whose value
+  // is a single node — an array value is copied element-for-element into the insert list, and a
+  // null or a nested array in it reaches `insertBefore` raw (the crash of 2026-12-25). The wrapper
+  // is `display: contents` (styles.css `.filesection`): the strip and the action bar keep
+  // participating in the `.file` column's flex layout as if the wrapper were not there.
   return (
-    <div class="file detail-stretch">
+    <div class="filesection">
       {isDiff ? (
         <div class="panes panes-diff layout-diff" id="diff-body">
           <ChangesStrip
@@ -685,30 +696,69 @@ function FileSection({ file }) {
           />
         </div>
       ) : null}
-      {isDiff ? null : <EditorSet file={file} entry={entry} />}
       <ChangeActionBar file={file} entry={entry} />
     </div>
   )
 }
 
 /**
- * The detail view's ONE editor set: the panes `selectionModelFor` computed for the selected
- * change — the file's full sources, the selected region bright and everything else dimmed, the
- * result document recomputed for the selection, every pane scrolled to the selection's line.
+ * The open file's persistent shell: the `.file` column holding the editor set and the
+ * selection-driven section below it. Computed over `$selected` and the layout boundary ONLY —
+ * never `$change` — so a selection change swaps the section's subtree (its own binding, inside
+ * this shell) and leaves the editor hosts standing: the frame the in-place repaint needs.
  *
- * <p>Selection changes rebuild this component (App's `$section` subscribes `$change`), which is
- * how the set re-decorates, recomputes its result document, and re-scrolls: the editors are
- * re-created around the new model rather than mutated in place — the same mechanism the layout's
- * pane↔diff boundary uses, and the prune drops the previous set's mounts with its old DOM.</p>
- *
- * <p>The result pane is the decision's editor when the selection is a block: mounted with the
- * first resolution's decision key (the one whose code is spliced into the document), editable,
- * tracking its block range so Accept exports the block's CURRENT text. A multi-conflict block's
- * later resolutions keep their own fix-path selects and Accept (their proposed code) — the one
- * result document carries the block's first answer, which is also what "Accept this block"
- * writes back.</p>
+ * <p>A file WITH sources always shows three panes whatever the selection
+ * (sourcePanes.selectionModelFor's contract — "the frame never changes shape, only the layout
+ * selector rearranges it"), so {@link EditorSet} is a fixed frame: three STATIC hosts — not a
+ * loop, there is no variable-sized list here — mounted once per file and updated in place. A
+ * file WITHOUT sources is the legacy report shape: there the model's pane count depends on the
+ * selection itself (a hunk or no selection shows nothing, the strip carries it; a block shows
+ * the sides' own text), so the frame cannot be fixed and {@link SelectionEditorSet} rebuilds
+ * per selection, the old way.</p>
  */
-function EditorSet({ file, entry }) {
+function FileShell({ file, section }) {
+  const sources = file?.sources
+  const hasSources = Boolean(sources) && (typeof sources?.ours === 'string' || typeof sources?.theirs === 'string')
+  return (
+    <div class="file detail-stretch">
+      {hasSources ? <EditorSet file={file} /> : <SelectionEditorSet file={file} entry={$change()} />}
+      <div class="section-slot" oncreate={(el) => attachSectionSlot(el, section)} />
+    </div>
+  )
+}
+
+/**
+ * The section's DOM binding is created OUTSIDE the evaluation that builds the shell, and that is
+ * the whole reason it is not a `{section}` child here. `$filePane` computes the shell over
+ * `$selected` ONLY; a signal child rendered inside that evaluation runs its first read under the
+ * active collector (jsx6's observable-child path observes immediately), which would make the whole
+ * frame depend on the selection — the rebuild-per-jump this design exists to remove. The microtask
+ * runs past the evaluation's collector, so the binding's first `$section()` read is untracked, and
+ * the binding lives on the slot's subtree: released with it by disposeNode when the next file
+ * switch removes the shell. `display: contents` (.section-slot) keeps the section's children in
+ * the `.file` column's flex layout.
+ *
+ * @param {HTMLElement} el the slot
+ * @param {Function} $section the section computed (strip + action bar for the selection)
+ */
+function attachSectionSlot(el, $section) {
+  queueMicrotask(() => {
+    if (!el.isConnected) return
+    insert(el, $section)
+  })
+}
+
+/**
+ * The materials the editor set's editors mount with: the result pane's decision key (null unless
+ * the selection is a block — the key whose code the block's splices carry) and the pane model
+ * `selectionModelFor` computes for the selection. The render-time mount and the selection
+ * subscription BOTH read this, so the two paths share one derivation and cannot drift.
+ *
+ * @param {object} file the report's file row
+ * @param {object|null|undefined} entry the selection
+ * @returns {{ resultSyncKey: string|null, model: { panes: object[], scrollLine: number|null, scrollRow: number|null, scrollRowHeight: number|null } }}
+ */
+function editorMaterials(file, entry) {
   const blocks = blocksOf(file)
   let code = ''
   let resultSyncKey = null
@@ -720,105 +770,304 @@ function EditorSet({ file, entry }) {
       code = uiOf(resultSyncKey, 'code', proposedCodeFor(first.resolution))
     }
   }
-  const model = selectionModelFor({ file, entry, code })
-  if (!model.panes.length) return null
-  // The set's scroll group: all of its panes keep one scrollTop (scrollSync.js). Scoped to the
-  // SELECTION: a new selection rebuilds the set around new panes, while the previous selection's
-  // panes linger in the registry until the next mount prunes them (jsx6 builds the new subtree
-  // before removing the old). A group shared across selections would let those orphans — whose
-  // detached canvases fire garbage scroll events — sync the LIVE panes to the bottom (Task-8,
-  // bug 1). One group per selection keeps each set's panes syncing only with each other.
-  const scrollGroup = `detail-set::${file.filePath}::${entry?.id ?? 'none'}`
+  return { resultSyncKey, model: selectionModelFor({ file, entry, code }) }
+}
+
+/**
+ * The scroll group of one file's editor set: all of its panes keep one scrollTop (scrollSync.js).
+ * Scoped to the FILE — the set's panes are the file's three editors and they stay alive across
+ * selection changes (the set updates them in place), so one group per file is the honest scope.
+ * The old per-SELECTION group guarded Task-8's orphan-sync bug (the previous set's lingering
+ * detached canvases firing garbage scroll events into a group the new set shared); the set no
+ * longer lingers — a selection change repaints the live editors instead of re-creating them.
+ */
+const scrollGroupFor = (file) => `detail-set::${file.filePath}`
+
+/**
+ * The mount arguments for one pane of one file's editor set — the SAME object shape at mount and
+ * at every in-place update (codeEditor.updateCodeEditor), so the two paths cannot drift: the
+ * render-time call in EditorSet's oncreate and the selection subscription both build from this.
+ *
+ * @param {object} file the report's file row
+ * @param {{ resultSyncKey: string|null, model: object }} materials editorMaterials for the selection
+ * @param {object[]} panes the model's panes (the alignment peers)
+ * @param {object} pane the pane this host is
+ * @returns {object} mountCodeEditor's arguments, minus `parent`
+ */
+function paneEditorArgs(file, materials, panes, pane) {
+  const paneIndex = panes.indexOf(pane)
+  const editable = pane.key === 'result' && Boolean(materials.resultSyncKey)
+  const scrollGroup = scrollGroupFor(file)
+  return {
+    doc: pane.doc,
+    readOnly: !editable,
+    dimming: pane.dim,
+    // Every change in the file as decoration ranges in this pane's document, tagged with the
+    // change's identity: the toggle's off-state set (and its on-state, over the dimmed
+    // background), and click-to-focus below.
+    changeHighlight: pane.changes ?? null,
+    block: editable ? pane.block : null,
+    syncKey: editable ? materials.resultSyncKey : null,
+    scrollGroup,
+    // Which pane and which file: the jump's "already visible, stay" check reads the prior
+    // selection's set out of the registry by these two (codeEditor).
+    paneKey: pane.key,
+    fileKey: file.filePath,
+    // Line alignment (the top bar's toggle): this pane's position in the set and the set's
+    // documents — the LAST pane is the anchor the others align against (alignPanes.js).
+    // codeEditor resolves the spacer map per mount and per update, from the live toggle and the
+    // peers' live documents, so the toggle needs no re-render of this set to reach it.
+    // `insertions` = the per-pane gap keys the change records know (sourcePanes' hints): where the
+    // blank space standing in for the other side's content must sit, so the block never lands
+    // below the line it precedes (alignPanes.alignmentSpacers' third argument).
+    alignment: {
+      group: scrollGroup,
+      index: paneIndex,
+      docs: panes.map((p) => p.doc),
+      insertions: panes.map((p) => p.hints ?? null),
+    },
+    // The jump's ROW target (alignment on): the change region's first row in the shared grid —
+    // the SAME row in every pane, so the group's scrollTop lands identically (codeEditor's
+    // applyScrollToLine writes `row * lineHeight`). The per-pane LINE below stays the fallback
+    // for alignment off / no region row.
+    scrollRow: materials.model.scrollRow ?? null,
+    scrollRowHeight: materials.model.scrollRowHeight ?? null,
+    scrollToLine: pane.scrollLine ?? materials.model.scrollLine,
+    onChange: editable ? (doc) => {
+      // The pane shows the whole file; the decision is the block's text within it. Fresh code
+      // clears a stale refusal, as the handlers do.
+      const blockCode = pane.block ? getBlockCode(materials.resultSyncKey) : doc
+      if (blockCode != null) {
+        setUi(materials.resultSyncKey, 'code', blockCode)
+        clearBlocked(materials.resultSyncKey)
+      }
+    } : null,
+  }
+}
+
+/**
+ * The host's three selection gestures, attached once per host: click-to-focus (a single click
+ * inside a change's range selects that change — the same selection the dropdown makes),
+ * Alt+wheel (ONE discrete wheel event is one step through the file's changes —
+ * sourcePanes.wheelStep; the reviewer's mouse steps discretely, the page does not accumulate,
+ * and the gesture owns the wheel while Alt is held) and its keyboard twin Ctrl+Up/Down
+ * (sourcePanes.keyStep — ONE keydown is one step, and the gesture owns the keys while
+ * Ctrl+Arrow is held: the listener runs in CAPTURE, so the event stops at the host and the
+ * editor's key handling never sees it). Host-level so all work in BOTH renderers (the canvas
+ * draws no .cm-line elements); a drag (text selection) and multi-clicks (word/line selection)
+ * keep their own meaning. All read the selection at EVENT time — the handlers outlive any
+ * single selection — and `file` is fixed for the host's life. The keyboard gesture reaches a
+ * host only while focus lives inside it (the event's path through the tree), the same scoping
+ * as hovering a pane for the wheel.
+ *
+ * @param {HTMLElement} el the pane host
+ * @param {() => object|null} getHandle the host's current mountCodeEditor handle
+ * @param {object} file the report's file row
+ */
+function attachHostGestures(el, getHandle, file) {
+  // One step through the file's changes: the wheel and the keyboard both walk the SAME list and
+  // write $change; a step past the ends of the list is no step.
+  const stepChanges = (step) => {
+    const list = jumpEntries(file)
+    const current = list.findIndex((candidate) => candidate.id === $change()?.id)
+    const target = current < 0 ? null : list[current + step]
+    if (target) $change(target)
+  }
+  let downAt = null
+  el.addEventListener('mousedown', (event) => {
+    downAt = { x: event.clientX, y: event.clientY }
+  })
+  el.addEventListener('click', (event) => {
+    const down = downAt
+    downAt = null
+    if (event.detail !== 1) return
+    if (down && Math.hypot(event.clientX - down.x, event.clientY - down.y) > 5) return
+    const line = lineAtClientYOf(getHandle()?.view, event.clientY)
+    if (line == null) return
+    // The pane's CURRENT document and change ranges: the set updates in place, so a
+    // mount-time pane is stale after a selection moved.
+    const current = el.__reviewPane
+    if (!current) return
+    const hit = changeAtLine({ doc: current.doc, changes: current.changes, line })
+    if (!hit) return
+    const index = tagIndex(file, hit)
+    if (index < 0) return
+    const target = jumpEntries(file).find(
+      (candidate) => candidate.selKind === hit.selKind && candidate.index === index,
+    )
+    if (!target || $change()?.id === target.id) return
+    $change(target)
+  })
+  el.addEventListener('wheel', (event) => {
+    if (!event.altKey) return
+    event.preventDefault()
+    const step = wheelStep(event.deltaY)
+    if (!step) return
+    stepChanges(step)
+  }, { passive: false })
+  // Ctrl+Up/Down: the keyboard twin of Alt+wheel, ONE keydown one step. CAPTURE so the gesture
+  // owns the keys while Ctrl+Arrow is held — the event stops at the host and CodeMirror's key
+  // handling never sees it (it binds neither arrow on Windows/Linux; the capture also beats any
+  // platform default). Focus lives in a pane for the event to reach here — the wheel's scoping.
+  el.addEventListener('keydown', (event) => {
+    const step = keyStep(event.key, event.ctrlKey)
+    if (!step) return
+    event.preventDefault()
+    event.stopPropagation()
+    stepChanges(step)
+  }, true)
+}
+
+/** The editor set starts hidden in the diff layout and shows again when a pane layout returns:
+ * the toggle HIDES the set, it never deletes it — the editors survive the layout switch with
+ * their documents and scroll positions (the rule at FileShell's docstring). The plain variable
+ * `detailLayout` is read here at creation only; the boundary crossing moves an existing set's
+ * display by hand in applyLayout, the same imperative pass that repaints the pane boxes.
+ *
+ * @param {HTMLElement} el the editor set's root
+ */
+function hideEditorSetIfDiff(el) {
+  if (detailLayout === 'diff') el.style.display = 'none'
+}
+
+/**
+ * One static pane host's life: mount the editor for THIS pane around the CURRENT selection on
+ * a microtask, then carry every later selection into the live editor in place.
+ *
+ * <p>The microtask is the point of the design, twice over. (1) UNTRACKED: oncreate runs inside
+ * the `$filePane` evaluation, and reading `$change()` there would make that computed depend on
+ * the selection — every jump would rebuild this whole frame through signal-driven rendering,
+ * the very thing this set exists to avoid (signals render text and attribute values of stable
+ * structure, never the editors' DOM). By the microtask the evaluation's collector is restored,
+ * the read is untracked, and onOpen's `$selected`/`$change` writes (one synchronous block) have
+ * settled, so the model read is also CURRENT — no mismatched first mount. (2) ONCE: the host is
+ * created once per file (the frame is static JSX), so this runs once per file, and the
+ * subscription below is the selection's only path in — the dropdown, the strip's clicks and
+ * Alt+wheel and Ctrl+Up/Down all write `$change`, and the callback runs OUTSIDE any evaluation, driving the
+ * editors imperatively.</p>
+ *
+ * <p>The update is a repaint, not a rebuild: codeEditor.updateCodeEditor replaces the
+ * decoration ranges, repaints the spacer tints and lands the scroll on the live view. Only a
+ * change the live state cannot carry — a new document (a block's splice against the merged
+ * document), the read-only facet, or the block range — re-creates the view INSIDE the same
+ * host. A FILE switch is not this set's business (`$selected` moved before `$change` did): the
+ * frame is being rebuilt for the new file, and this subscription removes itself.</p>
+ *
+ * @param {HTMLElement} el the pane host
+ * @param {object} file the report's file row
+ * @param {'ours'|'result'|'theirs'} paneKey the pane this host is
+ */
+function mountEditorHost(el, file, paneKey) {
+  queueMicrotask(() => {
+    if (!el.isConnected) return
+    const materials = editorMaterials(file, $change())
+    const pane = materials.model.panes.find((candidate) => candidate.key === paneKey)
+    if (!pane) return
+    const handle = mountCodeEditor({
+      parent: el,
+      ...paneEditorArgs(file, materials, materials.model.panes, pane),
+    })
+    // The pane this host represents RIGHT NOW: kept fresh by the subscription below and read
+    // by click-to-focus — the set updates in place, so a mount-time pane is stale after a
+    // selection moves.
+    el.__reviewPane = pane
+    attachHostGestures(el, () => handle, file)
+    const off = subscribe($change, () => {
+      if (!el.isConnected || $selected() !== file.filePath) {
+        off()
+        return
+      }
+      const next = editorMaterials(file, $change())
+      const nextPane = next.model.panes.find((candidate) => candidate.key === paneKey)
+      if (!nextPane) return
+      el.__reviewPane = nextPane
+      updateCodeEditor(handle, paneEditorArgs(file, next, next.model.panes, nextPane))
+    })
+  })
+}
+
+/**
+ * The detail view's ONE editor set for a file WITH sources: three FIXED pane hosts — ours,
+ * result, theirs — mounted once per file and updated IN PLACE on every selection change (the
+ * ask of 2026-12-25: moving the selection repaints the highlight, it does not rebuild the
+ * editors — three full-file views torn down and rebuilt per jump is what the reviewer saw as
+ * the 1000ms clear-then-show).
+ *
+ * <p>The frame is static JSX — NOT a loop: `selectionModelFor` always computes exactly three
+ * panes for a sourced file whatever the selection (sourcePanes' contract — "the frame never
+ * changes shape, only the layout selector rearranges it"), so there is no variable-sized list
+ * here, and no signal renders this DOM: App's `$filePane` computes it over `$selected` only,
+ * and the selection reaches the live editors through {@link mountEditorHost}'s subscription,
+ * which drives codeEditor imperatively. The diff layout HIDES the set
+ * ({@link hideEditorSetIfDiff} + applyLayout's display pass) — the editors stay mounted
+ * across the boundary with their documents and scroll.</p>
+ *
+ * <p>The result pane is the decision's editor when the selection is a block: mounted with the
+ * first resolution's decision key (the one whose code is spliced into the document), editable,
+ * tracking its block range so Accept exports the block's CURRENT text. A multi-conflict block's
+ * later resolutions keep their own fix-path selects and Accept (their proposed code) — the one
+ * result document carries the block's first answer, which is also what "Accept this block"
+ * writes back.</p>
+ */
+function EditorSet({ file }) {
+  // The labels are a FILE fact (conflicted vs clean-merged), never a selection fact — the
+  // frame's shape does not depend on what is selected.
+  const hasConflicts = blocksOf(file).length > 0 || (file.leftoverBlocks ?? []).length > 0
+  const oursLabel = hasConflicts ? 'ours (branch 1)' : 'ours (HEAD)'
+  const resultLabel = hasConflicts ? 'result' : 'merged result'
+  const theirsLabel = hasConflicts ? 'theirs (branch 2)' : 'theirs'
   return (
-    <div class="panes editor-set" id="editor-set">
+    <div class="panes editor-set" id="editor-set" oncreate={hideEditorSetIfDiff}>
+      <div class={setClass(detailLayout, 3)}>
+        <div class="pane pane-ours">
+          <div class="pane-label">{oursLabel}</div>
+          <div class="editor-host" oncreate={(el) => mountEditorHost(el, file, 'ours')} />
+        </div>
+        <div class="pane pane-result">
+          <div class="pane-label">{resultLabel}</div>
+          <div class="editor-host" oncreate={(el) => mountEditorHost(el, file, 'result')} />
+        </div>
+        <div class="pane pane-theirs">
+          <div class="pane-label">{theirsLabel}</div>
+          <div class="editor-host" oncreate={(el) => mountEditorHost(el, file, 'theirs')} />
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/**
+ * The LEGACY editor set, for a report file WITHOUT whole sources: the model's pane count depends
+ * on the selection itself here (a hunk or no selection shows nothing — the strip carries it; a
+ * block shows the sides' own text), so the frame cannot be fixed and this set rebuilds around
+ * each selection, the old way. Modern reports all carry sources; this is the sample-report
+ * shape, kept working, not optimized — a selection change on these files still re-creates the
+ * panes (the pre-2026-12-25 behaviour). The diff layout hides it like the fixed set.
+ */
+function SelectionEditorSet({ file, entry }) {
+  const materials = editorMaterials(file, entry)
+  const model = materials.model
+  if (!model.panes.length) return null
+  return (
+    <div class="panes editor-set" id="editor-set" oncreate={hideEditorSetIfDiff}>
       <div class={setClass(detailLayout, model.panes.length)}>
-        {model.panes.map((pane) => {
-          const editable = pane.key === 'result' && Boolean(resultSyncKey)
-          return (
-            // The selection is part of every pane's key: a different change re-creates the host
-            // node, so the editor is re-mounted around the NEW document and decorations and the
-            // scroll-to-region runs again (Task-6, bug 3 — a reused host keeps the old selection's
-            // document and never re-scrolls). Same selection, same key: nothing is thrown away.
-            <div class={`pane pane-${pane.key}`} key={`${pane.key}::${entry?.id ?? 'none'}`}>
-              <div class="pane-label">{pane.label}</div>
-              <div
-                class="editor-host"
-                oncreate={(el) => {
-                  const handle = mountCodeEditor({
-                    parent: el,
-                    doc: pane.doc,
-                    readOnly: !editable,
-                    dimming: pane.dim,
-                    // Every change in the file as decoration ranges in this pane's document,
-                    // tagged with the change's identity: the toggle's off-state set (and its
-                    // on-state, over the dimmed background), and click-to-focus below.
-                    changeHighlight: pane.changes ?? null,
-                    block: editable ? pane.block : null,
-                    syncKey: editable ? resultSyncKey : null,
-                    scrollGroup,
-                    // Which pane and which file: the jump's "already visible, stay" check reads
-                    // the prior selection's set out of the registry by these two (codeEditor).
-                    paneKey: pane.key,
-                    fileKey: file.filePath,
-                    // Each pane scrolls to ITS OWN focus start — the panes' documents differ, so
-                    // one shared line would top some pane on the wrong line (bug 3).
-                    scrollToLine: pane.scrollLine ?? model.scrollLine,
-                    onChange: editable ? (doc) => {
-                      // The pane shows the whole file; the decision is the block's text within it.
-                      // Fresh code clears a stale refusal, as the handlers do.
-                      const blockCode = pane.block ? getBlockCode(resultSyncKey) : doc
-                      if (blockCode != null) {
-                        setUi(resultSyncKey, 'code', blockCode)
-                        clearBlocked(resultSyncKey)
-                      }
-                    } : null,
-                  })
-                  // Click-to-focus: a single click inside a change's range selects that change —
-                  // the same selection the dropdown makes. Host-level so it works in BOTH
-                  // renderers (the canvas draws no .cm-line elements); a drag (text selection)
-                  // and multi-clicks (word/line selection) keep their own meaning.
-                  let downAt = null
-                  el.addEventListener('mousedown', (event) => {
-                    downAt = { x: event.clientX, y: event.clientY }
-                  })
-                  el.addEventListener('click', (event) => {
-                    const down = downAt
-                    downAt = null
-                    if (event.detail !== 1) return
-                    if (down && Math.hypot(event.clientX - down.x, event.clientY - down.y) > 5) return
-                    const line = lineAtClientYOf(handle?.view, event.clientY)
-                    if (line == null) return
-                    const hit = changeAtLine({ doc: pane.doc, changes: pane.changes, line })
-                    if (!hit) return
-                    const index = tagIndex(file, hit)
-                    if (index < 0) return
-                    const target = jumpEntries(file).find(
-                      (candidate) => candidate.selKind === hit.selKind && candidate.index === index,
-                    )
-                    if (!target || $change()?.id === target.id) return
-                    $change(target)
-                  })
-                  // Shift+wheel steps the selection through the file's changes — the same list
-                  // and the same selection call the jump dropdown uses — instead of scrolling:
-                  // ONE discrete wheel event is one step (the reviewer's mouse steps
-                  // discretely; the page does not accumulate — sourcePanes.wheelStep), and the
-                  // gesture owns the wheel while Shift is held.
-                  el.addEventListener('wheel', (event) => {
-                    if (!event.shiftKey) return
-                    event.preventDefault()
-                    const step = wheelStep(event.deltaY)
-                    if (!step) return
-                    const list = jumpEntries(file)
-                    const current = list.findIndex((candidate) => candidate.id === $change()?.id)
-                    const target = current < 0 ? null : list[current + step]
-                    if (target) $change(target)
-                  }, { passive: false })
-                }}
-              />
-              {pane.doc === '' ? <div class="note">(no text recorded for this side)</div> : null}
-            </div>
-          )
-        })}
+        {model.panes.map((pane) => (
+          <div class={`pane pane-${pane.key}`} key={`${pane.key}::${entry?.id ?? 'none'}`}>
+            <div class="pane-label">{pane.label}</div>
+            <div
+              class="editor-host"
+              oncreate={(el) => {
+                const handle = mountCodeEditor({
+                  parent: el,
+                  ...paneEditorArgs(file, materials, model.panes, pane),
+                })
+                el.__reviewPane = pane
+                attachHostGestures(el, () => handle, file)
+              }}
+            />
+            {pane.doc === '' ? <div class="note">(no text recorded for this side)</div> : null}
+          </div>
+        ))}
       </div>
     </div>
   )
@@ -946,8 +1195,8 @@ function SummaryFiles({ files, onOpen }) {
 
 /**
  * The detail view's top-bar controls: the open file's path as a small label, the ONE layout
- * picker every card's panes share, the renderer and dimming toggles, and the jump dropdown that
- * moves from change to change. Rebuilt with the open file (App's `$detailBar`), so the dropdown
+ * picker every card's panes share, the renderer, dimming and line-alignment toggles, and the jump
+ * dropdown that moves from change to change. Rebuilt with the open file (App's `$detailBar`), so the dropdown
  * always lists the file on screen; imperative like the rest of the page's controls — no signal is
  * read inside a subtree the renderer may rebuild. The two toggles write their own state through
  * `codeEditor.js` (which re-creates the editors through its registry) and label themselves
@@ -989,11 +1238,14 @@ function DetailBar({ file }) {
     // the rule moves with the picker (codeEditor.setScrollLayout).
     setScrollLayout(next)
     if ((prev === 'diff') !== (next === 'diff')) {
-      // Across the boundary: the section re-evaluates and the cards rebuild — the panes unmount
-      // here, and re-mount when a pane layout is chosen again. The prune drops the old mounts'
-      // listeners and canvases, which nothing else would call once no new editor mounts.
+      // Across the boundary the editor set HIDES — it is never deleted: the editors stay
+      // mounted with their documents and scroll positions (FileShell's docstring, and the
+      // ask of 2026-12-25 — a toggle must not re-create the views). The section re-evaluates
+      // (the strip appears or goes, the action bar stays). Nothing unmounts, so no prune pass
+      // runs here — the old deletion's cleanup went with the deletion.
+      const editorSet = document.getElementById('editor-set')
+      if (editorSet) editorSet.style.display = next === 'diff' ? 'none' : ''
       layoutGen(layoutGen() + 1)
-      queueMicrotask(() => pruneEditors())
     } else {
       // Pane-to-pane: repaint the mounted panes containers directly — the editors stay mounted,
       // only their boxes change shape — and cards built later read detailLayout at construction.
@@ -1037,6 +1289,15 @@ function DetailBar({ file }) {
     setDimming(!currentDimming())
     if (event.currentTarget) event.currentTarget.textContent = dimmingLabel()
   }
+  // The line-alignment toggle (default on, session-only — the ask of 2026-12-25): setAlignment
+  // re-creates every mounted editor with or without the spacer rows that put the panes' equivalent
+  // lines at the same vertical position (alignPanes.js + spacers.js). Same imperative shape as the
+  // two toggles above: the registry carries the switch, the button labels itself.
+  const alignmentLabel = () => `align: ${currentAlignment() ? 'on' : 'off'}`
+  const toggleAlignment = (event) => {
+    setAlignment(!currentAlignment())
+    if (event.currentTarget) event.currentTarget.textContent = alignmentLabel()
+  }
   return (
     <span class="topbar-detail">
       <span class="topbar-file" title={file.filePath}>{file.filePath}</span>
@@ -1055,6 +1316,7 @@ function DetailBar({ file }) {
       </span>
       <button type="button" onclick={toggleRenderer}>{rendererLabel()}</button>
       <button type="button" onclick={toggleDimming}>{dimmingLabel()}</button>
+      <button type="button" onclick={toggleAlignment}>{alignmentLabel()}</button>
       {entries.length ? (
         <label>
           jump{' '}
@@ -1115,14 +1377,27 @@ function App() {
   })
   const $section = $C(() => {
     // The one subscription to the layout: the pane↔diff boundary re-evaluates the section (the
-    // cards rebuild, their editors unmount or re-mount); pane-to-pane switches do not reach it.
+    // strip appears or goes, the action bar stays); pane-to-pane switches do not reach it.
     layoutGen()
-    // And the one to the selection: a different change rebuilds the section, which is how the ONE
-    // editor set re-decorates around the new selection, recomputes its result document, and
-    // scrolls to the new region (Task-5).
+    // And the one to the selection: a different change rebuilds the section — the strip's
+    // highlight moves and the action bar swaps to the new change's decisions. The EDITOR SET is
+    // deliberately NOT in here: it is the fixed frame `$filePane` mounts once per file and
+    // updates in place (EditorSet's docstring) — rebuilding three full-file views to move a
+    // highlight is the 1000ms clear-then-show the reviewer reported (2026-12-25).
     $change()
     const file = files.find((candidate) => candidate.filePath === $selected()) ?? files[0] ?? null
     return file ? <FileSection file={file} /> : null
+  })
+  // The open file's persistent shell: the editor frame plus a slot the section binds into on a
+  // microtask (the section's own binding swaps on $change; the frame's hosts stand).
+  // Computed over $selected ONLY — a legacy file WITHOUT sources also pulls $change in through
+  // FileShell's legacy branch (there the frame cannot be fixed), but a sourced file's frame
+  // never depends on the selection: no signal renders the editors' DOM, and no selection
+  // change re-evaluates this computed. The layout boundary is NOT a dependency either — the
+  // editor set hides across it (applyLayout's display pass), it is never deleted here.
+  const $filePane = $C(() => {
+    const file = files.find((candidate) => candidate.filePath === $selected()) ?? files[0] ?? null
+    return file ? <FileShell file={file} section={$section} /> : null
   })
   // The detail view's top-bar controls rebuild with the open file, so the jump dropdown always
   // lists the file on screen. A computed created once here and subscribed once, for the reason at
@@ -1239,10 +1514,12 @@ function App() {
       >
         {files.length ? (
           <div class="rundetail">
-            {/* The open file is a computed child: selecting another file re-evaluates it, and the
-                section below is rebuilt from the new file — its own local state belongs to the
-                file it was opened on. */}
-            {$section}
+            {/* The open file is a computed child over $selected ONLY: selecting another file
+                re-evaluates it and the frame is rebuilt around the new file's sources. A
+                SELECTION change never reaches this computed — the section below the editor set
+                binds to $change on its own slot (FileShell's attachSectionSlot), so the editors
+                stand through every jump (FileShell's and EditorSet's docstrings). */}
+            {$filePane}
           </div>
         ) : (
           <div class="note">No files in this report.</div>

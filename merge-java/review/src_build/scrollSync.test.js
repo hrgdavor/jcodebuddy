@@ -8,9 +8,10 @@
  * position; a position that already matches is left alone (the echo of a write, and a pane too
  * short to scroll); a sync running inside a sync is a no-op, so a scroller whose setter
  * provokes another scroll cannot start a feedback loop; and a pane only DRIVES the group when
- * neither of its windows is open — its selection jump settling, or an echo of a sync write it
- * was just written to (CodeMirror's measure corrections ride those events, and propagating them
- * cascaded every pane's correction into the next — see SYNC_ECHO_WINDOW_MS).
+ * the echo of a position the page wrote is consumed BY VALUE (wroteTop —
+ * scrollEventIsWriteEcho) AND neither of its short windows is open — the measure corrections
+ * riding a write, or an echo target of a sync write (propagating corrections cascaded every
+ * pane's correction into the next — see SYNC_ECHO_WINDOW_MS).
  *
  * Run from `merge-java/review`: `bun test`.
  */
@@ -19,6 +20,7 @@ import assert from 'node:assert/strict'
 import {
   horizontalSyncAllowed,
   scrollElementOf,
+  scrollEventIsWriteEcho,
   syncContributionAllowed,
   syncScrollLeft,
   syncScrollTop,
@@ -103,7 +105,8 @@ test('syncContributionAllowed: only a mount with neither window open drives the 
   assert.equal(syncContributionAllowed({}, now), true, 'no windows: it drives')
   assert.equal(syncContributionAllowed(null), false, 'a missing mount never drives')
   assert.equal(syncContributionAllowed(undefined), false)
-  // The jump's settle window: the selection's own scroll-to-region write and its echo pass.
+  // The scrollIntoView landing's settle window — the one landing whose final position a value
+  // cannot name (CodeMirror resolves it itself); every other write consumes its echo by value.
   assert.equal(syncContributionAllowed({ settleUntil: now + 500 }, now), false, 'settling: it does not drive')
   assert.equal(syncContributionAllowed({ settleUntil: now + 500 }, now + 500), true, 'the window self-expires')
   // The sync echo window: a pane just written to is an echo target, corrections included.
@@ -118,6 +121,23 @@ test('syncContributionAllowed: only a mount with neither window open drives the 
     false,
     'either window open is enough to hold the pane back',
   )
+})
+
+test('scrollEventIsWriteEcho: the write echo is consumed by VALUE, not by time', () => {
+  // The 2026-12-25 fix: a jump's landing records the value it wrote (wroteTop); the echo event
+  // at that value is the write's own — consumed whenever it arrives, no window. The old
+  // settleUntil blocked EVERY scroll event of the pane for 1000ms, swallowing a scroll that
+  // started as the landing settled ("freaky timer instead of proper handling").
+  assert.equal(scrollEventIsWriteEcho({ wroteTop: 27475 }, 27475), true)
+  assert.equal(scrollEventIsWriteEcho({ wroteTop: 27475 }, 27475.4), true, 'sub-pixel drift is the same write')
+  assert.equal(scrollEventIsWriteEcho({ wroteTop: 27475 }, 27474.6), true, 'and drift the other way')
+  assert.equal(scrollEventIsWriteEcho({ wroteTop: 27475 }, 27476), false, 'a pixel past the drift: a user scroll')
+  assert.equal(scrollEventIsWriteEcho({ wroteTop: 27475 }, 27482), false, 'a different position drives the group')
+  assert.equal(scrollEventIsWriteEcho({}, 27475), false, 'no recorded write: nothing to consume')
+  assert.equal(scrollEventIsWriteEcho({ wroteTop: null }, 27475), false, 'a consumed echo leaves nothing to match')
+  assert.equal(scrollEventIsWriteEcho(null, 27475), false, 'a missing mount is never an echo')
+  assert.equal(scrollEventIsWriteEcho({ wroteTop: 100 }, undefined), false, 'no position: no echo')
+  assert.equal(scrollEventIsWriteEcho({ wroteTop: 100 }, Number.NaN), false)
 })
 
 /** A fake view carrying BOTH axes: the horizontal sync (asked 2026-12-25) rides scrollLeft. */

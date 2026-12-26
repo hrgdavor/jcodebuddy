@@ -157,7 +157,8 @@ test('jumpEntries lists a clean-merged file\'s hunks, labelled by kind and range
   assert.equal(entries.length, 2)
   assert.deepEqual(entries[0], {
     id: 'hunk::src/M.java::0',
-    label: 'INSERTION after ours L2 / theirs L0-3',
+    // The ordinal leads every title (the ask of 2026-12-26): the place in the list as displayed.
+    label: '1/2 · INSERTION after ours L2 / theirs L0-3',
     difficulty: 'easy',
     kind: 'change',
     // Task-5: the selection fields — selKind says what the entry selects, index where.
@@ -165,7 +166,7 @@ test('jumpEntries lists a clean-merged file\'s hunks, labelled by kind and range
     index: 0,
   })
   assert.equal(entries[1].id, 'hunk::src/M.java::1')
-  assert.equal(entries[1].label, 'REPLACEMENT ours L9-10 / theirs L8-9')
+  assert.equal(entries[1].label, '2/2 · REPLACEMENT ours L9-10 / theirs L8-9')
   // The ids match what the strip renders, so the dropdown selects the right hunk.
   assert.equal(entries[0].id, hunkCardId('src/M.java', 0))
 })
@@ -181,7 +182,7 @@ test('jumpEntries lists the BLOCKS of a conflicted file AND its silent hunks', (
   const hunk = entries[1]
   assert.equal(hunk.selKind, 'hunk')
   assert.equal(hunk.index, 0)
-  assert.ok(hunk.label.startsWith('silent merge:'), hunk.label)
+  assert.ok(hunk.label.startsWith(`2/${entries.length} · silent merge:`), hunk.label)
   // And a file with neither blocks nor changes has nothing to jump to.
   assert.deepEqual(jumpEntries({ filePath: 'quiet.java', conflicts: [], resolutions: [] }), [])
 })

@@ -17,7 +17,7 @@ vanilla renderers (AGENTS.md § 1).
   switches views — `init` (the launcher), `summary` (the run's counts, the file list whose rows carry
   each file's status and the decisions taken on it, and the export bar), `detail` (the open file).
   The detail view carries no header chrome: one slim top bar — nav, file label, the layout icon
-  picker, renderer and dimming toggles, jump dropdown — then **ONE editor set** stretching across
+  picker, renderer, dimming and align toggles, jump dropdown — then **ONE editor set** stretching across
   all the remaining viewport, then one slim action bar for the selected change. (The collapsible "merged
   silently by git around the blocks — N hunks" strip that used to sit above the panes is gone —
   the `diff` layout is the strip's home; hunks are picked from the jump dropdown.)
@@ -27,13 +27,23 @@ vanilla renderers (AGENTS.md § 1).
   bright and tinted; the result pane splices the selected block's resolution. The frame is THREE
   panes for EVERY change type — the arrangement never changes with the change: a hunk or a
   leftover carries the merge document in result and theirs alike (a clean-merged file's theirs IS
-  the merge result), and on a CONFLICTED file's hunk selection the ours pane carries branch 1's
-  actual file — HEAD, rebuilt from the change records (see the awareness bullet below) — so the
-  three panes may legitimately hold different documents with different line numbers, and the
-  layout picker only rearranges the same three boxes. Switching selection re-decorates,
-  re-documents and scrolls each pane to its own selected region IN ITS OWN DOCUMENT'S
-  COORDINATES, and the dropdown entry carries "· accepted" / "· rejected" once a decision is
-  taken. Layouts: `columns`
+  the merge result). EVERY pane keeps its document across selections (the ask of 2026-12-26, the
+  stability report): the ours pane is branch 1's FILE — the rebuilt HEAD on a conflicted file
+  (`sourcePanes.reconstructHead`), `sources.ours` on a clean one which IS HEAD — in the unselected,
+  block, leftover AND hunk views alike, so the lines a change marks never trade places with the
+  selection. A document that MOVED under the selection (the old swap onto HEAD on a hunk, the
+  later move onto the reconstruction) traded its marked lines between selections and re-created
+  the editors on every jump. Where the silent merge spliced lines into the working file, branch
+  1's file LACKS them: the alignment walk pads that gap with the empty placeholder block, tinted
+  by whether the change is the current selection — the ask of 2026-12-26, the third report ("that
+  area ... should have been empty placeholder and it should not affect alignment at all") — and
+  the shared rows stay shared. Switching selection re-decorates and scrolls each pane to its
+  own selected region IN ITS OWN DOCUMENT'S COORDINATES — a marker-only move over documents that
+  did not change repaints IN PLACE (no view goes away; the selection branches share ONE gap-key
+  construction, `sourcePanes.changeGapHints`, so the spacer map does not move either), and only a
+  genuine shape change — the block card's editable decision editor, a document the selection
+  splices — escalates to a re-creation. The dropdown entry carries "· accepted" / "· rejected"
+  once a decision is taken. Layouts: `columns`
   (ours | result | theirs), `rows` (the same three stacked), `grid` (ours/theirs on top, result
   full-width below) and `diff` (the change strip as the body) — one icon button group in the top
   bar, one button per layout, the active one highlighted. The set
@@ -60,11 +70,76 @@ vanilla renderers (AGENTS.md § 1).
   2589, a wheel movement cancelled outright — the "scroll does not work on dom render mode" of
   2026-12-24). With both windows the group rides USER scrolls only; the rule is
   `syncContributionAllowed`, tested headless, and the window lengths are verified by real-time
-  CDP probe.
+  CDP probe. The canvas renderer adds one LATE correction (`scheduleScrollSettleCorrection`):
+  canvas-view counts a block widget's rows lazily — a spacer standing far above the first render
+  window counts as ZERO rows until the idle measure pass expands it, and `keepAnchor` then moves
+  `top` to hold whatever sat at the viewport top when the landing write hit the stale map, so the
+  panes land identically and drift apart afterwards (the misaligned left side of 2026-12-26: a
+  card-to-hunk-5 jump left ours 39 spacer rows past the merge panes, the change region below its
+  fold). The row target is kept once decided, so re-applying it once those passes settle (~150ms,
+  canvas only) lands the same row on the correct map; where the landing held, the write matches
+  the position and fires no event — a no-op on every jump that was already fine. Between the
+  drift and that pass a window used to be PAINTED (2026-12-26, second jump report), so a drift
+  watcher (`watchScrollDrift`) answers each self-move of `top` the moment it fires. The align
+  math itself — the two landing paths, the grid contract, the measurements, the probes that
+  verify them — is archived in `alignment-math.md`.
+- **Line alignment (2026-12-25)** — the top bar's `align` toggle, ON by default, session-only:
+  the panes drift apart line by line because the three documents differ at every change block —
+  the same logical line sits at a different row in each pane the moment a block above it costs
+  lines on one side, and the scroll group's shared scrollTop then shows them unaligned. With the
+  toggle on, `src/alignPanes.js` walks the panes' documents together — a line-based LCS with the
+  common prefix/suffix trimmed, the LAST pane (theirs) the anchor, a gap's rows padding to the
+  longest side — and `src/spacers.js` puts the difference back as CodeMirror **block-widget
+  spacer rows**: blank rows between lines, never document text, so line numbering, undo history
+  and `doc.toString()` do not move, and the gutter shows nothing opposite a spacer row (a spacer
+  is not a line). The widget is inert (`ignoreEvent` — no cursor lands in a fake line), its height
+  is exactly `count × lineHeight` in both `toDOM` and `estimatedHeight`, and the lineHeight is the
+  host's computed `12px/1.45` box read per mount (`codeEditor.lineHeightPxOf`) — the same box both
+  renderers lay text out at, so the panes cannot drift row by row. Both renderers show it: the
+  DOM view renders the widget between lines, canvas-view's BlockLayer places the same widget DOM
+  over the canvas and counts its rows from the measured height. The set is provided DIRECTLY to
+  `EditorView.decorations` — never through a field: the facet's doc reserves vertical-layout
+  influence for directly-provided sets ("the ones provided as functions … must not introduce
+  block widgets"). The old field approach did measure as contributing height (`Facet.from` is a
+  compute provider whose value resolves before the function filter) — but it was never the
+  documented channel, and the invisible hunk 7 of 2026-12-25 was never the height at all: the
+  row→pixel arithmetic read `view.lineHeight`, a property CodeMirror's view does not have, so
+  scroll writes computed against an 18 fallback while rows render at 17.4px and deep jumps landed
+  past the render margin (`codeEditor.rowHeightOf` reads the rendered box — the fix). The set is
+  therefore fixed per mount: the map re-anchors on every re-creation (a selection whose map moved
+  escalates to one, every toggle, a file switch); edits do NOT map through it (positions stay
+  stale against the edited document until the next re-creation — a narrow window: the panes are
+  read-only except in the block selection's result pane, and any document change escalates the
+  next repaint); and a selection change repaints the tints on the live view by mutating the
+  shared tint map the widgets read plus patching the rendered DOM (`retintSpacerDom`) — no
+  effect, no re-creation. The blank block beside a marked single-line region carries the region's
+  tint (alignPanes.emptyRegionTints — 2026-12-26: for a participant line the block carries the
+  same tint the line KEEPS, and the block says the blank space stands in for the other side), and
+  the change records' own knowledge of where an insertion sits re-keys the gap beside the pane's
+  own change lines (sourcePanes' per-pane `hints` → alignmentSpacers), so the block never lands
+  below the line it precedes (the mis-placed blank block of 2026-12-26). An EMPTY range — a side
+  that carries no lines of the change, only the other side inserts — marks no LINE there: its
+  anchor line stays ordinary source, dimmed like the context around it (the ask of 2026-12-26,
+  second report: the anchor "is just an anchor and not an actual participant in the change"),
+  while the blank block beside it carries the change's colour so the gap stays discernible as
+  part of the change (the ask of 2026-12-26, third report: an uncoloured block read as plain
+  padding) — and while its change IS the selection, the block carries the selection's tint, the
+  same blue the merge panes' inserted lines carry, exactly like a participant line does (the ask
+  of 2026-12-26, fourth report: the block stayed the plain change tint when its change was
+  selected). Flipping the toggle re-creates the set through the same registry pass
+  as the dimming toggle — scroll preserved — and off restores the natural layout exactly (the
+  spacers are decorations; removing them moves nothing else). The rules are pure and tested headless
+  (`src_build/alignPanes.test.js`, `src_build/spacers.test.js`, the toggle's contract in
+  `src_build/codeEditor.test.js`); the wiring is `src/codeEditor.js` + `src/index.jsx`. Known
+  limit: inside a gap the sides' extra lines stack rather than sub-align — the gap IS the change
+  region, where which line corresponds to which is the reviewer's judgement.
 - The panes show the **full source**: `sources.ours` / `sources.theirs` from the report (the whole
   file with every block replaced by that side's text) and, for the result, the whole file with the
-  selected block's replacement spliced in — the one exception is a conflicted file's hunk
-  selection, whose ours pane is the REBUILT HEAD (`reconstructHead`), not `sources.ours`; lines
+  selected block's replacement spliced in — every selection shows the same documents (the
+  stability ask of 2026-12-26), and on a conflicted file the ours pane is branch 1's file:
+  `sourcePanes.reconstructHead` rebuilds HEAD from the records and every view shows it, so the
+  merge's spliced lines are absent there and the alignment walk's placeholder stands in their
+  place; lines
   outside the SELECTED change are **dimmed** via
   CodeMirror decorations — the DOM view fades them to 0.35 opacity with a subtle tint on the region,
   the canvas renderer draws dimmed lines in a muted colour because canvas-view's theme carries colour
@@ -122,6 +197,10 @@ vanilla renderers (AGENTS.md § 1).
   leftover blocks plus the silent-merge hunks git merged around them, for a clean-merged file its
   hunks — labelled with the line range, the type, whether the run resolved it easily (AUTO/REVIEW)
   or a human is needed (MANUAL/leftover), and "· accepted" / "· rejected" once a decision is taken;
+  every title LEADS WITH ITS ORDINAL — `3/9` — its place in the list as displayed
+  (`sourcePanes.jumpEntries`'s `numbered`, counted after the file-order sort): the reviewer knows
+  where in the process they are, and the number is what they cite when reporting a problem with
+  one change (the ask of 2026-12-26, jump-list report).
    picking one switches the editor set to that change and lands each pane on it where it can be
    read (`codeEditor.jumpScrollLine`): already fully visible in the current viewport → the group's
    scroll does not move and the highlight just lands — the check reads the PRIOR set's top line,
@@ -137,13 +216,13 @@ vanilla renderers (AGENTS.md § 1).
    source itself: a click inside a pane's change range selects that change
    (`sourcePanes.changeAtLine` maps the clicked line to the change it lies in, `tagIndex`
    resolves its position in the file's block/hunk list — the same keys the dropdown's entries are
-   built from); a drag past 5px — a text selection — does not select. Shift+scroll steps the
-   same selection (`sourcePanes.wheelStep`): ONE discrete wheel event is one change — down for
-   the next, up for the previous — because the reviewer's mouse steps discretely, and the
-   accumulated-threshold rule this replaced sat just above a notch, so every step took two
-   clicks (measured 2026-12-25); smooth-scroller bursts are deliberately not optimized for. The
-   gesture owns the wheel while Shift is held (no native scroll); without Shift the panes keep
-   scrolling natively, selection untouched.
+    built from); a drag past 5px — a text selection — does not select. Alt+scroll steps the
+    same selection (`sourcePanes.wheelStep`): ONE discrete wheel event is one change — down for
+    the next, up for the previous — because the reviewer's mouse steps discretely, and the
+    accumulated-threshold rule this replaced sat just above a notch, so every step took two
+    clicks (measured 2026-12-25); smooth-scroller bursts are deliberately not optimized for. The
+    gesture owns the wheel while Alt is held (no native scroll); without Alt the panes keep
+    scrolling natively, selection untouched.
 - **The git-changes awareness layer** (2026-12-24): the report lists EVERY file the merge touched,
   not only the conflicted ones. Clean files git resolved alone carry `changes` — their line diff vs
   HEAD, line endings normalised — and whole sources too (ours = HEAD, theirs = the merge's result).
@@ -155,8 +234,11 @@ vanilla renderers (AGENTS.md § 1).
   (`sources.base` is null), so the page rebuilds it: `sourcePanes.reconstructHead` reverse-splices
   every record back onto `sources.ours`, descending by theirs coordinate (verified against the
   real report: the 5-tab `Agent agent = conversation.getAgent();` line deleted at HEAD-417 lands
-  on the record's own ours coordinate). A conflicted file's hunk selection therefore lights the
-  ours pane — reconstructed HEAD — at the record's ours coordinates, and result/theirs — the merge
+  on the record's own ours coordinate). A conflicted file's ours pane is that rebuilt HEAD in
+  EVERY view, so a hunk's position in it reads off the record's OURS coordinates — the same walk
+  the unselected view marks, the lines a change marks never trading places with the selection (the
+  stability ask of 2026-12-26) — and an insertion's empty ours range anchors there while the walk's
+  placeholder carries the tint; result/theirs — the merge
   document — at theirs coordinates mapped through the block deltas before the hunk: the same
   deleted line can be bright in one pane and absent from another, and the panes' line numbers and
   scrolltops differ by the silent merges' drift, which each pane's own scroll accounts for. The

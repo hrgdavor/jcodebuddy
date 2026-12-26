@@ -17,24 +17,33 @@ import {
   canUseCanvas,
   canvasFont,
   canvasTheme,
+  currentAlignment,
   dimDecorationSet,
+  dimField,
   currentDimming,
   currentRenderMode,
   editorExtensions,
   editorStateFor,
   getBlockCode,
   jumpScrollLine,
+  jumpScrollRow,
+  lineHeightPxOf,
   lineAtClientYOf,
   mountCodeEditor,
   paneDecorations,
   pickRenderer,
   pushCodeToEditor,
+  rowHeightOf,
+  sameSpacerMap,
   scrollbarThumbTravel,
+  setAlignment,
   setBlockCode,
+  setDimRanges,
   setDimming,
   setRenderMode,
   subtractRanges,
   topVisibleLineOf,
+  updateCodeEditor,
 } from '../src/codeEditor.js'
 import { EDITOR_RENDER_STORAGE_KEY } from '../src/renderMode.js'
 import { EditorState } from '@codemirror/state'
@@ -167,14 +176,17 @@ test('the dimming builder makes line-class marks that map through edits', () => 
   assert.equal(dimDecorationSet(null).size, 0, 'no dimming is an empty set, not a crash')
 })
 
-test('the dimming field joins the decorations facet only when dimming is asked for', () => {
+test('the dimming field joins the decorations facet on every mount', () => {
   // The facet holds one entry per contribution, dynamic accessors (functions, which the view —
   // and canvas-view — call with the view) and sets alike; other extensions of this page already
-  // contribute one. Dimming adds exactly one more entry, and only when it is asked for.
+  // contribute one. The dimming field rides EVERY mount, empty range list included (the rule at
+  // codeEditor.editorExtensions): a selection change repaints the highlight on the LIVE view
+  // through `setDimRanges`, and a field that only exists when the list is non-empty would drop
+  // those updates. An empty set decorates nothing, so carrying it costs nothing.
   const withDim = editorStateFor({ doc: 'x', dimming: [{ from: 0, to: 1, className: 'cm-dimmed' }] })
     .facet(EditorView.decorations)
   const withoutDim = editorStateFor({ doc: 'x' }).facet(EditorView.decorations)
-  assert.equal(withDim.length, withoutDim.length + 1, 'the dimming field contributes one entry')
+  assert.equal(withDim.length, withoutDim.length, 'the field contributes one entry either way')
   assert.ok(withDim.some((entry) => typeof entry === 'function'), 'a field contributes dynamically')
 })
 
@@ -311,23 +323,35 @@ test('paneDecorations subtracts the selection out of the change tints — one cl
   }
 })
 
+/** Stub the page's computed style for one block: the scroller's line-height, as the browser resolves it. */
+const withComputedLineStyle = (style, body) => {
+  const had = 'getComputedStyle' in globalThis
+  const original = globalThis.getComputedStyle
+  try {
+    globalThis.getComputedStyle = () => style
+    body()
+  } finally {
+    if (had) globalThis.getComputedStyle = original
+    else delete globalThis.getComputedStyle
+  }
+}
+
 test('lineAtClientYOf maps a click to its line — exact via the view machinery, estimate as fallback', () => {
   const scroller = (scrollTop) => ({ scrollTop, getBoundingClientRect: () => ({ top: 100 }) })
   const exact = {
     scrollDOM: scroller(500),
     lineBlockAtHeight: (h) => ({ from: h * 2 }),
     state: { doc: { lineAt: (pos) => ({ number: pos / 2 + 1 }) } },
-    lineHeight: 18,
   }
   // clientY 150 → height 150 - 100 + 500 = 550 → from 1100 → line 551.
   assert.equal(lineAtClientYOf(exact, 150), 551)
   // Above the scroller's top edge clamps to the document's first height.
   assert.equal(lineAtClientYOf({ ...exact, scrollDOM: scroller(0) }, 50), 1)
-  // The fallback: no line machinery → the px estimate (h 550 / 20 → line 28).
-  assert.equal(
-    lineAtClientYOf({ scrollDOM: scroller(500), lineHeight: 20 }, 150),
-    28,
-  )
+  // The fallback: no line machinery → the px estimate against the scroller's RENDERED row box
+  // (h 550 / 20 → line 28) — rowHeightOf reads the computed line-height, not a view property.
+  withComputedLineStyle({ lineHeight: '20px' }, () => {
+    assert.equal(lineAtClientYOf({ scrollDOM: scroller(500) }, 150), 28)
+  })
   // Nothing to measure.
   assert.equal(lineAtClientYOf(null, 150), null)
   assert.equal(lineAtClientYOf({ scrollDOM: { scrollTop: 500 } }, 150), null, 'no rect to measure')
@@ -340,7 +364,6 @@ test('topVisibleLineOf preserves the top line — exact via the view machinery, 
     scrollDOM: { scrollTop: 2773 },
     lineBlockAtHeight: () => ({ from: 4619 }),
     state: { doc: { lineAt: () => ({ number: 154 }) } },
-    lineHeight: 18,
   }
   assert.equal(topVisibleLineOf(exact), 154)
   // The top of the document IS a position: line 1, not "nothing to preserve" — a toggle while
@@ -353,13 +376,18 @@ test('topVisibleLineOf preserves the top line — exact via the view machinery, 
     }),
     1,
   )
-  // The fallback: a view without the line machinery estimates from the px and the line height.
-  assert.equal(topVisibleLineOf({ scrollDOM: { scrollTop: 100 }, lineHeight: 20 }), 6)
+  // The fallback: a view without the line machinery estimates from the px and the scroller's
+  // rendered row height (100 / 20 → line 6).
+  withComputedLineStyle({ lineHeight: '20px' }, () => {
+    assert.equal(topVisibleLineOf({ scrollDOM: { scrollTop: 100 } }), 6)
+  })
   // A throwing line machinery falls to the estimate rather than taking the toggle down.
-  assert.equal(
-    topVisibleLineOf({ scrollDOM: { scrollTop: 100 }, lineBlockAtHeight: () => { throw new Error('x') }, lineHeight: 25 }),
-    5,
-  )
+  withComputedLineStyle({ lineHeight: '25px' }, () => {
+    assert.equal(
+      topVisibleLineOf({ scrollDOM: { scrollTop: 100 }, lineBlockAtHeight: () => { throw new Error('x') } }),
+      5,
+    )
+  })
   // Nothing to preserve: no view, no scroller, no finite position.
   assert.equal(topVisibleLineOf(null), null)
   assert.equal(topVisibleLineOf({}), null)
@@ -396,10 +424,116 @@ test('editorStateFor carries the document and the read-only facet', () => {
   assert.equal(editorStateFor().doc.toString(), '', 'an empty document is empty, not a crash')
 })
 
+test('dimField: setDimRanges rebuilds the decoration set in place', () => {
+  // The selection-change repaint (codeEditor.updateCodeEditor): the effect replaces the whole
+  // range list on the LIVE state — no view goes away, the highlight just moves. Headless: the
+  // field is a state-side value; the ranges are read back through `between`, the same way the
+  // dimDecorationSet test above reads them.
+  const read = (set, docLength) => {
+    const seen = []
+    set.between(0, docLength, (from, to, value) => {
+      seen.push([from, to, value.spec.class])
+      return true
+    })
+    return seen
+  }
+  const field = dimField([{ from: 0, to: 5, className: 'cm-dimmed' }])
+  const state = EditorState.create({ doc: 'alpha\nbeta\n', extensions: [field] })
+  assert.deepEqual(read(state.field(field), 11), [[0, 5, 'cm-dimmed']])
+  // The selection moved: the new list replaces the old set entirely.
+  const moved = state.update({
+    effects: setDimRanges.of([{ from: 6, to: 10, className: 'cm-change-focus' }]),
+  }).state
+  assert.deepEqual(
+    read(moved.field(field), 11),
+    [[6, 10, 'cm-change-focus']],
+    'the effect replaces the whole set — the repaint lands on the live state',
+  )
+  // An edit after the repaint still maps the REBUILT set through the changes.
+  const edited = moved.update({ changes: { from: 0, insert: 'x\n' } }).state
+  assert.deepEqual(read(edited.field(field), 13), [[8, 12, 'cm-change-focus']])
+  // An empty list empties the field — a selection with nothing to highlight.
+  const cleared = moved.update({ effects: setDimRanges.of([]) }).state
+  assert.equal(cleared.field(field).size, 0)
+  // The document is never touched by any of it.
+  assert.equal(cleared.doc.toString(), 'alpha\nbeta\n')
+})
+
 test('mountCodeEditor returns null without a DOM and schedules nothing', () => {
   assert.equal(typeof globalThis.document, 'undefined')
   assert.equal(mountCodeEditor({ parent: { isConnected: false }, doc: 'x' }), null)
   assert.equal(mountCodeEditor({}), null, 'no parent is no mount')
+})
+
+test('updateCodeEditor without a live mount is a no-op', () => {
+  // The selection subscription calls this on every jump; with no mount (no DOM headless, or a
+  // pruned entry) it must simply refuse — the host's own lifecycle owns the rest.
+  assert.equal(updateCodeEditor(null, { doc: 'x' }), false)
+  assert.equal(updateCodeEditor(undefined, {}), false)
+  assert.equal(
+    updateCodeEditor({ destroyed: true, parent: { isConnected: false } }, { doc: 'x' }),
+    false,
+  )
+  assert.equal(
+    updateCodeEditor({ destroyed: false, parent: { isConnected: false } }, { doc: 'x' }),
+    false,
+    'a host that left the document carries no update',
+  )
+})
+
+test('updateCodeEditor: the re-creation path captures the prior scroll before the view goes', async () => {
+  // The 2026-12-26 jump report: a jump that changes a pane's document (hunk 5's reconstructed
+  // HEAD against the card's raw source) escalates to the re-creation path, and that path used to
+  // destroy the view WITHOUT recording where the reviewer was — the re-created mount then made
+  // its stay/center decision from the prior the ORIGINAL mount had captured, so the pane whose
+  // document changed landed on a different row than its synced peers (the misaligned left side).
+  // The capture now mirrors the in-place path: the live view's top line and row are read before
+  // the destroy. Headless: the fake view answers the scroller reads (no DOM, so the row height is
+  // the fallback), and the queued instantiate abandons itself into unmount because the entry is
+  // destroyed the moment the call returns.
+  let destroyed = 0
+  const view = {
+    scrollDOM: { scrollTop: 348 },
+    destroy() {
+      destroyed++
+    },
+  }
+  const entry = {
+    destroyed: false,
+    parent: { isConnected: true },
+    gen: 0,
+    view,
+    renderer: null,
+    doc: 'a\n',
+    readOnly: true,
+    block: null,
+    dimming: null,
+    changeHighlight: null,
+    scrollToLine: null,
+    scrollRow: null,
+    scrollRowHeight: null,
+    syncKey: null,
+    onChange: null,
+    paneKey: 'ours',
+    fileKey: 'f.java',
+    alignment: null,
+    priorScrollLine: 999,
+    priorScrollRow: 999,
+  }
+  assert.equal(updateCodeEditor(entry, { doc: 'b\n', scrollRow: 885, scrollRowHeight: 2 }), true)
+  // The capture happened BEFORE the destroy — the old view is gone by the time the call returns.
+  assert.equal(destroyed, 1)
+  const lineHeight = rowHeightOf(view)
+  assert.equal(entry.priorScrollLine, Math.max(1, Math.floor(348 / lineHeight) + 1))
+  assert.equal(entry.priorScrollRow, Math.max(0, Math.round(348 / lineHeight)))
+  assert.equal(entry.jumpRow, null, 'the kept row decision clears for the new target')
+  // Let the queued instantiate run: the entry is destroyed the moment the call returns, so the
+  // abandoned generation unmounts instead of building a view headless (where EditorView would
+  // throw). The old view already went with the re-creation path, so nothing is torn a second
+  // time — the point is that the abandoned pass mounts NOTHING.
+  entry.destroyed = true
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  assert.equal(entry.view, null, 'the abandoned generation mounts nothing')
 })
 
 test('pushCodeToEditor without a mounted editor is a no-op', () => {
@@ -451,6 +585,57 @@ test('jumpScrollLine: stay when the change is already visible, center when it fi
   assert.equal(jumpScrollLine(10, 30, 31, 0), 30)
 })
 
+test('jumpScrollRow: the row-space landing rule — stay, center, top-stick on the shared grid', () => {
+  // The row-space twin of jumpScrollLine (asked 2026-12-25): with spacers the change region
+  // occupies the SAME rows in every pane, so the jump targets one row and each pane writes
+  // `row * lineHeight` — the group's scrollTop lands identically. Rows are 0-based; the clamp
+  // holds at 0 (there is no row -1), where the line rule clamps at 1.
+  // Fully visible where the reviewer was: STAY.
+  assert.equal(jumpScrollRow(10, 12, 14, 20), 10, 'region 12-14 inside viewport 10-29: stay put')
+  assert.equal(jumpScrollRow(10, 10, 29, 20), 10, 'exactly filling the viewport: still stay')
+  // Pokes past the viewport's bottom (29): fits, so center — pad = floor((20-5)/2) = 7, top 21.
+  assert.equal(jumpScrollRow(10, 28, 32, 20), 21, 'region 28-32 pokes past 29: center at 21')
+  // Centering: a 2-row region in a 20-row viewport, pad = floor((20-2)/2) = 9.
+  assert.equal(jumpScrollRow(10, 30, 31, 20), 21, 'center: 30-9 = 21')
+  assert.equal(jumpScrollRow(null, 30, 31, 20), 21)
+  // Centering clamps at row 0 — the row analogue of the line rule's clamp at 1.
+  assert.equal(jumpScrollRow(null, 3, 4, 20), 0, 'a region at the top centers to row 0, not -6')
+  assert.equal(jumpScrollRow(null, 0, 1, 20), 0, 'a region starting at row 0 stays at row 0')
+  // Taller than the viewport: nothing to center — top-stick.
+  assert.equal(jumpScrollRow(10, 40, 46, 5), 40, 'a 7-row region in 5 visible rows: top-stick')
+  assert.equal(jumpScrollRow(10, 40, 44, 5), 40, 'exactly filling the viewport: top-stick')
+  assert.equal(jumpScrollRow(null, 40, 46, 5), 40)
+  // Malformed input: no decision — the caller keeps its plain row.
+  assert.equal(jumpScrollRow(10, null, 12, 20), null)
+  assert.equal(jumpScrollRow(10, 14, 12, 20), null, 'an inverted range is no region')
+  assert.equal(jumpScrollRow(10, -1, 5, 20), null, 'a negative row is no region')
+  // No measurement of the viewport: no stay check, no centering — top-stick.
+  assert.equal(jumpScrollRow(10, 30, 31, null), 30)
+  assert.equal(jumpScrollRow(10, 30, 31, 0), 30)
+})
+
+test('the two landing paths agree branch for branch across a grid of inputs', () => {
+  // Archived 2026-12-26 with the align math (merge-java/review/alignment-math.md): the row-space
+  // rule exists only to land the group's shared scrollTop on a lazily-measured canvas — when the
+  // panes are ideally aligned, scroll sync IS simple scrollTop and the two rules must name the
+  // same top, or the alignment is a lie. Rows are the lines shifted by one (row = line - 1), so
+  // the cross-check runs the line rule on (prior, from, to) and the row rule on the same geometry
+  // shifted down, and demands the same answer back.
+  for (const visible of [1, 8, 20, 30, 40]) {
+    for (const prior of [null, 1, 10, 50, 882]) {
+      for (const [from, to] of [[1, 1], [3, 4], [100, 100], [100, 109], [100, 140], [885, 886], [1500, 1502]]) {
+        const lineTop = jumpScrollLine(prior, from, to, visible)
+        const rowTop = jumpScrollRow(prior === null ? null : prior - 1, from - 1, to - 1, visible)
+        assert.equal(
+          rowTop === null ? null : rowTop + 1,
+          lineTop,
+          `visible ${visible} prior ${prior} focus ${from}-${to}`,
+        )
+      }
+    }
+  }
+})
+
 test('scrollbarThumbTravel mirrors canvas-view\'s own thumb sizing', () => {
   // canvas-view draws the thumb `max(24, box²/content)` long and slides it over `box - size`
   // (dist: vSize/vY for the vertical strip, hSize/hX for the horizontal — the horizontal content
@@ -475,4 +660,120 @@ test('editors carry no word wrap: long lines scroll sideways, not fold', () => {
   // line is one height, so the jump's line-space centering (jumpScrollLine) is exact.
   const extensions = editorExtensions({ readOnly: true })
   assert.ok(!extensions.includes(EditorView.lineWrapping), 'the DOM view must not fold lines')
+})
+
+// ---------------------------------------------------------------------------
+// The line-alignment toggle (2026-12-25): equivalent lines of the panes sit at the same vertical
+// position via block-widget spacer rows. The toggle is the dimming toggle's shape — module state
+// read at instantiate, the registry's re-creation pass carrying the switch — and the spacer maps
+// are alignPanes' pure rules; what lives here is the toggle's own contract and the field's ride.
+// ---------------------------------------------------------------------------
+
+test('the alignment toggle is ON by default, moves once per flip, and restores', () => {
+  assert.equal(currentAlignment(), true, 'equivalent lines align out of the box (the ask)')
+  assert.equal(setAlignment(false), true, 'the first flip moves')
+  assert.equal(currentAlignment(), false)
+  assert.equal(setAlignment(false), false, 'a second flip to the same state does not')
+  assert.equal(setAlignment(true), true)
+  assert.equal(currentAlignment(), true, 'and back — the suite leaves the default behind')
+  // Headless, the re-creation pass has nothing to re-create: the toggle must not throw.
+})
+
+test('sameSpacerMap compares counts per line, not identity', () => {
+  assert.equal(sameSpacerMap(new Map([[2, 3]]), new Map([[2, 3]])), true)
+  assert.equal(sameSpacerMap(new Map([[2, 3]]), new Map([[2, 4]])), false, 'a different count moved')
+  assert.equal(sameSpacerMap(new Map([[2, 3]]), new Map([[3, 3]])), false, 'a different line moved')
+  assert.equal(sameSpacerMap(new Map([[2, 3]]), new Map([[2, 3], [5, 1]])), false, 'a different size moved')
+  assert.equal(sameSpacerMap(new Map(), null), true, 'no map and nothing is the same nothing')
+  assert.equal(sameSpacerMap(new Map([[1, 1]]), null), false)
+})
+
+test('lineHeightPxOf reads the host line height, then the font size, then the fallback', () => {
+  // No DOM: the fallback — the number a headless state still carries without guessing wrong.
+  assert.equal(lineHeightPxOf(undefined), 18)
+  assert.equal(lineHeightPxOf({}), 18)
+  const hadGetComputedStyle = 'getComputedStyle' in globalThis
+  const originalGetComputedStyle = globalThis.getComputedStyle
+  const withStyle = (style, body) => {
+    try {
+      globalThis.getComputedStyle = () => style
+      body()
+    } finally {
+      if (hadGetComputedStyle) globalThis.getComputedStyle = originalGetComputedStyle
+      else delete globalThis.getComputedStyle
+    }
+  }
+  // The page sets `font: 12px/1.45` on .editor-host: the computed line-height IS the spacer's
+  // unit, and it must be taken as-is — 12 × 1.45 = 17.4, the exact box both renderers lay out at.
+  withStyle({ lineHeight: '17.4px', fontSize: '12px' }, () => {
+    assert.equal(lineHeightPxOf({}), 17.4)
+  })
+  // A host whose line-height resolves to nothing: the font size times the page's ratio.
+  withStyle({ lineHeight: 'normal', fontSize: '12px' }, () => {
+    assert.equal(lineHeightPxOf({}), 12 * 1.45)
+  })
+  // Nothing readable at all: the fallback, never NaN.
+  withStyle({}, () => {
+    assert.equal(lineHeightPxOf({}, 20), 20)
+  })
+})
+
+test('rowHeightOf reads the rendered row box off the scroller, never a view property', () => {
+  // view.lineHeight is not a CodeMirror property — the old `Number(view.lineHeight) || 18`
+  // fallback computed every row→pixel write against 18 while the rows render at 17.4, drifting
+  // ~3.5% of the scroll depth (the invisible hunk 7 of 2026-12-25). The helper reads the
+  // scroller's computed line-height: the rendered box, in both renderers.
+  withComputedLineStyle({ lineHeight: '17.3945px', fontSize: '12px' }, () => {
+    assert.equal(
+      rowHeightOf({ scrollDOM: {}, lineHeight: 18 }),
+      17.3945,
+      'the rendered box wins — there is no view.lineHeight to read',
+    )
+  })
+  // No scroller: the view's own dom answers.
+  withComputedLineStyle({ lineHeight: '16.8px' }, () => {
+    assert.equal(rowHeightOf({ dom: {} }), 16.8)
+  })
+  // Headless (no computed style to ask): the fallback, never a throw.
+  assert.equal(rowHeightOf({ scrollDOM: {} }), 18)
+  assert.equal(rowHeightOf(null), 18)
+})
+
+test('the spacer set joins the decorations facet DIRECTLY when the mount carries alignment materials', () => {
+  // One more facet entry per contribution. An aligned mount carries the set even with an EMPTY
+  // map — the shape is uniform — while an unaligned mount carries nothing. The set is provided
+  // DIRECTLY (`decorations.of`), never through a field: the facet's doc reserves vertical-layout
+  // influence for directly-provided sets (spacers.js's header), and the direct set is what the
+  // in-place tint channel and the map-moved escalation are built around. The dimming field's
+  // resolved set rides beside it (also a non-function entry — this test counts the spacer's by
+  // the widget it carries, which the dimming set never has).
+  const aligned = editorStateFor({ doc: 'a\nb', spacers: new Map([[2, 3]]) })
+    .facet(EditorView.decorations)
+  const alignedEmptyState = editorStateFor({ doc: 'a\nb', spacers: new Map() })
+  const alignedEmpty = alignedEmptyState.facet(EditorView.decorations)
+  const plain = editorStateFor({ doc: 'a\nb' }).facet(EditorView.decorations)
+  assert.equal(aligned.length, plain.length + 1, 'an aligned pane contributes one entry')
+  assert.equal(alignedEmpty.length, plain.length + 1, 'the empty map still carries the entry')
+  const direct = aligned.filter((entry) => typeof entry !== 'function')
+  const withWidget = direct.filter((set) => {
+    let size = 0
+    set.between(0, 3, () => { size += 1; return true })
+    return size > 0
+  })
+  assert.equal(withWidget.length, 1, 'exactly one direct entry carries the map\'s spacer widget')
+  // The spacers are decorations: the document they ride is byte-identical without them.
+  assert.equal(alignedEmptyState.doc.toString(), 'a\nb')
+  assert.equal(plain.length, aligned.length - 1, 'the unaligned pane carries no spacer entry')
+})
+
+test('mountCodeEditor takes the alignment materials and stays null headless', () => {
+  assert.equal(
+    mountCodeEditor({
+      parent: { isConnected: false },
+      doc: 'a\nb',
+      alignment: { group: 'g', index: 0, docs: ['a\nb', 'a\nb\nc'] },
+    }),
+    null,
+    'the materials ride the options; without a DOM nothing mounts, as always',
+  )
 })

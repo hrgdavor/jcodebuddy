@@ -104,6 +104,28 @@ export function syncScrollLeft(sourceView, views) {
 }
 
 /**
+ * Whether one scroll event is the ECHO of a position the page wrote to this pane — the jump's
+ * landing or the sync's write to it as a target — rather than a user scroll. The mount records
+ * the value it wrote in `wroteTop` at the write; an event arriving AT that value (sub-pixel
+ * drift included) is the write's own echo and is consumed — it must not drive the group.
+ *
+ * <p>Consumption is by VALUE, not by time, and that is the whole point: the old `settleUntil`
+ * window blocked EVERY scroll event of the pane for a full second after a jump, so a reviewer
+ * who started scrolling the moment the landing settled got no sync until the hidden timer
+ * expired (reported 2026-12-25 — "freaky timer instead of proper handling"). A value match
+ * names the echo whenever its event arrives; what a value cannot name — the measure
+ * corrections that ride a write — stays the short window's job ({@link SYNC_ECHO_WINDOW_MS}).</p>
+ *
+ * @param {{ wroteTop?: number|null }|null|undefined} entry the mount
+ * @param {number|null|undefined} top the scroll event's scrollTop
+ * @returns {boolean}
+ */
+export function scrollEventIsWriteEcho(entry, top) {
+  if (!entry || entry.wroteTop == null || !Number.isFinite(top)) return false
+  return Math.abs(top - entry.wroteTop) < 1
+}
+
+/**
  * Whether a mount rides the group's HORIZONTAL scroll. All three editors align sideways in every
  * layout EXCEPT the grid, where the result pane keeps vertical-only scrolling (the ask of
  * 2026-12-25: in grid the result sits in its own track and a sideways ride would drag a pane
@@ -130,16 +152,20 @@ export function horizontalSyncAllowed(entry, layout) {
  * converged on whichever pane corrected last — a write of 3000 landing the three panes at 2589,
  * a wheel movement cancelled outright (observed 2026-12-24, real report, DOM renderer). The
  * window is short — the echo and the corrections land within a frame or two — so the next real
- * user scroll still syncs, the way the selection jump's settle window lets the jump's own echo
- * pass without swallowing the first user scroll.</p>
+ * user scroll still syncs. The jump's own echo needs no window at all anymore: it is consumed BY
+ * VALUE ({@link scrollEventIsWriteEcho} — the 2026-12-25 report was the old 1s `settleUntil`
+ * swallowing a scroll that started as the landing settled).</p>
  */
 export const SYNC_ECHO_WINDOW_MS = 250
 
 /**
- * Whether one mount's scroll event may drive the group: not while its selection jump is still
- * settling (`settleUntil`, the jump's own echo), and not while it is an echo target of a sync
- * write (`echoUntil`, see {@link SYNC_ECHO_WINDOW_MS}). A mount with neither window open may
- * drive; a missing mount may not. Pure — the caller owns the DOM-side guards (detached hosts).
+ * Whether one mount's scroll event may drive the group: not while its scrollIntoView landing is
+ * still settling (`settleUntil` — the one landing whose final position a value cannot name), and
+ * not while it is the ride of a write (`echoUntil`, see {@link SYNC_ECHO_WINDOW_MS}: a jump's
+ * measure corrections, a sync's echo targets). A jump's own echo never reaches this gate —
+ * {@link scrollEventIsWriteEcho} consumes it by value first. A mount with neither window open
+ * may drive; a missing mount may not. Pure — the caller owns the DOM-side guards (detached
+ * hosts).
  *
  * @param {{ settleUntil?: number, echoUntil?: number }|null|undefined} entry the mount
  * @param {number} [now] the clock, injectable for the test
