@@ -2,6 +2,32 @@
 
 ## [Unreleased]
 
+### Added
+
+- **2026-12-26 - the auto-merge guard: git's own merge is the oracle, and a failed check refuses
+  the write.** `AutoMergeGuard` verifies in pure text and line space that every line git merged
+  silently survives the tooling verbatim: the marker spans cover exactly the marker lines, both
+  sources' segments between the splices equal git's, and the resolved text's segments equal
+  git's. A side's line count mirrors the parser's `splitSide` — a side ending with a blank line
+  counts it — the corpus case `callmanager-override-vs-wrapup-method` caught the miscount, and a
+  test pins the shape. `MergeFileTool` refuses to write on a failed guard, the report carries the
+  violations per file and in the summary, the batch exit code becomes 2, and the review page shows
+  the verdict beside the file's class badges. `MergeCaseCorpusTest` is the standing
+  false-positive gate.
+- **2026-12-26 - the review page classes every change: trivial / tool-resolved / still conflict.**
+  `review/src/classes.js` holds the rules (pure, headless-tested): the file list's rows carry
+  per-class count badges, and the merge view marks every change region with a coloured icon in the
+  gutter beside the line numbers — the ask of the day's second report ("the underline was too
+  aggressive and noisy") moved the marker off the lines onto a gutter column. The glyphs are pane-aware (the day's third
+  report: the arrows are the result editor's): the result pane keeps ↓ where the merge brought
+  lines in and ↑ where lines ours carried are gone, while ours and theirs carry +/− for the simple
+  insertion or deletion instead — and only where the pane carries the lines: a side whose block is
+  empty for the change did not contribute and gets no icon there (fourth report), the blank block
+  reading through its tint alone — and the class dots (purple tool-resolved, red still-conflict)
+  stay ● in every pane; both renderers read one marker (the DOM span plus CSS, the canvas `toCanvas`
+  from the same palette), and a selection move rebuilds the marks in place through the tints'
+  one-transaction effect shape.
+
 ### Changed
 
 - **2026-10-11 - the doc-injection mirror is deleted: the package checks the examples and a Bun checker asks

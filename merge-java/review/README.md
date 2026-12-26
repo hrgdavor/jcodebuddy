@@ -193,6 +193,43 @@ vanilla renderers (AGENTS.md § 1).
   written up for sharing in [`doc/canvas-view-scrolling.md`](doc/canvas-view-scrolling.md), its
   code snippets injected from the real source by `@hrg/inject-examples` (root `inject:examples` /
   `check:examples`).
+- **The change classes (2026-12-26)** — every change in the report belongs to exactly one of three
+  classes (`src/classes.js`; the rules are pure and tested headless in `src_build/classes.test.js`):
+  `trivial` — git merged it silently (a `changes` record); `tool` — our tooling answered it (every
+  conflict of the block carries an answer: an automatic resolution, or a suggestion the tool worked
+  out and offers); `conflict` — a person must decide (an unanswered conflict, or a leftover block,
+  which is a conflict on disk full stop). The class is a fact about the data, not about the
+  selection, and the page shows it in two places with ONE vocabulary: the **file list's count
+  badges** — "N trivial", "N tool-resolved", "N still conflict", green / purple / red, each badge's
+  tooltip naming what the class means — and the merge view's **gutter scroll marker**: a coloured
+  icon beside the line numbers, one per change region, in BOTH renderers. The ask of 2026-12-26's
+  second report moved the marker off the lines ("the underline was too aggressive and noisy") onto
+  a gutter column (`codeEditor.classMarkGutter`: a CM6 `gutter` placed BEFORE `lineNumbers()` in
+  the extension order — the same side canvas-view draws its marker columns on). The glyphs are
+  PANE-AWARE (the day's third report: the arrows are the RESULT editor's; the sides depict plus
+  minus for the simple insertion or deletion — `classes.js`'s MARK_GLYPHS_BY_PANE via `markGlyph`):
+  the result pane keeps the arrows and dots — it is the document the merge produced, so a green ↓
+  marks where lines arrived (a theirs-side simple insert, or a rewritten region whose result lines
+  differ from ours') and a blue ↑ where lines OURS carried are gone from the merge — while the two
+  sides carry +/− instead, and ONLY where the pane's own document carries the change's lines: the
+  empty range (`allChangesRanges` tags it `anchor`) means that side did not contribute, so it
+  carries no icon there and the blank block stays discernible through its tint alone (the day's
+  fourth report). The result pane keeps its ↑ at a deletion's anchor — there the arrow is the
+  merge's own story, lines left the result. The dots are class facts and stay ● in every pane:
+  purple on a tool-resolved block, red on a still-conflict one. Both renderers read ONE marker: the
+  DOM view appends the marker's `toDOM` span and the page's CSS paints the glyph (`--mark-*`
+  variables); the canvas view asks the marker's `toCanvas` first (a dot shape or text, drawn from
+  `classes.js`'s MARK_COLORS — the side glyphs are ASCII so the canvas glyph atlas rasterises
+  them) — the hexes are one palette held in two places. The marks ride the
+  pane's change ranges' `mark` field (`sourcePanes` tags every range: a hunk's acting side via
+  `hunkMark` — the record is a diff of the OURS document against the MERGE result, so the side
+  carrying the lines tells who acted — a block its class), and a selection move rebuilds them in
+  place through the same one-transaction effect shape the tints use (`setClassMarks` +
+  `classMarkField`). The auto-merge guard's verdict
+  (`AutoMergeGuard`, Java side) rides the same list: the summary's "auto-merge guard" chip and a
+  red per-file badge ("guard: N", the first violation named in its tooltip) appear when
+  `summary.autoMergeGuardViolations` / `file.autoMergeGuard.violations` are non-zero — a tooling
+  failure the reviewer must see before trusting a file's unconflicted parts.
 - The **jump dropdown** lists every change in the open file — for a conflicted file its conflict and
   leftover blocks plus the silent-merge hunks git merged around them, for a clean-merged file its
   hunks — labelled with the line range, the type, whether the run resolved it easily (AUTO/REVIEW)

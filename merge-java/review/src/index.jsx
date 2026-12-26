@@ -27,6 +27,7 @@ import {
   hunkLines,
 } from './changes.js'
 import { changeSuffixes, decisionTallies, fileBadge, fileStatus, runStatus } from './status.js'
+import { CLASS_LABELS, classCounts } from './classes.js'
 import { isServed, saveDecisions, startReview } from './save.js'
 import { analyzePayload } from './launcher.js'
 import { changeAtLine, hunkEntryFor, jumpEntries, keyStep, selectionModelFor, tagIndex, wheelStep } from './sourcePanes.js'
@@ -468,6 +469,14 @@ function Summary({ summary }) {
             keeps its markers). */}
         <Chip label="left marked" value={summary.leftoverBlocks ?? 0} tone="var(--manual)" />
         <Chip label="replayed" value={summary.replayedDecisions ?? 0} />
+        {/* The auto-merge guard's batch tally (AutoMergeGuard): lines of git's own auto-merge the
+            tooling failed to keep verbatim. Zero is the normal state — the chip says so; a positive
+            count is a tooling failure the reviewer must see before trusting the run. */}
+        <Chip
+          label="auto-merge guard"
+          value={summary.autoMergeGuardViolations ?? 0}
+          tone={(summary.autoMergeGuardViolations ?? 0) > 0 ? 'var(--manual)' : undefined}
+        />
         <Chip label="dry run" value={String(summary.dryRun ?? false)} />
         <Chip label="fully resolved" value={String(summary.fullyResolved ?? false)} />
       </div>
@@ -476,6 +485,13 @@ function Summary({ summary }) {
         {percent((summary.reviewResolutions ?? 0) + (summary.manualResolutions ?? 0), conflicts)}% need a
         human.
       </div>
+      {(summary.autoMergeGuardViolations ?? 0) > 0 ? (
+        <div class="note" style="color: var(--manual)">
+          The auto-merge guard found {summary.autoMergeGuardViolations} line(s) where the tooling changed
+          what git merged on its own — the files below carry the verdicts; do not trust those files'
+          unconflicted parts until a person looks.
+        </div>
+      ) : null}
     </div>
   )
 }
@@ -1151,7 +1167,20 @@ function ChangeActionBar({ file, entry }) {
  * its first values — the dead file list found on 2026-12-24. The detail rebuild moved this list
  * from the detail view to the summary: it is how a reviewer picks the file to work on, and picking
  * is a run-level act.</p>
+ *
+ * <p>Beside the status badges, the file's change classes (classes.js) ride as count badges — the
+ * user's ask of 2026-12-26: which changes are trivial, which are still conflict, which our
+ * tooling resolved, and how many of each the file carries. The merge view marks every change
+ * region with a coloured gutter icon in the same three colours while scrolling, so the list's
+ * badges and the panes' markers are one vocabulary.</p>
  */
+/** What each class badge's tooltip says: the class in the reviewer's words. */
+const CLASS_HINTS = {
+  trivial: 'git merged these silently — trivial changes, no decision needed',
+  tool: 'our tooling resolved or proposed these — the work is done, the decision is yours',
+  conflict: 'still conflict — a person must decide these',
+}
+
 function SummaryFiles({ files, onOpen }) {
   return (
     <nav class="summaryfiles">
@@ -1162,8 +1191,33 @@ function SummaryFiles({ files, onOpen }) {
             const status = fileStatus(file, $accepted())
             const tallies = decisionTallies(file, $accepted(), $rejected())
             const badge = fileBadge(file)
+            // The file's change classes (classes.js) as count badges — the user's ask: "visually
+            // in listings when looking at file list if it has and how many of those changes".
+            // The same three colours the merge view's gutter scroll marker draws its icons in,
+            // so one vocabulary spans both places; the tooltip says what each class means.
+            const classBadges = classCounts(file).map(({ kind, count }) => (
+              <span key={kind} class={`badge cls-${kind}`} title={CLASS_HINTS[kind]}>
+                {count} {CLASS_LABELS[kind]}
+              </span>
+            ))
+            // The auto-merge guard's verdict on this file (AutoMergeGuard, via the report): when the
+            // tooling changed lines git merged on its own, the file says so HERE — a red badge with
+            // the violation count and the first disagreement named, beside the class counts.
+            const guard = file.autoMergeGuard
+            const guardBadge =
+              guard?.checked && (guard.violations ?? []).length > 0
+                ? [
+                    <span
+                      key="guard"
+                      class="badge cls-conflict"
+                      title={`The tooling changed ${guard.violations.length} line(s) git merged on its own — the file's unconflicted parts cannot be trusted until a person looks. First: ${guard.violations[0].check} at git line ${guard.violations[0].gitLine}.`}
+                    >
+                      guard: {guard.violations.length}
+                    </span>,
+                  ]
+                : []
             if (badge.kind === 'clean') {
-              return [<span class="badge">{badge.label}</span>]
+              return [<span class="badge">{badge.label}</span>, ...classBadges, ...guardBadge]
             }
             return [
               <span class="badge warn">{badge.label}</span>,
@@ -1177,6 +1231,8 @@ function SummaryFiles({ files, onOpen }) {
               <span> · </span>,
               <b class={status.open ? 'open' : 'none'}>{status.open}</b>,
               <span> open</span>,
+              ...classBadges,
+              ...guardBadge,
             ]
           })
           return (
@@ -1340,7 +1396,9 @@ function DetailBar({ file }) {
               })
             }}
           >
-            <option value="">jump to change…</option>
+            {/* No placeholder entry: the select always mirrors a selection — a file with no changes
+                renders no select at all — so a "jump to change…" row would only pad the list with a
+                dead choice (the ask of 2026-12-26). */}
             {entries.map((entry) => (
               <option value={entry.id}>
                 {entry.label}

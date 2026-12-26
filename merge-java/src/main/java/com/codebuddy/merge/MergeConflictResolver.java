@@ -879,6 +879,7 @@ public class MergeConflictResolver {
         private final List<LeftoverBlock> leftoverBlocks;
         private final WholeSources wholeSources;
         private List<Change> changes;
+        private AutoMergeGuard.Result autoMergeGuard = new AutoMergeGuard.Result(false, List.of());
 
         MergeReport(String filePath, List<Conflict> conflicts,
                     List<ConflictResolution> resolutions, String branchName) {
@@ -991,6 +992,24 @@ public class MergeConflictResolver {
         /** The changes relative to HEAD; empty for callers that did not compute them. */
         public List<Change> getChanges() {
             return changes;
+        }
+
+        /**
+         * A copy carrying the auto-merge guard's verdict on this file: whether the tooling kept
+         * every line git merged on its own verbatim. Callers that did not run the guard leave it
+         * unchecked rather than claiming a clean verdict they never earned.
+         */
+        public MergeReport withAutoMergeGuard(AutoMergeGuard.Result guard) {
+            MergeReport copy = new MergeReport(filePath, conflicts, resolutions, branchName, states,
+                whitespacePolicy, leftoverBlocks, wholeSources);
+            copy.changes = changes;
+            copy.autoMergeGuard = guard == null ? new AutoMergeGuard.Result(false, List.of()) : guard;
+            return copy;
+        }
+
+        /** The auto-merge guard's verdict; {@code checked == false} for callers that never ran it. */
+        public AutoMergeGuard.Result getAutoMergeGuard() {
+            return autoMergeGuard;
         }
 
         /**

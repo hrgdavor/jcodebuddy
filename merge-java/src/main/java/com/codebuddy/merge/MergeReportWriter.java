@@ -81,6 +81,11 @@ public final class MergeReportWriter {
         // Blocks left marked with nothing to classify them as. A conflict count of zero is not a clean
         // file when these exist: the markers are still on disk, and the page must be able to say so.
         json.append("    \"leftoverBlocks\": ").append(summary.leftoverBlocks()).append(",\n");
+        // The auto-merge guard's batch tally: lines of git's own auto-merge the tooling failed to
+        // keep verbatim. Written even at zero so a renderer distinguishes "checked and clean" from
+        // "never checked" — the per-file key carries which files ran it.
+        json.append("    \"autoMergeGuardViolations\": ")
+            .append(summary.autoMergeGuardViolations()).append(",\n");
         json.append("    \"dryRun\": ").append(summary.dryRun()).append(",\n");
         json.append("    \"fullyResolved\": ").append(summary.isFullyResolved()).append('\n');
         json.append("  }");
@@ -129,6 +134,10 @@ public final class MergeReportWriter {
         // from a key it does not know about: the review page shows them for every file the merge touched,
         // including the ones git resolved alone.
         json.append("      \"changes\": ").append(changesJson(report)).append(",\n");
+        // The auto-merge guard's verdict on this file, written even when unchecked (a caller that
+        // never ran the guard) so a renderer distinguishes "no verdict" from "no violations" — the
+        // same rule the leftover list and the changes follow.
+        json.append("      \"autoMergeGuard\": ").append(autoMergeGuardJson(report)).append(",\n");
         // conflicts and resolutions are INDEX-PARALLEL: resolutions[i] answers conflicts[i], because the report's
 
         // resolutions come from `resolveAll`, which maps one to one. The page relies on that pairing to key a
@@ -172,6 +181,33 @@ public final class MergeReportWriter {
             }
         }
         return json.append(']').toString();
+    }
+
+    /**
+     * The auto-merge guard's verdict on one file: whether the tooling kept every line git merged on
+     * its own verbatim, and the disagreements when it did not — each naming the check that fired,
+     * the git segment and line, and both texts. Written even when unchecked, so a renderer can tell
+     * "no verdict" from "no violations" — the same rule the leftover list and the changes follow.
+     */
+    private static String autoMergeGuardJson(MergeConflictResolver.MergeReport report) {
+        AutoMergeGuard.Result guard = report.getAutoMergeGuard();
+        StringBuilder json = new StringBuilder();
+        json.append("{\"checked\": ").append(guard.checked())
+            .append(", \"violations\": [");
+        List<AutoMergeGuard.Violation> violations = guard.violations();
+        for (int index = 0; index < violations.size(); index++) {
+            AutoMergeGuard.Violation violation = violations.get(index);
+            if (index > 0) {
+                json.append(", ");
+            }
+            json.append("{\"check\": ").append(quote(violation.check()))
+                .append(", \"segment\": ").append(violation.segment())
+                .append(", \"gitLine\": ").append(violation.gitLine())
+                .append(", \"gitText\": ").append(quote(violation.gitText()))
+                .append(", \"ourText\": ").append(quote(violation.ourText()))
+                .append('}');
+        }
+        return json.append("]}").toString();
     }
 
     private static String linesJson(List<String> lines) {

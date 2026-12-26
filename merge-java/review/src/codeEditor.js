@@ -46,9 +46,10 @@
  * renderer — reading each editor's live document first, so a reviewer's edits survive the switch.
  * Entries whose parent has left the document are dropped instead of remounted into nothing.</p>
  */
-import { EditorState, Range, StateEffect, StateField } from '@codemirror/state'
-// Decoration lives in @codemirror/view (it is a view-side range value), beside EditorView.
-import { Decoration, EditorView, keymap, lineNumbers } from '@codemirror/view'
+import { EditorState, Range, RangeSet, StateEffect, StateField } from '@codemirror/state'
+// Decoration lives in @codemirror/view (it is a view-side range value), beside EditorView; the
+// gutter marker half (GutterMarker, gutter) lives there too — the scroll marker's home.
+import { Decoration, EditorView, GutterMarker, gutter, keymap, lineNumbers } from '@codemirror/view'
 import { java } from '@codemirror/lang-java'
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
 import { defaultHighlightStyle, syntaxHighlighting } from '@codemirror/language'
@@ -67,6 +68,9 @@ import {
   resolveEditorRenderMode,
   saveEditorRenderMode,
 } from './renderMode.js'
+// The gutter scroll marker's vocabulary (classes.js): the glyph of every mark per pane and its
+// colour — the result pane's arrows and dots, the sides' plus/minus.
+import { MARK_COLORS, MARK_CONFLICT, MARK_GLYPHS, MARK_TOOL, markGlyph } from './classes.js'
 
 /**
  * The computed style of the element an editor mounts into, or nothing when there is no DOM to
@@ -299,6 +303,152 @@ export function dimField(dimming) {
   })
 }
 
+// The gutter scroll marker (the ask of 2026-12-26, second report: the underline was "too
+// aggressive and noisy" — the marker moved to a coloured icon beside the line numbers). One icon
+// per change region, the same across the blocks and both renderers, answering "what happened
+// here, to WHOSE lines" — classes.js's MARK_* vocabulary: green ↓ lines arrived (theirs insert /
+// rewritten region), blue ↑ ours' lines the merge dropped, purple ● tool-resolved, red ● still
+// conflict. The icon rides a GUTTER column (CM6's `gutter` + `GutterMarker`), left of the line
+// numbers in both renderers: the DOM view appends the marker's `toDOM` span and the page's CSS
+// paints it; the canvas view asks `toCanvas` first (canvas-view's `Gutters.look` draws a shape —
+// the dot — or text with a colour, straight from the palette) and falls back to the DOM element's
+// text and inline style. One value each: MARK_COLORS and index.html's `--mark-*` hold the same
+// hexes.
+
+/**
+ * The effect that replaces one pane's gutter marks IN PLACE: its value is the pane's change range
+ * list ({@link allChangesRanges}'s output — every range carries its `mark`) which
+ * {@link classMarkSet} turns into marker positions. A selection change repaints the marks on the
+ * LIVE view through it, the same one-transaction shape {@link setDimRanges} uses.
+ */
+export const setClassMarks = StateEffect.define()
+
+/**
+ * One gutter marker: a coloured icon beside the line numbers. `eq` compares the mark so CM6 keeps
+ * a rendered element when the same mark comes back (a selection move that leaves another region
+ * marked reuses the element); `elementClass` carries the mark's class for the gutter element's CSS
+ * (and canvas-view's gutter tint read); `toDOM`/`toCanvas` are the two renderers' halves.
+ */
+class ClassMark extends GutterMarker {
+  constructor(mark, glyph) {
+    super()
+    this.mark = mark
+    this.glyph = glyph
+  }
+
+  eq(other) {
+    return other?.mark === this.mark
+  }
+
+  get elementClass() {
+    return `cm-mark-${this.mark}`
+  }
+
+  toDOM() {
+    const span = document.createElement('span')
+    span.className = `cm-class-mark cm-mark-${this.mark}`
+    span.textContent = this.glyph ?? ''
+    span.setAttribute('aria-label', `change: ${this.mark}`)
+    return span
+  }
+
+  toCanvas() {
+    const color = MARK_COLORS[this.mark] ?? MARK_COLORS[MARK_CONFLICT]
+    return this.mark === MARK_TOOL || this.mark === MARK_CONFLICT
+      ? { shape: 'dot', style: { background: color } }
+      : { text: this.glyph ?? '', style: { color } }
+  }
+}
+
+/**
+ * One pane's gutter mark set: every change range that carries a `mark` drops an icon at its FIRST
+ * line's start — one icon per region, not per line (the noise ask): the region's tint and the
+ * selection's blue show its extent, the icon says what happened there. Two ranges sharing a first
+ * line share one icon (the first wins): canvas draws at most one marker per line per column, and
+ * the DOM would stack two. A range without a mark, or with a mark outside the vocabulary, is
+ * skipped rather than drawing nothing.
+ *
+ * <p>The glyph is the PANE's (the ask of 2026-12-26, third report): the result pane draws the
+ * arrows and dots, ours and theirs plus/minus ({@link markGlyph}). A SIDE pane additionally skips
+ * the change's ANCHOR (fourth report): an empty range — the one `allChangesRanges` tags `anchor` —
+ * means the side carries none of the change's lines, it did not contribute, so a +/− there would
+ * mark a line the side never had. The blank block stays discernible through its tint, just
+ * unmarked. Anchors only ever carry hunk marks ('insert'/'delete'), so the dots are untouched.
+ * The result pane KEEPS its arrows at the anchor: there ↑ is the merge's own story (ours' lines
+ * left the result), told in the document the arrows describe.</p>
+ *
+ * @param {Array<{from?: number, mark?: string, anchor?: boolean}>|null|undefined} marks the pane's
+ *   change ranges
+ * @param {string|null|undefined} doc the pane's document, to find each range's first line start
+ * @param {string|null|undefined} [paneSide] the pane key ('ours'/'theirs'/'result') whose glyph
+ *   table the marks draw in
+ * @returns {import('@codemirror/state').RangeSet<ClassMark>}
+ */
+export function classMarkSet(marks, doc, paneSide = 'result') {
+  if (!Array.isArray(marks) || !marks.length || typeof doc !== 'string') return RangeSet.empty
+  const out = []
+  const seen = new Set()
+  // A side pane skips the anchors: the side contributed nothing at them (see the doc above).
+  const side = paneSide === 'ours' || paneSide === 'theirs'
+  for (const range of marks) {
+    const mark = range?.mark
+    if (typeof mark !== 'string' || !MARK_GLYPHS[mark]) continue
+    if (!Number.isFinite(range.from)) continue
+    if (side && range.anchor) continue
+    const lineStart = doc.lastIndexOf('\n', range.from - 1) + 1
+    if (seen.has(lineStart)) continue
+    seen.add(lineStart)
+    out.push(new Range(lineStart, lineStart, new ClassMark(mark, markGlyph(mark, paneSide))))
+  }
+  return RangeSet.of(out, true)
+}
+
+/**
+ * The gutter mark field for one pane: the set {@link classMarkSet} builds, mapped through later
+ * edits so an icon follows its line, and REBUILT from the range list a {@link setClassMarks}
+ * effect arrives with (a selection change repaints in place). The gutter's `markers` function
+ * reads this field — CM6 re-reads it on every update (`SingleGutterView.update`) and repaints when
+ * the set differs — the same field shape {@link dimField} uses for the tints.
+ *
+ * @param {Array<object>|null|undefined} marks the pane's change ranges at mount time
+ * @param {string} doc the pane's document at mount time
+ * @returns {import('@codemirror/state').StateField<import('@codemirror/state').RangeSet<ClassMark>>}
+ */
+export function classMarkField(marks, doc, paneSide = 'result') {
+  const set = classMarkSet(marks, doc, paneSide)
+  return StateField.define({
+    create: () => set,
+    update: (current, tr) => {
+      for (const effect of tr.effects) {
+        if (effect.is(setClassMarks)) return classMarkSet(effect.value, tr.state.doc.toString(), paneSide)
+      }
+      return tr.docChanged ? current.map(tr.changes) : current
+    },
+  })
+}
+
+/**
+ * The gutter extension: a narrow column beside the line numbers carrying the pane's change marks.
+ * It rides EVERY mount, empty mark list included (the dimming field's rule): the column keeps a
+ * fixed width so the tints and the text do not shift when a selection arrives, and an empty set
+ * decorates nothing. Placed BEFORE `lineNumbers()` in the extension list so the column sits left
+ * of the numbers — the order canvas-view draws marker columns in too.
+ *
+ * @param {Array<object>|null|undefined} marks the pane's change ranges
+ * @param {string} doc the pane's document
+ * @returns {import('@codemirror/state').Extension}
+ */
+export function classMarkGutter(marks, doc, paneSide = 'result') {
+  const field = classMarkField(marks, doc, paneSide)
+  return [
+    field,
+    gutter({
+      class: 'cm-class-gutter',
+      markers: (view) => view.state.field(field),
+    }),
+  ]
+}
+
 /**
  * The extensions every editor on this page carries: Java highlighting, line numbers, and the
  * read-only/editable split. NO word wrap (the ask of 2026-12-25): long lines scroll sideways
@@ -320,11 +470,19 @@ export function dimField(dimming) {
  * facet's doc reserves vertical-layout influence for directly-provided sets (spacers.js's header
  * — the measured history of the invisible-spacers bug of 2026-12-25).</p>
  *
+ * <p>The gutter scroll marker is a fourth part: `marks` is the pane's change range list (every
+ * range carries its `mark` — {@link allChangesRanges}'s output), `marksDoc` the document those
+ * offsets name, and `marksPane` the pane key whose glyph table the icons draw in (the result
+ * pane's arrows, the sides' plus/minus — classes.js). {@link classMarkGutter} turns them into
+ * the icons beside the line numbers. It rides EVERY mount, empty list included — the dimming
+ * field's rule.</p>
+ *
  * @param {{ readOnly: boolean, onChange?: ((code: string) => void)|null,
  *           dimming?: Array<{from: number, to: number, className: string}>|null,
  *           blockState?: {from: number, to: number}|null,
  *           spacers?: Map<number, number>|null, spacerDoc?: string,
- *           spacerLineHeight?: number, spacerTints?: Map<number, string>|null }} options
+ *           spacerLineHeight?: number, spacerTints?: Map<number, string>|null,
+ *           marks?: Array<object>|null, marksDoc?: string, marksPane?: string|null }} options
  */
 export function editorExtensions({
   readOnly,
@@ -335,6 +493,9 @@ export function editorExtensions({
   spacerDoc = '',
   spacerLineHeight = 18,
   spacerTints = null,
+  marks = null,
+  marksDoc = '',
+  marksPane = 'result',
 }) {
   // Order matters: the block mapper must run before the change handler reads the block's text.
   const listeners = []
@@ -358,6 +519,9 @@ export function editorExtensions({
   return [
     java(),
     syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
+    // The gutter marks ride EVERY mount, empty list included — and BEFORE lineNumbers() so the
+    // marker column sits left of the numbers, the order canvas-view draws marker columns in too.
+    ...classMarkGutter(marks, marksDoc, marksPane),
     lineNumbers(),
     EditorState.readOnly.of(readOnly),
     EditorView.editable.of(!readOnly),
@@ -390,7 +554,8 @@ export function editorExtensions({
  *           dimming?: Array<{from: number, to: number, className: string}>|null,
  *           blockState?: {from: number, to: number}|null,
  *           spacers?: Map<number, number>|null, spacerLineHeight?: number,
- *           spacerTints?: Map<number, string>|null }} options
+ *           spacerTints?: Map<number, string>|null,
+ *           marks?: Array<object>|null, marksPane?: string|null }} options
  * @returns {import('@codemirror/state').EditorState}
  */
 export function editorStateFor({
@@ -402,6 +567,8 @@ export function editorStateFor({
   spacers = null,
   spacerLineHeight = 18,
   spacerTints = null,
+  marks = null,
+  marksPane = 'result',
 } = {}) {
   // Normalised here so the state's document and the offsets the model computed (sourcePanes'
   // lineSpanRange normalises too) live in the same line-ending space; CodeMirror would
@@ -420,6 +587,10 @@ export function editorStateFor({
       spacerDoc: typeof normalised === 'string' ? normalised : '',
       spacerLineHeight,
       spacerTints,
+      // The gutter marks' offsets name the same NORMALISED document (classMarkSet walks "\n").
+      marks,
+      marksDoc: typeof normalised === 'string' ? normalised : '',
+      marksPane,
     }),
   })
 }
@@ -537,12 +708,15 @@ export function subtractRanges(ranges, cuts) {
       out.push(range)
       continue
     }
+    // The fragment keeps every field the range carried (the change's `cls` marker above all):
+    // subtracting the selection's ranges splits a change tint into pieces, and a piece that lost
+    // the marker would drop the scroll marker exactly inside the selected change.
     let cursor = range.from
     for (const cut of inside) {
-      if (cut.from > cursor) out.push({ from: cursor, to: cut.from, className: range.className })
+      if (cut.from > cursor) out.push({ ...range, from: cursor, to: cut.from })
       cursor = Math.max(cursor, cut.to)
     }
-    if (cursor < range.to) out.push({ from: cursor, to: range.to, className: range.className })
+    if (cursor < range.to) out.push({ ...range, from: cursor, to: range.to })
   }
   return out
 }
@@ -1014,6 +1188,11 @@ async function instantiate(entry) {
     spacers: spacerMap,
     spacerTints: aligned.tints,
     spacerLineHeight: alignment?.lineHeight ?? 18,
+    // The gutter marks ride every mount (the dimming field's rule): the pane's change ranges,
+    // each carrying its mark, turned into icons beside the line numbers — in THIS pane's glyph
+    // table (the result pane's arrows, the sides' plus/minus).
+    marks: entry.changeHighlight ?? [],
+    marksPane: entry.paneKey ?? 'result',
   })
   if (currentRenderMode() !== EDITOR_RENDER_DOM && canUseCanvas(entry.parent)) {
     try {
@@ -1157,7 +1336,11 @@ export function updateCodeEditor(entry, next = {}) {
     // transaction — the set is fixed for the state's lifetime — so the SHARED map the widgets
     // read is mutated in place and the rendered DOM is patched on top of it (a spacer not yet
     // rendered picks the new tint up on its next render; spacers.js's header).
-    entry.view.dispatch({ effects: [setDimRanges.of(aligned.kept ?? [])] })
+    // ONE transaction carries both repaints: the tint ranges and the gutter marks (the marks'
+    // field rebuilds from the fresh range list against the unchanged document).
+    entry.view.dispatch({
+      effects: [setDimRanges.of(aligned.kept ?? []), setClassMarks.of(entry.changeHighlight ?? [])],
+    })
     const tints = entry.alignment?.tints
     if (tints instanceof Map) {
       tints.clear()

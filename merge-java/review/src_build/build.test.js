@@ -132,7 +132,11 @@ test('builds one self-contained page from a report', () => {
   assert.ok(html.includes('insertions'), 'the per-pane gap keys must ship in the page')
   // canvas-view draws its scrollbar as an indicator only; the page's draggable-strip geometry ships too.
   assert.ok(html.includes('scrollbarThumbTravel'), 'the canvas scrollbar drag geometry must be in the page')
-  assert.ok(html.includes('jump to change'), 'the jump dropdown must be in the page')
+  // The jump dropdown ships in the page — and WITHOUT the "jump to change…" placeholder entry
+  // (the ask of 2026-12-26): the select always mirrors a selection, so the dead row only padded
+  // the list. The handler's name is the marker the dropdown's wiring leaves in the bundle.
+  assert.ok(html.includes('onJump'), 'the jump dropdown must be in the page')
+  assert.ok(!html.includes('jump to change'), 'and the dropdown carries no placeholder entry')
   assert.ok(html.includes('cardmeta'), 'the card\'s one muted line must be in the page')
   // The git-changes strip is IN the bundle: the strip's two titles, its two empty-case notes, and
   // the hunk classes the CSS styles. The summary's awareness badges come with it — a clean-merged

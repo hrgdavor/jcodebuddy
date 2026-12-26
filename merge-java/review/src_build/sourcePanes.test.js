@@ -1153,3 +1153,60 @@ test('selectionModelFor: a disjoint union keys the ours pane\'s gap ABOVE the an
   const plain = alignmentSpacers(docs)
   assert.equal(plain.get(0)?.get(5), 2, 'without the hint the walk keys the gap before `}`')
 })
+
+test('the gutter mark rides every range: hunk side-aware, block its own, leftover conflict', () => {
+  // The scroll marker's vocabulary (classes.js): every range the panes decorate carries the mark
+  // the gutter icon draws — a hunk's arrow reads off which side carries its lines (both of
+  // walkFile's hunks are INSERTIONS of theirs' lines: green ↓), a block its class (walkFile's two
+  // blocks are AUTO-resolved — the tooling's purple ●).
+  const file = walkFile()
+  const ordered = orderedBlockList(file)
+  assert.deepEqual(ordered.map((e) => e.classKind), ['tool', 'tool'])
+  const headDoc = reconstructHead(file)
+  const ranges = allChangesRanges({ ordered, changes: file.changes, doc: headDoc, space: 'head' })
+  assert.ok(Array.isArray(ranges) && ranges.length > 0)
+  const hunkRanges = ranges.filter((r) => r.selKind === 'hunk')
+  assert.ok(hunkRanges.length > 0, 'the corpus carries hunks too')
+  for (const r of hunkRanges) assert.equal(r.mark, 'insert', 'theirs inserted: lines arrived')
+  for (const r of ranges.filter((r) => r.selKind === 'block')) {
+    assert.equal(r.mark, 'tool', 'the resolved block is the tooling\'s')
+  }
+
+  // A DELETION hunk is the inverse: ours carried the line, the merge dropped it — blue ↑.
+  const del = deletionFile()
+  const delRanges = allChangesRanges({
+    ordered: orderedBlockList(del), changes: del.changes, doc: reconstructHead(del), space: 'head',
+  })
+  const delHunk = delRanges.find((r) => r.selKind === 'hunk')
+  assert.ok(delHunk, 'the deletion hunk walks HEAD at its ours range')
+  assert.equal(delHunk.mark, 'delete', 'ours\' lines the merge dropped')
+
+  // An unresolved block is still conflict, and a leftover is conflict full stop: a leftover
+  // carries no conflict entry and no answer.
+  const open = {
+    filePath: 'open.java',
+    sources: { ours: 'a\nb\nc\nd\n', theirs: 'a\nb\nc\nd\n', base: null },
+    conflicts: [{ type: 'T', region: { startLine: 2, endLine: 2 }, sides: { base: '', branch1: 'b\n', branch2: 'B\n' } }],
+    resolutions: [{ type: 'T', kind: 'MANUAL', region: { startLine: 2, endLine: 2 }, resolvedCode: '' }],
+    changes: [],
+    leftoverBlocks: [{ startLine: 4, endLine: 4, outcome: 'LEFT_MANUAL', branch1Code: 'd', branch2Code: 'd' }],
+  }
+  const openOrdered = orderedBlockList(open)
+  assert.deepEqual(openOrdered.map((e) => e.classKind), ['conflict', 'conflict'],
+    'the unanswered block and the leftover are both conflicts')
+})
+
+test('every pane\'s change ranges carry the mark the gutter icon draws', () => {
+  // End to end: a selected block's three panes carry the mark on every change range — blocks the
+  // tooling's, hunks the side-aware arrow — in EVERY pane's own coordinate space.
+  const file = walkFile()
+  const blocks = jumpEntries(file).filter((e) => e.selKind === 'block')
+  const model = selectionModelFor({ file, entry: blocks[0], code: file.resolutions[0].resolvedCode })
+  assert.ok(model.panes.length > 0)
+  for (const pane of model.panes) {
+    for (const r of pane.changes ?? []) {
+      assert.ok(['insert', 'delete', 'tool', 'conflict'].includes(r.mark),
+        `${pane.key}: the ${r.selKind} range carries a mark`)
+    }
+  }
+})

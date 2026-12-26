@@ -17,6 +17,8 @@ import {
   canUseCanvas,
   canvasFont,
   canvasTheme,
+  classMarkField,
+  classMarkSet,
   currentAlignment,
   dimDecorationSet,
   dimField,
@@ -38,6 +40,7 @@ import {
   scrollbarThumbTravel,
   setAlignment,
   setBlockCode,
+  setClassMarks,
   setDimRanges,
   setDimming,
   setRenderMode,
@@ -135,12 +138,23 @@ test('the canvas theme carries the dimming classes the canvas renderer resolves 
   // so the selection stands out identically in either renderer.
   assert.equal(theme.classes['cm-block-focus'].background, 'rgba(47, 111, 235, 0.18)')
   assert.deepEqual(theme.classes['custom-thing'], { color: 'red' }, 'the base theme\'s own classes survive')
+  // The scroll marker is NOT a theme class any more (the ask of 2026-12-26, second report: the
+  // underline was too noisy): it moved to a gutter icon (ClassMark), which the canvas draws from
+  // MARK_COLORS through the marker's own toCanvas — no theme entry to resolve.
+  assert.equal(theme.classes['cm-class-trivial'], undefined)
+  assert.equal(theme.classes['cm-class-tool'], undefined)
+  assert.equal(theme.classes['cm-class-conflict'], undefined)
 })
 
 test('the dimming builder makes line-class marks that map through edits', () => {
   const set = dimDecorationSet([
     { from: 0, to: 3, className: 'cm-dimmed' },
     { from: 3, to: 6, className: 'cm-block-focus' },
+    // The gutter mark (classes.js) is NOT a decoration class: the tint decoration carries
+    // className alone, the icon rides the gutter column. An extra field on the range must not
+    // leak into the class string — the tint classes' exact comparisons stay exact.
+    { from: 6, to: 9, className: 'cm-change-focus', mark: 'tool' },
+    { from: 9, to: 12, className: 'cm-change-focus', mark: 'conflict' },
   ])
   const seen = []
   set.between(0, 100, (from, to, value) => {
@@ -150,9 +164,11 @@ test('the dimming builder makes line-class marks that map through edits', () => 
   assert.deepEqual(seen, [
     [0, 3, 'cm-dimmed'],
     [3, 6, 'cm-block-focus'],
+    [6, 9, 'cm-change-focus'],
+    [9, 12, 'cm-change-focus'],
   ])
   // An edit BEFORE the block shifts both ranges with it: the dimming follows the text.
-  const base = EditorState.create({ doc: 'l1\nl2\nl3' })
+  const base = EditorState.create({ doc: 'l1\nl2\nl3\nl4\nl5' })
   const mapped = set.map(base.update({ changes: { from: 0, to: 0, insert: 'xx\n' } }).changes)
   let firstFrom = null
   mapped.between(0, 100, (from) => {
@@ -174,6 +190,158 @@ test('the dimming builder makes line-class marks that map through edits', () => 
   })
   assert.equal(count, 0)
   assert.equal(dimDecorationSet(null).size, 0, 'no dimming is an empty set, not a crash')
+})
+
+test('classMarkSet drops one icon per region start and skips what it cannot draw', () => {
+  // The gutter marker's geometry (the ask of 2026-12-26, second report): one icon per change
+  // region at its FIRST line — not per line — and two ranges sharing a first line share one icon
+  // (canvas draws at most one marker per line per column; the DOM would stack two).
+  const doc = 'aaa\nbbb\nccc\n'
+  const set = classMarkSet([
+    { from: 0, mark: 'insert' },
+    { from: 2, mark: 'delete' }, // same first line (line 0 starts at 0) — the first wins
+    { from: 4, mark: 'tool' }, // line 1 starts at 4
+    { from: 8, mark: 'nonsense' }, // not in the vocabulary — skipped
+    { from: 8 }, // no mark — skipped
+    { mark: 'insert' }, // no offset — skipped
+  ], doc)
+  const seen = []
+  set.between(0, 20, (from, to, value) => {
+    seen.push([from, to, value.mark])
+    return true
+  })
+  assert.deepEqual(seen, [
+    [0, 0, 'insert'],
+    [4, 4, 'tool'],
+  ], 'point markers at the region starts, one per line, first wins')
+  assert.equal(classMarkSet(null, doc).size, 0)
+  assert.equal(classMarkSet([], doc).size, 0)
+  assert.equal(classMarkSet([{ from: 0, mark: 'insert' }], null).size, 0, 'no document, no icons')
+})
+
+test('the pane picks the glyph: result arrows, sides plus/minus, dots everywhere', () => {
+  // The ask of 2026-12-26, third report: the arrows/dots are the result editor's; ours and
+  // theirs depict plus minus for the simple insertion or deletion. The PLACEMENT is already
+  // presence-aware for free — a range sits on the lines where the pane carries them and at the
+  // anchor where it does not — so the glyph is all the pane changes.
+  const marks = [
+    { from: 0, mark: 'insert' },
+    { from: 4, mark: 'delete' },
+    { from: 8, mark: 'tool' },
+    { from: 12, mark: 'conflict' },
+  ]
+  const doc = 'aaa\nbbb\nccc\nddd\n'
+  const glyphsOf = (pane) => {
+    const seen = []
+    classMarkSet(marks, doc, pane).between(0, 20, (from, to, value) => {
+      seen.push(value.glyph)
+      return true
+    })
+    return seen
+  }
+  assert.deepEqual(glyphsOf('result'), ['↓', '↑', '●', '●'])
+  assert.deepEqual(glyphsOf('ours'), ['+', '-', '●', '●'])
+  assert.deepEqual(glyphsOf('theirs'), ['+', '-', '●', '●'])
+  assert.deepEqual(glyphsOf(undefined), ['↓', '↑', '●', '●'], 'no pane side: the result set')
+  assert.deepEqual(glyphsOf('diff'), ['↓', '↑', '●', '●'], 'an unknown pane falls back to the arrows')
+})
+
+test('a side pane carries no icon at the change\'s anchor — the side did not contribute', () => {
+  // The ask of 2026-12-26, fourth report: an empty range (allChangesRanges tags it `anchor`)
+  // means the side carries none of the change's lines — it did not contribute — so a +/− there
+  // would mark a line the side never had. The result pane keeps its arrow at the anchor: ↑ is
+  // the merge's own story, lines left the result, told in the document the arrows describe.
+  const doc = 'aaa\nbbb\nccc\nddd\n'
+  const marks = [
+    { from: 0, to: 0, mark: 'insert', anchor: true }, // an insertion this pane carries no lines of
+    { from: 4, to: 7, mark: 'delete' },               // the pane carries the deleted line
+    { from: 8, to: 8, mark: 'insert', anchor: true }, // a second anchor, another line
+  ]
+  const glyphsOf = (pane) => {
+    const seen = []
+    classMarkSet(marks, doc, pane).between(0, 20, (from, to, value) => {
+      seen.push([from, value.glyph])
+      return true
+    })
+    return seen
+  }
+  assert.deepEqual(glyphsOf('ours'), [[4, '-']], 'the anchor pluses are gone, the carried line keeps its minus')
+  assert.deepEqual(glyphsOf('theirs'), [[4, '-']])
+  assert.deepEqual(
+    glyphsOf('result'),
+    [[0, '↓'], [4, '↑'], [8, '↓']],
+    'result keeps every arrow, anchor included',
+  )
+})
+
+test('classMarkField rebuilds on the selection effect and maps icons through edits', () => {
+  const field = classMarkField([{ from: 4, mark: 'insert' }], 'aaa\nbbb\nccc\n')
+  const state = EditorState.create({ doc: 'aaa\nbbb\nccc\n', extensions: [field] })
+  let at = null
+  state.field(field).between(0, 20, (from) => {
+    at = from
+    return false
+  })
+  assert.equal(at, 4, 'the icon sits at line 1\'s start')
+  // An edit BEFORE the line shifts the icon with it: the mark follows the text.
+  const mapped = state.update({ changes: { from: 0, to: 0, insert: 'xx\n' } }).state.field(field)
+  let shifted = null
+  mapped.between(0, 30, (from) => {
+    shifted = from
+    return false
+  })
+  assert.equal(shifted, 7, 'the line that held the icon at 4 holds it at 7 after the insert')
+  // The selection effect rebuilds the set from the fresh range list, against the live document.
+  const rebuilt = state.update({ effects: setClassMarks.of([{ from: 8, mark: 'delete' }]) }).state.field(field)
+  let now = null
+  rebuilt.between(0, 30, (from) => {
+    now = from
+    return false
+  })
+  assert.equal(now, 8, 'the new mark sits at the new region\'s first line')
+})
+
+test('the gutter marker draws its glyph in the DOM and its shape or text in the canvas', () => {
+  // ClassMark is module-private; the set is how the tests reach its instances (the same shape
+  // dimField's tests reach the decorations they build).
+  const pick = (marks, doc) => {
+    let marker = null
+    classMarkSet(marks, doc).between(0, 50, (from, to, value) => {
+      marker = value
+      return false
+    })
+    return marker
+  }
+  // The DOM half: a span carrying the mark's class and the glyph character.
+  const created = []
+  const origDoc = globalThis.document
+  globalThis.document = {
+    createElement: () => {
+      const el = { className: '', textContent: '', setAttribute(k, v) { this[k] = v } }
+      created.push(el)
+      return el
+    },
+  }
+  try {
+    const insertMark = pick([{ from: 0, mark: 'insert' }], 'aaa\n')
+    assert.equal(insertMark.elementClass, 'cm-mark-insert')
+    const dom = insertMark.toDOM()
+    assert.equal(dom.className, 'cm-class-mark cm-mark-insert')
+    assert.equal(dom.textContent, '↓')
+    assert.equal(dom['aria-label'], 'change: insert')
+    // The canvas half: an arrow is TEXT in the mark's colour; a dot is a SHAPE in its background.
+    assert.deepEqual(insertMark.toCanvas(), { text: '↓', style: { color: '#1a7f37' } })
+    const toolMark = pick([{ from: 0, mark: 'tool' }], 'aaa\n')
+    assert.deepEqual(toolMark.toCanvas(), { shape: 'dot', style: { background: '#8250df' } })
+    const conflictMark = pick([{ from: 0, mark: 'conflict' }], 'aaa\n')
+    assert.deepEqual(conflictMark.toCanvas(), { shape: 'dot', style: { background: '#cf222e' } })
+    // eq compares the mark, so CM6 keeps a rendered element when the same mark comes back.
+    assert.equal(insertMark.eq({ mark: 'insert' }), true)
+    assert.equal(insertMark.eq({ mark: 'tool' }), false)
+    assert.equal(insertMark.compare(pick([{ from: 0, mark: 'insert' }], 'aaa\n')), true)
+  } finally {
+    globalThis.document = origDoc
+  }
 })
 
 test('the dimming field joins the decorations facet on every mount', () => {
@@ -270,6 +438,20 @@ test('subtractRanges splits a range around the cuts and passes untouched ones th
   )
   assert.deepEqual(subtractRanges(ranges, []), ranges, 'no cuts, no work')
   assert.deepEqual(subtractRanges([], [{ from: 0, to: 5 }]), [], 'nothing to cut')
+  // The split fragments keep every field the range carried — the gutter mark above all: the
+  // subtraction splits a change tint, and a piece that lost its fields would read as a different
+  // change to anything downstream of the split.
+  assert.deepEqual(
+    subtractRanges(
+      [{ from: 10, to: 40, className: 'cm-change-focus', mark: 'tool' }],
+      [{ from: 20, to: 30, className: 'cm-block-focus' }],
+    ),
+    [
+      { from: 10, to: 20, className: 'cm-change-focus', mark: 'tool' },
+      { from: 30, to: 40, className: 'cm-change-focus', mark: 'tool' },
+    ],
+    'the mark rides the fragments through the split',
+  )
 })
 
 test('paneDecorations subtracts the selection out of the change tints — one class per line', () => {

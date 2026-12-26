@@ -532,7 +532,7 @@ public final class MergeWorkflow {
 
     private static Result emptyResult(String branchName, String reason) {
         return new Result(branchName, reason, null, "none", List.of(), List.of(), List.of(),
-            new MergeBatch.Summary(0, 0, 0, 0, 0, 0, 0, 0, true, 0), true);
+            new MergeBatch.Summary(0, 0, 0, 0, 0, 0, 0, 0, true, 0, 0), true);
     }
 
     /**

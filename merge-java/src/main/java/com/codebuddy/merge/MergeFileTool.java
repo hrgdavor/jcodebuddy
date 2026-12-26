@@ -686,9 +686,29 @@ public final class MergeFileTool {
             }
         }
 
+        // The guard against our tooling changing how the UNCONFLICTED parts merge: the marked file's
+        // lines outside the conflict spans are git's own auto-merge, and the sides' whole-file sources
+        // and the resolved text must carry them verbatim. Computed for every run — a refusal to write
+        // is only possible when a write is on the table, but the verdict travels in the report either
+        // way, and a dry run still tells the reviewer whether git's work survived intact.
+        String resolvedText = replacements.isEmpty() ? null : rebuild(parsed, replacements);
+        AutoMergeGuard.Result guard = AutoMergeGuard.check(
+            parsed.conflictedText(), parsed.blocks(),
+            parsed.oursVersion(), parsed.theirsVersion(), resolvedText, replacements);
+
         boolean fileWritten = false;
         if (builder.applyFixes && !replacements.isEmpty()) {
-            write(file, rebuild(parsed, replacements));
+            if (!guard.clean()) {
+                // Refuse rather than corrupt: the parts git merged on its own must not be rewritten
+                // by our tooling, and a violation says one of them was. The file stays marked and
+                // the report carries the verdict, so nothing silent reaches the worktree.
+                throw new IllegalStateException(
+                    "auto-merge guard refused to write " + reportedPath + " - the tooling changed "
+                        + "lines git merged on its own:\n"
+                        + guard.violations().stream().limit(10)
+                            .map(v -> "  " + v).collect(java.util.stream.Collectors.joining("\n")));
+            }
+            write(file, resolvedText);
             fileWritten = true;
         }
 
@@ -699,7 +719,8 @@ public final class MergeFileTool {
             builder.whitespacePolicy(), leftoverBlocks,
             new MergeConflictResolver.MergeReport.WholeSources(
                 parsed.oursVersion(), parsed.theirsVersion(),
-                parsed.baseVersion().orElse(null)));
+                parsed.baseVersion().orElse(null)))
+            .withAutoMergeGuard(guard);
         if (builder.reportPath != null) {
             MergeReportWriter.write(builder.reportPath, List.of(report), summaryFor(builder, report, outcomes));
             System.out.println("report written to " + builder.reportPath
@@ -1534,7 +1555,8 @@ public final class MergeFileTool {
         // entry, and counting only conflicts called such a file clean (2026-12-24, real merge).
         int leftover = (int) outcomes.stream().filter(outcome -> !outcome.settled()).count();
         return new MergeBatch.Summary(1, report.isClean() ? 1 : 0, conflicts.size(), auto,
-            applicable, review, manual, replayed, !builder.applyFixes && applied == 0, leftover);
+            applicable, review, manual, replayed, !builder.applyFixes && applied == 0, leftover,
+            report.getAutoMergeGuard().violationCount());
     }
 
     private static String reportPathOf(Path file, RepositoryProbe.Findings findings) {

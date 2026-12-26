@@ -280,6 +280,19 @@ public final class MergeReviewTool {
         }
         reports.sort(java.util.Comparator.comparing(MergeConflictResolver.MergeReport::getFilePath));
         MergeBatch.Summary summary = MergeBatch.of(reports, true).summarize();
+        // The auto-merge guard's verdicts, file by file: when our tooling changed lines git merged
+        // on its own, the reviewer hears it before the report is even written — the exit code says
+        // "tooling failure", and this says WHICH file and WHICH lines.
+        for (MergeConflictResolver.MergeReport report : reports) {
+            AutoMergeGuard.Result guard = report.getAutoMergeGuard();
+            if (guard.checked() && !guard.clean()) {
+                System.err.println("auto-merge guard: " + report.getFilePath()
+                    + " - " + guard.violationCount() + " violation(s):");
+                for (AutoMergeGuard.Violation violation : guard.violations()) {
+                    System.err.println("  " + violation);
+                }
+            }
+        }
         if (reportOut.getParent() != null) {
             Files.createDirectories(reportOut.getParent());
         }

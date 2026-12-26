@@ -95,6 +95,40 @@ clean, and a false clean is the one answer this module must never give. A missin
 marker is not an error — it means the branch has never synced, and the merge base is
 used instead. Delete the file to return to that state.
 
+## The auto-merge guard
+
+Git's own auto-merge is the ground truth for the parts of a file it merged silently:
+every line a `changes` record merged must survive the tooling verbatim. `AutoMergeGuard`
+checks that claim before a file is written. Its oracle is git itself — the marked
+worktree text git left on disk — and the guard is pure text in line space (CRLF-normalised),
+so it needs no git process and is assertable headless (`AutoMergeGuardTest`).
+
+Four checks, all against that oracle:
+
+1. **The spans are verbatim** — every marker span the parser found covers exactly the marker
+   lines git wrote; no block reaches past its own markers.
+2. **Our side's segments match** — the lines between the splices of the ours source are the
+   lines git's worktree carries between the same splices.
+3. **Their side's segments match** — the same, for the theirs source.
+4. **The resolved text's segments match** — every segment of the rebuilt (resolved) text
+   equals git's; skipped when no resolutions were applied.
+
+A side's line count mirrors the parser's own `splitSide` reading: the side's text split on
+newlines KEEPING a trailing empty element, so a side ending with a blank line counts that
+blank line as one of its own. Counting sides the way whole-file text is counted (trailing
+empty line dropped) under-counts every blank-ending side by one, misplaces every splice after
+it, and fails a perfectly faithful source — the real corpus case
+(`callmanager-override-vs-wrapup-method`) caught exactly that, and a test pins the shape.
+
+When a check fails the guard names it — which check, which segment, git's line and text,
+ours — and the consequences follow: `MergeFileTool` **refuses to write the file**
+(`IllegalStateException`; a failed guard is a tooling failure, never a silent write), the
+report carries the violations per file (`autoMergeGuard.violations`) and in the summary
+(`autoMergeGuardViolations`), the batch's exit code becomes **2** (1 still means a human is
+needed, 0 a resolved run), and the review page shows the verdict beside the file's class
+badges. `MergeCaseCorpusTest` is the standing false-positive gate: every documented case runs
+through the guard, and a guard that flags a faithful merge fails the build.
+
 ## Quick start
 
 ```java

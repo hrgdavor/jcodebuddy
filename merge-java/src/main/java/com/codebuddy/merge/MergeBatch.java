@@ -259,8 +259,12 @@ public final class MergeBatch {
         int replayed = 0;
         int clean = 0;
         int leftover = 0;
+        int guardViolations = 0;
 
         for (MergeConflictResolver.MergeReport report : reports) {
+            // The guard's verdict counts for every file, clean or not: a clean file's whole text is
+            // git's auto-merge, and a guard violation there is exactly the corruption this watches for.
+            guardViolations += report.getAutoMergeGuard().violationCount();
             if (report.isClean()) {
                 clean++;
                 continue;
@@ -277,7 +281,7 @@ public final class MergeBatch {
         }
 
         return new Summary(files, clean, conflicts, auto, applicable, review, manual, replayed,
-            dryRun, leftover);
+            dryRun, leftover, guardViolations);
     }
 
     /**
@@ -286,10 +290,14 @@ public final class MergeBatch {
      * @param leftoverBlocks blocks a marker-carrying run left marked that detection could not classify;
      *                       zero for a batch built from three versions, where every block becomes a
      *                       conflict entry or an applied resolution
+     * @param autoMergeGuardViolations lines of git's own auto-merge the tooling failed to keep verbatim
+     *                       (the {@link AutoMergeGuard} verdicts of the batch's files); zero for a
+     *                       batch whose files never ran the guard
      */
     public record Summary(int files, int cleanFiles, int conflicts, int autoResolutions,
                           int applicableResolutions, int reviewResolutions, int manualResolutions,
-                          int replayedDecisions, boolean dryRun, int leftoverBlocks) {
+                          int replayedDecisions, boolean dryRun, int leftoverBlocks,
+                          int autoMergeGuardViolations) {
 
         /**
          * True when nothing is left for a human.
@@ -317,14 +325,25 @@ public final class MergeBatch {
             text.append("  need review:            ").append(reviewResolutions).append('\n');
             text.append("  need a human:           ").append(manualResolutions).append('\n');
             text.append("  left unclassified:      ").append(leftoverBlocks).append('\n');
-            text.append("  decisions replayed:     ").append(replayedDecisions);
+            text.append("  decisions replayed:     ").append(replayedDecisions).append('\n');
+            text.append("  auto-merge guard:       ").append(autoMergeGuardViolations == 0
+                ? "clean"
+                : autoMergeGuardViolations + " VIOLATION(S) - git's auto-merged lines were changed");
             return text.toString();
         }
 
         /**
          * The exit status a CI job should use: non-zero when a human is needed.
+         *
+         * <p>An auto-merge guard violation is a tooling failure rather than a human-resolution need,
+         * and gets its own status (2) so a job can tell the two apart: the merge may still be
+         * fully resolved, but the tooling rewrote lines git merged on its own, and that file must
+         * not be trusted until a person looks at the guard's verdicts.
          */
         public int exitCode() {
+            if (autoMergeGuardViolations > 0) {
+                return 2;
+            }
             return isFullyResolved() ? 0 : 1;
         }
     }

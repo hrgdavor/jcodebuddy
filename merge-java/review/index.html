@@ -36,6 +36,28 @@
            change keeps its own blue tint ON TOP (the compound rule below), the additional
            highlight. canvasTheme reads --cm-change-tint for the canvas renderer. */
         --cm-change-tint: rgba(212, 160, 23, 0.18);
+        /* The change's CLASS as a file-list badge colour (src/classes.js): trivial (git merged
+           it), tool-resolved (our tooling answered it), still conflict (a person must). The same
+           three hexes the gutter scroll marker's palette below reuses. */
+        --class-trivial: #1a7f37;
+        --class-tool: #8250df;
+        --class-conflict: #cf222e;
+        /* The ours side's own blue — the block tint's blue — the colour the gutter's delete mark
+           draws in (↑ in the result pane, − on the sides): lines ours carried that the merge
+           dropped. */
+        --class-ours: #2f6feb;
+        /* The gutter scroll marker's palette (src/classes.js MARK_COLORS, same hexes): one value
+           per mark, read by the .cm-mark-* rules below for the DOM renderer; the canvas renderer
+           draws from MARK_COLORS directly. The ask of 2026-12-26 (second report): the underline
+           was "too aggressive and noisy", so the marker is a small coloured icon beside the line
+           numbers instead. The glyphs are pane-aware (third report): the result pane draws ↓ (lines
+           arrived) / ↑ (ours' lines dropped), the sides +/− only where the side carries the lines
+           (an empty block means it did not contribute — fourth report), and the dots — purple
+           (tool-resolved), red (still conflict) — are in every pane. */
+        --mark-insert: #1a7f37;
+        --mark-delete: #2f6feb;
+        --mark-tool: #8250df;
+        --mark-conflict: #cf222e;
       }
       * { box-sizing: border-box; }
       /* The stretch: the page is a full-viewport flex column — the top bar is its own fixed row,
@@ -260,6 +282,11 @@
       .summaryfiles h2 { font-size: 14px; margin: 18px 0 8px; }
       .summaryfiles ul { list-style: none; margin: 0; padding: 0; }
       .badge.warn { border-color: #d9a640; background: #fff8e6; color: #7a5300; }
+      /* The file list's per-class counts (classes.js): the same three colours as the scroll
+          marker's underline, so a reviewer reads one vocabulary in both places. */
+      .badge.cls-trivial { border-color: var(--class-trivial); color: var(--class-trivial); }
+      .badge.cls-tool { border-color: var(--class-tool); color: var(--class-tool); }
+      .badge.cls-conflict { border-color: var(--class-conflict); color: var(--class-conflict); }
       /* The detail view's ONE editor set: the panes of the selected change (Task-5) in the four
          layouts. The layout class is what the top bar's selector switches — the editors stay
          mounted, only their boxes change shape. columns: left ours, middle result, right theirs;
@@ -377,6 +404,22 @@
        .cm-change-focus.cm-block-focus,
        .cm-change-focus .cm-block-focus,
        .cm-block-focus .cm-change-focus { background: var(--cm-block-tint); }
+      /* The gutter scroll marker (classes.js): a coloured icon beside the line numbers, one per
+         change region — the DOM half of one marker set; the canvas renderer draws the same marks
+         from MARK_COLORS via the marker's toCanvas. The column sits LEFT of the line numbers
+         (codeEditor places classMarkGutter before lineNumbers()); the width is fixed so the tints
+         and the text do not shift when a selection arrives. The glyph is a character in the span
+         (classes.js markGlyph — the result pane's arrows, the sides' plus/minus), centred in the
+         line's gutter element. */
+      .cm-class-gutter { width: 1.5em; flex-shrink: 0; }
+      .cm-class-gutter .cm-gutterElement {
+        display: flex; align-items: center; justify-content: center;
+      }
+      .cm-class-mark { font-size: 11px; line-height: 1; user-select: none; }
+      .cm-mark-insert { color: var(--mark-insert); }
+      .cm-mark-delete { color: var(--mark-delete); }
+      .cm-mark-tool { color: var(--mark-tool); }
+      .cm-mark-conflict { color: var(--mark-conflict); }
       /* A card's action row: the buttons, the refusal note, and the ONE muted line carrying the
          type/state/verification meta and the resolution's explanation. */
       .cardactions {

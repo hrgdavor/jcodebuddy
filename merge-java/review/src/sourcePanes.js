@@ -37,6 +37,7 @@
 import { alignmentSpacers } from './alignPanes.js'
 import { blockLabel, blocksOf } from './blocks.js'
 import { changesFor, hunkCardId, hunkLabel, silentHunkLabel } from './changes.js'
+import { CLASS_CONFLICT, blockClass, hunkMark } from './classes.js'
 import { spacerRowsBefore } from './spacers.js'
 
 /**
@@ -115,6 +116,9 @@ export function orderedBlockList(file) {
       oursLen: textLineCount(sideTextFor(sides, 'ours')),
       theirsLen: textLineCount(sideTextFor(sides, 'theirs')),
       resLen: textLineCount(first.resolution?.resolvedCode),
+      // The change's class (classes.js): the merge view's scroll marker reads it off every range
+      // this list produces, so the walk carries it rather than each consumer re-deriving it.
+      classKind: blockClass(block),
     })
   }
   for (const leftover of Array.isArray(file?.leftoverBlocks) ? file.leftoverBlocks : []) {
@@ -127,6 +131,8 @@ export function orderedBlockList(file) {
       oursLen: textLineCount(sideTextFor(leftover?.sides ?? null, 'ours')),
       theirsLen: textLineCount(sideTextFor(leftover?.sides ?? null, 'theirs')),
       resLen: 0,
+      // A leftover carries no conflict entry and no answer: it is a conflict on disk, full stop.
+      classKind: CLASS_CONFLICT,
     })
   }
   // File order: by the region's first line. A block the report did not locate sorts last and the
@@ -712,10 +718,16 @@ function headLineDelta(changes, linePos) {
  * ours coords directly — they walk HEAD — and blocks sit at the ours walk shifted by
  * {@link headLineDelta}.</p>
  *
+ * <p>Every range also carries the gutter mark it draws (`mark`: the hunk's side-aware arrow —
+ * 'insert'/'delete' via {@link hunkMark} — or the block's class, 'tool'/'conflict' — classes.js):
+ * the gutter icon beside the line numbers reads it (codeEditor's ClassMark), and it is a separate
+ * field from `className` so the tint classes' exact comparisons in codeEditor.js (the selection's
+ * subtraction, the focus filter) keep working untouched.</p>
+ *
  * @param {{ ordered: Array<object>, changes: Array<object>, doc: string|null|undefined,
  *           space: 'ours'|'theirs'|'result'|'head', codeLines?: number,
  *           selectedIndex?: number }} options
- * @returns {Array<{from: number, to: number, className: string,
+ * @returns {Array<{from: number, to: number, className: string, mark?: string,
  *   selKind: 'block'|'leftover'|'hunk', region?: object|null, index?: number}>|null}
  */
 export function allChangesRanges({ ordered, changes, doc, space, codeLines = 0, selectedIndex = -1 }) {
@@ -734,12 +746,12 @@ export function allChangesRanges({ ordered, changes, doc, space, codeLines = 0, 
       if (!Number.isInteger(s)) continue
       const len = k === selectedIndex ? codeLines : ordered[k].oursLen
       const range = lineSpanRange(doc, s, s + len)
-      if (range) out.push({ ...range, className: 'cm-change-focus', ...tagOf(k) })
+      if (range) out.push({ ...range, className: 'cm-change-focus', mark: ordered[k].classKind ?? CLASS_CONFLICT, ...tagOf(k) })
     }
   } else if (space === 'theirs') {
     for (let k = 0; k < ordered.length; k++) {
       const range = blockRangeFor(ordered, k, 'theirs', doc)
-      if (range) out.push({ ...range, className: 'cm-change-focus', ...tagOf(k) })
+      if (range) out.push({ ...range, className: 'cm-change-focus', mark: ordered[k].classKind ?? CLASS_CONFLICT, ...tagOf(k) })
     }
   } else if (space === 'merged') {
     // The merged result document (mergedResultDoc): a resolved block spans its resolution's code,
@@ -750,7 +762,7 @@ export function allChangesRanges({ ordered, changes, doc, space, codeLines = 0, 
       const s = starts[k]
       if (!Number.isInteger(s)) continue
       const range = lineSpanRange(doc, s, s + lengths[k])
-      if (range) out.push({ ...range, className: 'cm-change-focus', ...tagOf(k) })
+      if (range) out.push({ ...range, className: 'cm-change-focus', mark: ordered[k].classKind ?? CLASS_CONFLICT, ...tagOf(k) })
     }
   } else {
     // 'ours' and 'head' share the ours-side walk; HEAD shifts every block across the changes
@@ -761,7 +773,7 @@ export function allChangesRanges({ ordered, changes, doc, space, codeLines = 0, 
       if (!Number.isInteger(s)) continue
       const at = space === 'head' ? s + headLineDelta(list, s) : s
       const range = lineSpanRange(doc, at, at + ordered[k].oursLen)
-      if (range) out.push({ ...range, className: 'cm-change-focus', ...tagOf(k) })
+      if (range) out.push({ ...range, className: 'cm-change-focus', mark: ordered[k].classKind ?? CLASS_CONFLICT, ...tagOf(k) })
     }
   }
   for (const [i, c] of list.entries()) {
@@ -807,7 +819,7 @@ export function allChangesRanges({ ordered, changes, doc, space, codeLines = 0, 
     if (Number.isInteger(start) && Number.isInteger(end) && start === end) {
       const anchor = anchorRange(doc, { start, end })
       if (anchor) {
-        out.push({ ...anchor, className: 'cm-change-focus', selKind: 'hunk', index: i, anchor: true })
+        out.push({ ...anchor, className: 'cm-change-focus', mark: hunkMark(c), selKind: 'hunk', index: i, anchor: true })
       }
       continue
     }
@@ -819,7 +831,7 @@ export function allChangesRanges({ ordered, changes, doc, space, codeLines = 0, 
       anchorRange(doc, { start, end }),
       space === 'theirs' || space === 'merged' ? c?.theirsLines : null,
     )
-    if (range) out.push({ ...range, className: 'cm-change-focus', selKind: 'hunk', index: i })
+    if (range) out.push({ ...range, className: 'cm-change-focus', mark: hunkMark(c), selKind: 'hunk', index: i })
   }
   return out.length ? out : null
 }
