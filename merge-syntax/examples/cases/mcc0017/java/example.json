@@ -1,13 +1,13 @@
 {
-  "id": "imports-java",
-  "title": "Both branches add imports, one of them the same. Java",
+  "id": "first-import-java",
+  "title": "Both branches add a different first import",
   "expectedKind": "AUTO",
   "expectedStrategy": "IMPORT_SET_RECONCILIATION",
   "testName": "IMPORT_SET_RECONCILIATION per language: java",
-  "expectedText": "import java.util.List;\nimport java.math.BigDecimal;\nimport java.time.Instant;\nimport java.util.concurrent.TimeUnit;\nclass A {}\n",
+  "expectedText": "import java.util.List;\nimport java.util.Set;\nclass A {\n  int x;\n}\n",
   "checks": {
     "imports": {
-      "count": 4
+      "count": 2
     }
   }
 }

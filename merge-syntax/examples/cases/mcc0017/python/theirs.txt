@@ -1,4 +1,2 @@
-import os as operating_system
-import json as json_module
-import re as regex_module
+import sys
 value = 1

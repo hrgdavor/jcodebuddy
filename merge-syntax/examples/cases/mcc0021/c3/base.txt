@@ -1,2 +1,2 @@
-module demo;
-fn void main() {}
+fn void callback(int status) {
+}

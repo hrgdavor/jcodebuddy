@@ -1,5 +1,3 @@
 class A {
-  void Upload() {
-    int status = 1;
-  }
+  int x = 5;
 }

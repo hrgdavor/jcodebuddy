@@ -1,1 +1,4 @@
-class A { void Bar(string newname) { System.Console.WriteLine(newname); } }
+class Service {
+  void Frobnitz() {}
+  void OldCaller() { Frobnitz(); }
+}

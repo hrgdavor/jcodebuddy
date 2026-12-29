@@ -1,1 +1,3 @@
-const Base = struct { x: i32, };
+const std = @import("std");
+
+const Foo = struct { x: i32, };

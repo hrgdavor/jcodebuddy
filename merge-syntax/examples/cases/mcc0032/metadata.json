@@ -1,16 +1,14 @@
 {
-  "code": "mcc0032",
-  "scenario": "classic-git-both-add-imports",
-  "family": "classicGit",
-  "familyLabel": "Classic git merge failures",
+  "code": "mcc0034",
+  "scenario": "enum-constants",
+  "family": "enum-constants",
+  "familyLabel": "Enum constants",
   "languages": [
     "java",
-    "javascript",
+    "jsharp",
     "typescript",
-    "python",
     "csharp",
-    "c3",
     "zig",
-    "jsharp"
+    "c3"
   ]
 }

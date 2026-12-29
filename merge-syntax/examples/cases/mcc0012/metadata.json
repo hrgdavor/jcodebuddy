@@ -1,14 +1,9 @@
 {
-  "code": "mcc0012",
-  "scenario": "grammar-field-return-and-parameter",
+  "code": "mcc0013",
+  "scenario": "grammar-field-jsharp-return-and-parameter",
   "family": "grammar-fields",
   "familyLabel": "Grammar fields",
   "languages": [
-    "java",
-    "typescript",
-    "python",
-    "csharp",
-    "c3",
-    "zig"
+    "jsharp"
   ]
 }

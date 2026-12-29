@@ -1,12 +1,10 @@
 {
   "id": "formatting-python",
-  "title": "Incoming whitespace-only Python",
-  "expectedKind": "AUTO",
+  "title": "Both branches reformat the same line differently",
+  "expectedKind": "REVIEW",
   "expectedStrategy": "FORMATTING_EQUIVALENT",
   "testName": "FORMATTING_EQUIVALENT per language: python",
-  "expectedText": "def m():\n    return 1\n",
   "checks": {
-    "oursEqualsBase": true,
-    "theirsDiffersBase": true
+    "textNull": true
   }
 }

@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * Contract test for mcc0011 (keyed-entry) in C#.
+ * Contract test for mcc0011 (grammar-field-return-and-parameter) in C#.
  * Generated from the example tree at examples/cases/mcc0011/csharp/: the
  * fixtures and the expected outcome live there; this file runs the current resolver
  * against them and asserts the catalog contract plus the checks this case carries.
@@ -21,7 +21,7 @@ const theirs = read('theirs.txt')
 const expected = JSON.parse(read('example.json'))
 const checks = expected.checks ?? {}
 
-test("KEYED_ENTRY_MERGE per language: csharp", async () => {
+test("GRAMMAR_FIELD_MERGE combines C# return-type and parameter-type edits", async () => {
   const result = await resolveMerge({ language: 'csharp', base, ours, theirs })
   assert.equal(result.kind, expected.expectedKind, result.explanation)
   assert.equal(result.strategy, expected.expectedStrategy)

@@ -1,16 +1,10 @@
 {
-  "code": "mcc0008",
-  "scenario": "statement-insertion",
-  "family": "statement-insertion",
-  "familyLabel": "Statement insertion",
+  "code": "mcc0009",
+  "scenario": "new-container-implements",
+  "family": "new-container",
+  "familyLabel": "New container list",
   "languages": [
     "java",
-    "jsharp",
-    "javascript",
-    "typescript",
-    "python",
-    "csharp",
-    "c3",
-    "zig"
+    "typescript"
   ]
 }

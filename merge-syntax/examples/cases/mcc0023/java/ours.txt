@@ -1,1 +1,2 @@
-class A { int callback(int status) { } }
+class A {
+  int x = 1;

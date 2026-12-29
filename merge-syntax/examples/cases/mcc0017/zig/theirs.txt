@@ -1,4 +1,2 @@
-const std = @import("std");
-const shared = @import("shared");
-const bar = @import("bar");
-pub fn main() void {}
+const builtin = @import("builtin");
+const Foo = struct { x: i32, };

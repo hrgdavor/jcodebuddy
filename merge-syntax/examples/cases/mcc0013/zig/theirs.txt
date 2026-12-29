@@ -1,0 +1,2 @@
+/// theirs note
+const Foo = struct { x: i32, };

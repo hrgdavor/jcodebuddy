@@ -1,4 +1,2 @@
 module demo;
-import std::io;
-import std::mem;
-fn void main() {}
+enum Color { RED, GREEN, YELLOW }

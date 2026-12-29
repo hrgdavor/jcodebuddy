@@ -1,8 +1,5 @@
-import java.lang.String;
-import org.json.Node;
-
-class Foo {
-}
-
-class Bar {
+class A {
+  void uploadForClientTests() {
+    int status = 0;
+  }
 }

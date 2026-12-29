@@ -1,3 +1,0 @@
-interface Api {
-  callback(status: number): string;
-}

@@ -1,3 +1,6 @@
-function foo() {}
-function oldCaller() { foo(); }
-function newCaller() { foo(); }
+import { a } from './a';
+import { c } from './c';
+
+function m(): number {
+  return 1;
+}

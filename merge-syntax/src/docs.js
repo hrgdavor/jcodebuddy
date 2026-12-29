@@ -1040,20 +1040,26 @@ const GIT_FAILS = {
     + 'class, say — so git fuses two insertions into one region and flags it, even though the '
     + 'added declarations are disjoint and the union is unambiguous. A line-based reader cannot '
     + 'see disjointness; the structural one composes them.',
-  ONE_SIDED_INSERTION: 'Git places an insertion by line number, not by member. A branch that '
-    + 'inserts a new method positions it at a line number — and when that position falls inside a '
-    + 'region the other branch also touched, or shifts an existing method\'s lines so both sides\' '
-    + 'diffs overlap, the merge flags the region as if both branches changed it: the insertion '
-    + 'fuses with the nearby touch, and diff3 can leave an empty side inside the block — part of '
-    + 'the code our side never changed at all. Git has no notion of members, so "one side simply '
-    + 'added a method next to code our side left alone" is unreadable to it, and the reader stops '
-    + 'at "both sides differ here". The structural reader strips the lines the two sides share, '
-    + 'proves the untouched side removed nothing and the remainder is exactly one complete '
-    + 'declaration, and applies the union — no compiler.',
+  DISJOINT_INSERTION_UNION: 'Git places an insertion by line number, not by member. One branch '
+    + 'inserts a new method between two existing ones, and the other branch adds a parameter to a '
+    + 'later method\'s signature. The two changes sit close together, so git\'s line-based diff '
+    + 'fuses them into one flagged region, and diff3 can leave an empty side inside the block '
+    + 'carrying base code the inserting branch never touched. Git has no notion of members, so '
+    + '"one side added a method while the other edited a signature" is unreadable to it, and the '
+    + 'reader stops at "both sides differ here". The structural reader proves both sides only '
+    + 'added tokens, that the insertion is exactly one complete declaration, and that the two '
+    + 'insertion boundaries are disjoint, then splices the union into the other branch\'s layout. '
+    + 'No compiler.',
   STATEMENT_INSERTION: 'A statement inserted into a body the other side left alone still lands at '
     + 'a line position: if that position sits inside a region the other branch\'s diff touched, or '
     + 'between lines that moved, git flags the body as a both-sides change. One side contributed '
     + 'nothing semantically, and a line-based reader cannot say so.',
+  STATEMENT_UNION: 'Both branches add a statement at the same spot in one body: git reads a single '
+    + 'both-sides region, flags the add/add, and stops with markers, because a line-based reader '
+    + 'has no notion of a whole statement and cannot see that the two additions are disjoint. The '
+    + 'structural reader proves both sides only added tokens, that each addition is one or more '
+    + 'complete statements inside one executable body, and that both land at the same boundary, '
+    + 'then keeps branch 1\'s statements and branch 2\'s in one merged body.',
   NEW_CONTAINER_UNION: 'Both branches extend the same implements clause or container declaration, '
     + 'each adding a name: the clause differs on both sides, git flags the declaration, and '
     + 'picking one side silently drops the other\'s names. The union keeps branch 1\'s order and '
@@ -1129,12 +1135,12 @@ export function renderDocsPage(examples, results) {
   }
   // The intro's hero demo: the import merge that started the tool — both branches add imports,
   // one of them the same; classic git stops with markers, the resolver keeps both sides and the
-  // shared import once. The lede below tells that story, so the hero is exactly mcc0017 or
+  // shared import once. The lede below tells that story, so the hero is exactly mcc0015 or
   // nothing. Still pure catalog data: the fixtures, the captured git output and the candidate
   // are all measured at build time.
   const heroResultFor = (example) => results[indexById.get(example.id)] ?? null
   const heroExample = examples.find(
-    (example) => example.code === 'mcc0017'
+    (example) => example.code === 'mcc0015'
       && example.gitMerge?.conflicted && heroResultFor(example)?.text)
   const hero = heroExample ? renderHero(heroExample, heroResultFor(heroExample)) : ''
   // The left menu rail: one group per outcome — a label head and ONE row per mcc code: the case

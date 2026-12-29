@@ -1,5 +1,3 @@
 module demo;
 import std::io;
-import std::math;
-import std::mem;
 fn void main() {}

@@ -1,8 +1,0 @@
-{
-  "id": "grammar-field-return-and-parameter-zig",
-  "title": "Branch 1 changes a return type; branch 2 changes a parameter type",
-  "expectedKind": "SUGGESTION",
-  "expectedStrategy": "GRAMMAR_FIELD_MERGE",
-  "testName": "GRAMMAR_FIELD_MERGE combines Zig return-type and parameter-type edits",
-  "expectedText": "fn callback(status: u32) i32 {\n}\n"
-}

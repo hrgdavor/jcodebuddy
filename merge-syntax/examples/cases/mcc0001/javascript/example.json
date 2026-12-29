@@ -1,12 +1,10 @@
 {
   "id": "formatting-javascript",
-  "title": "Incoming whitespace-only JavaScript",
-  "expectedKind": "AUTO",
+  "title": "Both branches reformat the same region differently",
+  "expectedKind": "REVIEW",
   "expectedStrategy": "FORMATTING_EQUIVALENT",
   "testName": "FORMATTING_EQUIVALENT per language: javascript",
-  "expectedText": "function m() { return 1 }\n",
   "checks": {
-    "oursEqualsBase": true,
-    "theirsDiffersBase": true
+    "textNull": true
   }
 }

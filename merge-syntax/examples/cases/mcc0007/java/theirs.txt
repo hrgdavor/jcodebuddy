@@ -1,9 +1,6 @@
 class A {
-  int canPing() {
-    return 1;
-  }
-
-  int canPong() {
-    return 2;
+  void m() {
+    int x = 1;
+    x = x + 2;
   }
 }

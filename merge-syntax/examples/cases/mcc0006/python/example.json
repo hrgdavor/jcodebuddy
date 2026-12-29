@@ -1,10 +1,10 @@
 {
-  "id": "additive-declarations-python",
-  "title": "Both branches add distinct methods",
-  "expectedKind": "SUGGESTION",
-  "expectedStrategy": "ADDITIVE_DECLARATIONS",
-  "testName": "ADDITIVE_DECLARATIONS per language: python",
-  "expectedText": "class A:\n    def f(self):\n        return 1\n    def g(self):\n        return 2\n    def h(self):\n        return 3\n",
+  "id": "one-sided-insertion-python",
+  "title": "One branch adds a method; the other edits a signature nearby",
+  "expectedKind": "AUTO",
+  "expectedStrategy": "DISJOINT_INSERTION_UNION",
+  "testName": "DISJOINT_INSERTION_UNION per language: python",
+  "expectedText": "class A:\n    def header(self):\n        return 1\n\n    def summary(self):\n        return 4\n    def footer(self, version):\n        return 3\n",
   "checks": {
     "parseResult": true
   }

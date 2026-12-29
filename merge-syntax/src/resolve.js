@@ -9,7 +9,9 @@ import {
   resolveFormattingPreservingAddition,
   resolveIncomingOnFormattingOnly,
   resolveOneSidedInsertion,
+  resolveInsertionUnion,
   resolveStatementInsertion,
+  resolveStatementUnion,
 } from './resolvers/formatting-additions.js'
 import { resolveImports } from './resolvers/imports.js'
 import { resolveKeyedEntries } from './resolvers/keyed.js'
@@ -251,6 +253,34 @@ export async function resolveMerge({ language, base, ours, theirs }) {
     return { language, ...oneSided.result }
   }
 
+  const insertionUnion = resolveInsertionUnion(context)
+  if (insertionUnion) {
+    if (insertionUnion.expectedTokens === null) {
+      return { language, ...insertionUnion.result }
+    }
+    const parsed = await parseDocument(language, insertionUnion.result.text)
+    const diagnostics = []
+    if (!parsed.ok) {
+      diagnostics.push(...parsed.errors.map((error) => `${error.type} at ${error.startIndex}`))
+    }
+    if (!sameArray(tokenTexts(parsed.tokens), insertionUnion.expectedTokens)) {
+      diagnostics.push('verification: the insertion union does not preserve the expected token sequence')
+    }
+    if (diagnostics.length) {
+      return {
+        language,
+        ...failure(
+          'REVIEW',
+          'VERIFICATION_FAILED',
+          'An insertion-union candidate was produced, then rejected by the syntax re-parse verification.',
+          insertionUnion.result.evidence,
+          diagnostics,
+        ),
+      }
+    }
+    return { language, ...insertionUnion.result }
+  }
+
   const statement = resolveStatementInsertion(context)
   if (statement) {
     if (statement.expectedTokens === null) {
@@ -277,6 +307,34 @@ export async function resolveMerge({ language, base, ours, theirs }) {
       }
     }
     return { language, ...statement.result }
+  }
+
+  const statementUnion = resolveStatementUnion(context)
+  if (statementUnion) {
+    if (statementUnion.expectedTokens === null) {
+      return { language, ...statementUnion.result }
+    }
+    const parsed = await parseDocument(language, statementUnion.result.text)
+    const diagnostics = []
+    if (!parsed.ok) {
+      diagnostics.push(...parsed.errors.map((error) => `${error.type} at ${error.startIndex}`))
+    }
+    if (!sameArray(tokenTexts(parsed.tokens), statementUnion.expectedTokens)) {
+      diagnostics.push('verification: the statement union does not preserve the expected token sequence')
+    }
+    if (diagnostics.length) {
+      return {
+        language,
+        ...failure(
+          'REVIEW',
+          'VERIFICATION_FAILED',
+          'A statement-union candidate was produced, then rejected by the syntax re-parse verification.',
+          statementUnion.result.evidence,
+          diagnostics,
+        ),
+      }
+    }
+    return { language, ...statementUnion.result }
   }
 
   const keyed = resolveKeyedEntries(context)

@@ -1,5 +1,5 @@
 class A {
-  canPing() {
-    return 1;
+  m() {
+    let x = 1;
   }
 }

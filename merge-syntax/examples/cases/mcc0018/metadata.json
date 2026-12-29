@@ -1,10 +1,16 @@
 {
-  "code": "mcc0018",
-  "scenario": "import-specifiers",
-  "family": "imports",
-  "familyLabel": "Imports",
+  "code": "mcc0020",
+  "scenario": "refusal-doc-conflict",
+  "family": "refusal",
+  "familyLabel": "Refusal boundary",
   "languages": [
+    "java",
+    "javascript",
     "typescript",
-    "javascript"
+    "python",
+    "csharp",
+    "c3",
+    "zig",
+    "jsharp"
   ]
 }

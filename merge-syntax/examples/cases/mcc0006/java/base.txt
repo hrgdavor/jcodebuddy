@@ -1,3 +1,9 @@
 class A {
-  int x = 1;
+  int header() {
+    return 1;
+  }
+
+  int footer() {
+    return 3;
+  }
 }

@@ -1,3 +1,2 @@
-class A:
-    x = 1
-    y = 8
+def baz(input):
+    return input

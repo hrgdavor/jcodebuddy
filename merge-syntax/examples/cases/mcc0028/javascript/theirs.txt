@@ -1,1 +1,3 @@
-function baz(input) { return input; }
+function foo() {}
+function oldCaller() { foo(); }
+function newCaller() { foo(); }

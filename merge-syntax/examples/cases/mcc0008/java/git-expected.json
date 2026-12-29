@@ -1,6 +1,0 @@
-{
-  "language": "java",
-  "expectedKind": "MANUAL",
-  "expectedStrategy": "NO_COMPILER_FREE_RULE",
-  "note": "Both branches insert a different statement at the same spot: git stops with markers. The insertion rule no longer applies, so the resolver refuses."
-}

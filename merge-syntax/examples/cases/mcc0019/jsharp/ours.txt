@@ -1,1 +1,2 @@
-class A {}
+import a.Foo;
+class A { }

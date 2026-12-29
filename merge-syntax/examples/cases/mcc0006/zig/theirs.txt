@@ -1,4 +1,11 @@
 const Foo = struct {
   x: i32,
-  z: i32,
 };
+
+fn header(self: Foo) i32 {
+  return 1;
+}
+
+fn footer(self: Foo, version: i32) i32 {
+  return 3;
+}

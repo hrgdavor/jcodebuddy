@@ -1,2 +1,2 @@
-class A:
-    x = 1
+def m():
+  return 1

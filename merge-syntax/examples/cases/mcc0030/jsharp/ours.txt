@@ -1,4 +1,6 @@
-class Service {
-  void frobnitz() {}
-  void oldCaller() { frobnitz(); }
+import java.util.List;
+import java.util.Map;
+
+class A {
+  int x;
 }

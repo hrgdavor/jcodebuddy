@@ -1,4 +1,2 @@
-import {x} from './a';
-import {z} from './c';
-import {w} from './d';
+import { y } from './y';
 const value = 1;

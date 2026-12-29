@@ -1,2 +1,3 @@
-using Text = System.Text;
-class A {}
+interface Api {
+  int Callback(int status);
+}

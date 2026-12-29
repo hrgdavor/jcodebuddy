@@ -1,4 +1,2 @@
-import os as operating_system
-import sys as system
-import json as json_module
+import os
 value = 1

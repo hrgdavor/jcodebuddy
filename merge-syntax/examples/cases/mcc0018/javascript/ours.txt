@@ -1,2 +1,2 @@
-import { sharedHelper, leftOnlyHelper } from '@pkg/utils';
-const value = 1;
+/** branch one */
+class A {}

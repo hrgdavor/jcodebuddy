@@ -1,5 +1,2 @@
 module demo;
-fn void main() {
-  int x = 1;
-  int y = 2;
-}
+fn void bar(int input) { int x = input; }

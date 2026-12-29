@@ -1,8 +1,8 @@
 {
-  "code": "mcc0031",
-  "scenario": "research-gap-add-next-to-modify",
-  "family": "refusal",
-  "familyLabel": "Refusal boundary",
+  "code": "mcc0033",
+  "scenario": "classic-git-formatting-vs-change",
+  "family": "classicGit",
+  "familyLabel": "Classic git merge failures",
   "languages": [
     "java",
     "javascript",

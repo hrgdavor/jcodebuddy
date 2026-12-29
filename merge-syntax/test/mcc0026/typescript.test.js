@@ -21,7 +21,7 @@ const theirs = read('theirs.txt')
 const expected = JSON.parse(read('example.json'))
 const checks = expected.checks ?? {}
 
-test("ordinary code changes with no claimed rule refuse to produce a candidate (TypeScript)", async () => {
+test("research gap: same-line method and parameter rename stays MANUAL (TypeScript)", async () => {
   const result = await resolveMerge({ language: 'typescript', base, ours, theirs })
   assert.equal(result.kind, expected.expectedKind, result.explanation)
   assert.equal(result.strategy, expected.expectedStrategy)

@@ -1,7 +1,7 @@
 {
-  "id": "refusal-python-indent",
-  "title": "Python indentation moves a statement out of a block",
+  "id": "refusal-unhandled-code-python",
+  "title": "Ordinary code changes with no claimed rule (Python)",
   "expectedKind": "MANUAL",
   "expectedStrategy": "NO_COMPILER_FREE_RULE",
-  "testName": "formatting equivalence never ignores semantically significant layout"
+  "testName": "ordinary code changes with no claimed rule refuse to produce a candidate (Python)"
 }

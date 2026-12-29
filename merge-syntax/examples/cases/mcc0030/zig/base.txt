@@ -1,2 +1,2 @@
-fn foo() void {}
-fn old_caller() void { foo(); }
+const std = @import("std");
+pub fn main() void {}

@@ -1,9 +1,12 @@
 {
-  "id": "classic-git-both-add-imports-zig",
-  "title": "Both branches add a different import — git stops with markers (Zig)",
+  "id": "enum-constants-zig",
+  "title": "Both branches add distinct enum constants",
   "expectedKind": "SUGGESTION",
-  "expectedStrategy": "IMPORT_SET_RECONCILIATION",
-  "testName": "classic git leaves markers where the resolver reconciles the import set (Zig)",
-  "expectedText": "const std = @import(\"std\");\nconst foo = @import(\"foo\");\nconst bar = @import(\"bar\");\npub fn main() void {}\n",
-  "gitNote": "the same textual failure in Zig: git leaves markers between the two different @import lines. The resolver unions the import variables; order is observable, so it stays a suggestion."
+  "expectedStrategy": "ENUM_CONSTANT_UNION",
+  "testName": "ENUM_CONSTANT_UNION per language: zig",
+  "expectedText": "const Color = enum { red, green, blue, yellow };\n",
+  "checks": {
+    "parseResult": true,
+    "parseInputs": true
+  }
 }

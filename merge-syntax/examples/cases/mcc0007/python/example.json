@@ -1,12 +1,11 @@
 {
-  "id": "one-sided-insertion-python",
-  "title": "One branch adds methods; the other changes nothing",
-  "expectedKind": "AUTO",
-  "expectedStrategy": "ONE_SIDED_INSERTION",
-  "testName": "ONE_SIDED_INSERTION per language: python",
-  "expectedText": "class A:\n    def can_ping(self):\n        return 1\n    def can_pong(self):\n        return 2\n",
+  "id": "statement-insertion-python",
+  "title": "Both branches insert a different statement at the same spot",
+  "expectedKind": "SUGGESTION",
+  "expectedStrategy": "STATEMENT_UNION",
+  "testName": "STATEMENT_UNION per language: python",
+  "expectedText": "class A:\n    def m(self):\n        x = 1\n        x = x + 1\n        x = x + 2\n",
   "checks": {
-    "parseResult": true,
-    "oursEqualsBase": true
+    "parseResult": true
   }
 }

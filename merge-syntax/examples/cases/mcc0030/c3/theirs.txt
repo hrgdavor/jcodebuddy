@@ -1,4 +1,4 @@
 module demo;
-fn void foo() {}
-fn void old_caller() { foo(); }
-fn void new_caller() { foo(); }
+import std::io;
+import std::mem;
+fn void main() {}

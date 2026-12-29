@@ -1,1 +1,3 @@
-class A {}
+interface Api {
+  callback(status: number): void;
+}

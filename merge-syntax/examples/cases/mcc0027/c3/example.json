@@ -1,9 +1,9 @@
 {
-  "id": "research-gap-add-imports-and-classes-c3",
-  "title": "Not claimed: both branches add an import and a class (C3)",
+  "id": "research-gap-rename-and-body-edit-c3",
+  "title": "Not claimed: method rename plus unrelated body edit (C3)",
   "expectedKind": "MANUAL",
   "expectedStrategy": "NO_COMPILER_FREE_RULE",
-  "testName": "research gap: add_imports_and_classes stays MANUAL (C3)",
+  "testName": "research gap: method rename plus unrelated body edit stays MANUAL (C3)",
   "checks": {
     "parseInputs": true,
     "textNull": true

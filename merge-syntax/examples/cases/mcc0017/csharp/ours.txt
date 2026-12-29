@@ -1,4 +1,4 @@
-using System;
-using System.Text;
-using System.IO;
-class A {}
+using System.Collections;
+class A {
+  int x;
+}

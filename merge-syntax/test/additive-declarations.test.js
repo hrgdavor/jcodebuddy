@@ -20,7 +20,10 @@ test('both branches adding the same field key is a review, not a doubled member'
   assert.match(result.explanation, /same field declaration/)
 })
 
-test('additive declarations at different anchors are not yet claimed', async () => {
+test('additive declarations at different anchors compose as a disjoint insertion union', async () => {
+  // One branch inserts a declaration between two existing ones, the other appends a different
+  // declaration at the end: the two insertion boundaries are disjoint, so DISJOINT_INSERTION_UNION
+  // claims the shape and keeps both members at their own anchors.
   const result = await resolveMerge({
     language: 'java',
     base: 'class A {\n  int a = 1;\n  int b = 2;\n}\n',
@@ -28,6 +31,7 @@ test('additive declarations at different anchors are not yet claimed', async () 
     theirs: 'class A {\n  int a = 1;\n  int b = 2;\n  int z = 3;\n}\n',
   })
 
-  assert.equal(result.kind, 'MANUAL')
-  assert.equal(result.text, null)
+  assert.equal(result.kind, 'AUTO', result.explanation)
+  assert.equal(result.strategy, 'DISJOINT_INSERTION_UNION')
+  assert.equal(result.text, 'class A {\n  int a = 1;\n  int y = 4;\n  int b = 2;\n  int z = 3;\n}\n')
 })

@@ -1,2 +1,2 @@
-def callback(status: int) -> str:
+def broken(:
     pass

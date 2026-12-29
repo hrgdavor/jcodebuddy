@@ -1,1 +1,6 @@
-function broken( { }
+import { a } from 'a';
+import { b } from 'b';
+
+class Foo {}
+
+class Bar {}

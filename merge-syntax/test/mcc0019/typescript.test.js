@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * Contract test for mcc0019 (first-import) in TypeScript.
+ * Contract test for mcc0019 in TypeScript.
  * Generated from the example tree at examples/cases/mcc0019/typescript/: the
  * fixtures and the expected outcome live there; this file runs the current resolver
  * against them and asserts the catalog contract plus the checks this case carries.
@@ -21,7 +21,7 @@ const theirs = read('theirs.txt')
 const expected = JSON.parse(read('example.json'))
 const checks = expected.checks ?? {}
 
-test("first import block inserted: typescript", async () => {
+test("a binding-name collision stops import reconciliation instead of guessing (TypeScript)", async () => {
   const result = await resolveMerge({ language: 'typescript', base, ours, theirs })
   assert.equal(result.kind, expected.expectedKind, result.explanation)
   assert.equal(result.strategy, expected.expectedStrategy)

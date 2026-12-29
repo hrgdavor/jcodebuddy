@@ -1,2 +1,1 @@
-fn long callback(int status) {
-}
+fn void other( {

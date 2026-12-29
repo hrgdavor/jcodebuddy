@@ -1,9 +1,16 @@
 {
-  "code": "mcc0024",
-  "scenario": "refusal-python-indent",
+  "code": "mcc0026",
+  "scenario": "refusal-unhandled-code",
   "family": "refusal",
   "familyLabel": "Refusal boundary",
   "languages": [
-    "python"
+    "java",
+    "javascript",
+    "typescript",
+    "python",
+    "csharp",
+    "c3",
+    "zig",
+    "jsharp"
   ]
 }

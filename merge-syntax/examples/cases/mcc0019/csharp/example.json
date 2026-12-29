@@ -1,13 +1,7 @@
 {
-  "id": "first-import-csharp",
-  "title": "Branch 1 has no import block — C#",
-  "expectedKind": "AUTO",
+  "id": "refusal-import-collision-csharp",
+  "title": "Two imports claim the same simple name (C#)",
+  "expectedKind": "MANUAL",
   "expectedStrategy": "IMPORT_SET_RECONCILIATION",
-  "testName": "first import block inserted: csharp",
-  "expectedText": "using System.Text;\nclass A {}\n",
-  "checks": {
-    "imports": {
-      "count": 1
-    }
-  }
+  "testName": "a binding-name collision stops import reconciliation instead of guessing (C#)"
 }

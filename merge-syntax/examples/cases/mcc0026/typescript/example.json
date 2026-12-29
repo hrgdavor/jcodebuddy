@@ -1,7 +1,11 @@
 {
-  "id": "refusal-unhandled-code-typescript",
-  "title": "Ordinary code changes with no claimed rule (TypeScript)",
+  "id": "research-gap-same-line-edits-typescript",
+  "title": "Not claimed: same-line method and parameter rename",
   "expectedKind": "MANUAL",
   "expectedStrategy": "NO_COMPILER_FREE_RULE",
-  "testName": "ordinary code changes with no claimed rule refuse to produce a candidate (TypeScript)"
+  "testName": "research gap: same-line method and parameter rename stays MANUAL (TypeScript)",
+  "checks": {
+    "parseInputs": true,
+    "textNull": true
+  }
 }

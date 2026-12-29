@@ -1,6 +1,6 @@
 {
-  "code": "mcc0003",
-  "scenario": "formatting-overlap",
+  "code": "mcc0004",
+  "scenario": "formatting-incoming",
   "family": "formatting",
   "familyLabel": "Formatting",
   "languages": [

@@ -1,9 +1,12 @@
 {
-  "id": "classic-git-both-add-imports-typescript",
-  "title": "Both branches add a different import — git stops with markers (TypeScript)",
+  "id": "enum-constants-typescript",
+  "title": "Both branches add distinct enum constants",
   "expectedKind": "SUGGESTION",
-  "expectedStrategy": "IMPORT_SET_RECONCILIATION",
-  "testName": "classic git leaves markers where the resolver reconciles the import set (TypeScript)",
-  "expectedText": "import { a } from './a';\nimport { b } from './b';\nimport { c } from './c';\n\nfunction m(): number {\n  return 1;\n}\n",
-  "gitNote": "the same textual failure in TypeScript: git leaves markers between the two different import lines. Module evaluation order is observable, so the union is offered as a suggestion."
+  "expectedStrategy": "ENUM_CONSTANT_UNION",
+  "testName": "ENUM_CONSTANT_UNION per language: typescript",
+  "expectedText": "enum Color { RED, GREEN, BLUE, YELLOW }\n",
+  "checks": {
+    "parseResult": true,
+    "parseInputs": true
+  }
 }

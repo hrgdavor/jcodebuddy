@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * Contract test for mcc0024 (refusal-python-indent) in Python.
+ * Contract test for mcc0024 in Python.
  * Generated from the example tree at examples/cases/mcc0024/python/: the
  * fixtures and the expected outcome live there; this file runs the current resolver
  * against them and asserts the catalog contract plus the checks this case carries.
@@ -21,7 +21,7 @@ const theirs = read('theirs.txt')
 const expected = JSON.parse(read('example.json'))
 const checks = expected.checks ?? {}
 
-test("formatting equivalence never ignores semantically significant layout", async () => {
+test("ordinary code changes with no claimed rule refuse to produce a candidate (Python)", async () => {
   const result = await resolveMerge({ language: 'python', base, ours, theirs })
   assert.equal(result.kind, expected.expectedKind, result.explanation)
   assert.equal(result.strategy, expected.expectedStrategy)

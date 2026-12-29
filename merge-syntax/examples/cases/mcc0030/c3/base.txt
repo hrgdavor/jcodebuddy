@@ -1,3 +1,3 @@
 module demo;
-fn void foo() {}
-fn void old_caller() { foo(); }
+import std::io;
+fn void main() {}

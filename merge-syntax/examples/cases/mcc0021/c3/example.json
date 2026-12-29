@@ -1,7 +1,7 @@
 {
-  "id": "refusal-import-collision-c3",
-  "title": "Two imports claim the same simple name (C3)",
-  "expectedKind": "MANUAL",
-  "expectedStrategy": "IMPORT_SET_RECONCILIATION",
-  "testName": "a binding-name collision stops import reconciliation instead of guessing (C3)"
+  "id": "refusal-grammar-field-conflict-c3",
+  "title": "Both branches change the same return type differently",
+  "expectedKind": "REVIEW",
+  "expectedStrategy": "GRAMMAR_FIELD_MERGE",
+  "testName": "two different edits to the same grammar field are a review (C3)"
 }

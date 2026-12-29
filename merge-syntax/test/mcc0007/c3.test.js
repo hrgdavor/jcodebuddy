@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * Contract test for mcc0007 (one-sided-insertion) in C3.
+ * Contract test for mcc0007 (statement-insertion) in C3.
  * Generated from the example tree at examples/cases/mcc0007/c3/: the
  * fixtures and the expected outcome live there; this file runs the current resolver
  * against them and asserts the catalog contract plus the checks this case carries.
@@ -21,7 +21,7 @@ const theirs = read('theirs.txt')
 const expected = JSON.parse(read('example.json'))
 const checks = expected.checks ?? {}
 
-test("ONE_SIDED_INSERTION per language: c3", async () => {
+test("STATEMENT_UNION per language: c3", async () => {
   const result = await resolveMerge({ language: 'c3', base, ours, theirs })
   assert.equal(result.kind, expected.expectedKind, result.explanation)
   assert.equal(result.strategy, expected.expectedStrategy)

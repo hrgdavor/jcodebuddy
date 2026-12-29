@@ -1,4 +1,5 @@
-class Service {
-  void foo() {}
-  void oldCaller() { foo(); }
+import java.util.List;
+
+class A {
+  int x;
 }

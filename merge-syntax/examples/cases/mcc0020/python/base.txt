@@ -1,2 +1,1 @@
-class A:
-    """old"""
+configure(theme='dark', density=1)

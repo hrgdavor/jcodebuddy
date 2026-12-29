@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * Contract test for mcc0004 (formatting-incoming) in Zig.
+ * Contract test for mcc0004 (formatting-add) in Zig.
  * Generated from the example tree at examples/cases/mcc0004/zig/: the
  * fixtures and the expected outcome live there; this file runs the current resolver
  * against them and asserts the catalog contract plus the checks this case carries.
@@ -21,7 +21,7 @@ const theirs = read('theirs.txt')
 const expected = JSON.parse(read('example.json'))
 const checks = expected.checks ?? {}
 
-test("INCOMING_ON_FORMATTING_ONLY per language: zig", async () => {
+test("FORMATTING_PRESERVING_ADDITION per language: zig", async () => {
   const result = await resolveMerge({ language: 'zig', base, ours, theirs })
   assert.equal(result.kind, expected.expectedKind, result.explanation)
   assert.equal(result.strategy, expected.expectedStrategy)

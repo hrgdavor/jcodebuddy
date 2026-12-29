@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * Contract test for mcc0013 (grammar-field-jsharp-return-and-parameter) in J#.
+ * Contract test for mcc0013 (documentation) in J#.
  * Generated from the example tree at examples/cases/mcc0013/jsharp/: the
  * fixtures and the expected outcome live there; this file runs the current resolver
  * against them and asserts the catalog contract plus the checks this case carries.
@@ -21,7 +21,7 @@ const theirs = read('theirs.txt')
 const expected = JSON.parse(read('example.json'))
 const checks = expected.checks ?? {}
 
-test("GRAMMAR_FIELD_MERGE works through the J# compatibility profile", async () => {
+test("DOCUMENTATION_ATTACHMENT per language: jsharp", async () => {
   const result = await resolveMerge({ language: 'jsharp', base, ours, theirs })
   assert.equal(result.kind, expected.expectedKind, result.explanation)
   assert.equal(result.strategy, expected.expectedStrategy)

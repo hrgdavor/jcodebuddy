@@ -1,6 +1,6 @@
 {
-  "code": "mcc0025",
-  "scenario": "refusal-parse-error",
+  "code": "mcc0027",
+  "scenario": "research-gap-add-imports-and-classes",
   "family": "refusal",
   "familyLabel": "Refusal boundary",
   "languages": [

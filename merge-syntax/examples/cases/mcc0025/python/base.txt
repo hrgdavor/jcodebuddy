@@ -1,2 +1,4 @@
+from a import Foo
+
 class A:
     pass

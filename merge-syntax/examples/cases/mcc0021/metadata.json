@@ -1,16 +1,14 @@
 {
-  "code": "mcc0021",
-  "scenario": "refusal-import-collision",
+  "code": "mcc0023",
+  "scenario": "refusal-grammar-field-conflict",
   "family": "refusal",
   "familyLabel": "Refusal boundary",
   "languages": [
     "java",
-    "javascript",
     "typescript",
     "python",
     "csharp",
     "c3",
-    "zig",
-    "jsharp"
+    "zig"
   ]
 }

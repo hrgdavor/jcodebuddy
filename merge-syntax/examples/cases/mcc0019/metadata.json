@@ -1,8 +1,8 @@
 {
-  "code": "mcc0019",
-  "scenario": "first-import",
-  "family": "imports",
-  "familyLabel": "Imports",
+  "code": "mcc0021",
+  "scenario": "refusal-import-collision",
+  "family": "refusal",
+  "familyLabel": "Refusal boundary",
   "languages": [
     "java",
     "javascript",

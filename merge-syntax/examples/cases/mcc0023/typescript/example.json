@@ -1,7 +1,10 @@
 {
-  "id": "refusal-grammar-field-conflict-typescript",
-  "title": "Both branches change the same return type differently",
-  "expectedKind": "REVIEW",
-  "expectedStrategy": "GRAMMAR_FIELD_MERGE",
-  "testName": "two different edits to the same grammar field are a review (TypeScript)"
+  "id": "refusal-parse-error-typescript",
+  "title": "Both branches edit unparseable text at the same spot",
+  "expectedKind": "UNSUPPORTED",
+  "expectedStrategy": "PARSE_ERROR",
+  "testName": "parse errors and unhandled code changes refuse to produce a candidate (TypeScript)",
+  "checks": {
+    "textNull": true
+  }
 }

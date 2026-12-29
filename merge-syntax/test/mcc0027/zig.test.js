@@ -21,7 +21,7 @@ const theirs = read('theirs.txt')
 const expected = JSON.parse(read('example.json'))
 const checks = expected.checks ?? {}
 
-test("research gap: add_imports_and_classes stays MANUAL (Zig)", async () => {
+test("research gap: method rename plus unrelated body edit stays MANUAL (Zig)", async () => {
   const result = await resolveMerge({ language: 'zig', base, ours, theirs })
   assert.equal(result.kind, expected.expectedKind, result.explanation)
   assert.equal(result.strategy, expected.expectedStrategy)

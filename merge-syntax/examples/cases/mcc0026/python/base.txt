@@ -1,3 +1,2 @@
-class A:
-    x = 1
-    y = 2
+def bar(input):
+    return input

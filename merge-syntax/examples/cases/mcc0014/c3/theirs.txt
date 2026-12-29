@@ -1,8 +1,0 @@
-module demo;
-fn void main() {
-  int x = 1;
-}
-/** Foo docs */
-struct Foo {
-  int field;
-}

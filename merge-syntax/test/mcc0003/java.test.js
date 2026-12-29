@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * Contract test for mcc0003 (formatting-overlap) in Java.
+ * Contract test for mcc0003 (formatting-incoming) in Java.
  * Generated from the example tree at examples/cases/mcc0003/java/: the
  * fixtures and the expected outcome live there; this file runs the current resolver
  * against them and asserts the catalog contract plus the checks this case carries.
@@ -21,7 +21,7 @@ const theirs = read('theirs.txt')
 const expected = JSON.parse(read('example.json'))
 const checks = expected.checks ?? {}
 
-test("both branches changing formatting on the same base line is a review", async () => {
+test("INCOMING_ON_FORMATTING_ONLY per language: java", async () => {
   const result = await resolveMerge({ language: 'java', base, ours, theirs })
   assert.equal(result.kind, expected.expectedKind, result.explanation)
   assert.equal(result.strategy, expected.expectedStrategy)

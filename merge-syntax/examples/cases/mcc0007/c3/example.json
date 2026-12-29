@@ -1,12 +1,11 @@
 {
-  "id": "one-sided-insertion-c3",
-  "title": "One branch adds functions; the other changes nothing",
-  "expectedKind": "AUTO",
-  "expectedStrategy": "ONE_SIDED_INSERTION",
-  "testName": "ONE_SIDED_INSERTION per language: c3",
-  "expectedText": "module demo;\nfn int canPing() {\n  return 1;\n}\nfn int canPong() {\n  return 2;\n}\n",
+  "id": "statement-insertion-c3",
+  "title": "Both branches insert a different statement at the same spot",
+  "expectedKind": "SUGGESTION",
+  "expectedStrategy": "STATEMENT_UNION",
+  "testName": "STATEMENT_UNION per language: c3",
+  "expectedText": "module demo;\nfn void m() {\n  int x = 1;\n  x = x + 1;\n  x = x + 2;\n}\n",
   "checks": {
-    "parseResult": true,
-    "oursEqualsBase": true
+    "parseResult": true
   }
 }

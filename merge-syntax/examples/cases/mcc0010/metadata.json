@@ -1,9 +1,13 @@
 {
-  "code": "mcc0010",
-  "scenario": "new-container-jsharp-implements",
-  "family": "new-container",
-  "familyLabel": "New container list",
+  "code": "mcc0011",
+  "scenario": "keyed-entry",
+  "family": "keyed-entries",
+  "familyLabel": "Named entries",
   "languages": [
-    "jsharp"
+    "javascript",
+    "typescript",
+    "python",
+    "csharp",
+    "zig"
   ]
 }

@@ -1,1 +1,2 @@
-function bar(newname) { return newname; }
+function frobnitz() {}
+function oldCaller() { frobnitz(); }

@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * Contract test for mcc0031 in JavaScript.
+ * Contract test for mcc0031 (classic-git-formatting-vs-change) in JavaScript.
  * Generated from the example tree at examples/cases/mcc0031/javascript/: the
  * fixtures and the expected outcome live there; this file runs the current resolver
  * against them and asserts the catalog contract plus the checks this case carries.
@@ -21,7 +21,7 @@ const theirs = read('theirs.txt')
 const expected = JSON.parse(read('example.json'))
 const checks = expected.checks ?? {}
 
-test("research gap: add next to modify stays MANUAL (JavaScript)", async () => {
+test("classic git leaves markers where the resolver keeps the incoming change over a reformat (JavaScript)", async () => {
   const result = await resolveMerge({ language: 'javascript', base, ours, theirs })
   assert.equal(result.kind, expected.expectedKind, result.explanation)
   assert.equal(result.strategy, expected.expectedStrategy)

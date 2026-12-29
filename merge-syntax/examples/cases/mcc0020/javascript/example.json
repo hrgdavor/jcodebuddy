@@ -1,7 +1,7 @@
 {
-  "id": "refusal-doc-conflict-javascript",
-  "title": "Both branches rewrite the same documentation (JavaScript)",
+  "id": "refusal-keyed-entry-conflict-javascript",
+  "title": "Both branches rewrite the same named property",
   "expectedKind": "REVIEW",
-  "expectedStrategy": "DOCUMENTATION_ATTACHMENT",
-  "testName": "different documentation edits on the same member are a review, not a merge (JavaScript)"
+  "expectedStrategy": "KEYED_ENTRY_MERGE",
+  "testName": "two different edits to the same named entry are a review, not a value-based rematch (JavaScript)"
 }

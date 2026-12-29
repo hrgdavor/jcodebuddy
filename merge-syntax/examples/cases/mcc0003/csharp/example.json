@@ -1,7 +1,8 @@
 {
-  "id": "formatting-overlap-csharp",
-  "title": "Both branches reformat the same line differently",
-  "expectedKind": "REVIEW",
-  "expectedStrategy": "FORMATTING_EQUIVALENT",
-  "testName": "both branches changing formatting on the same base line is a review (C#)"
+  "id": "formatting-incoming-csharp",
+  "title": "Incoming change after local reformat",
+  "expectedKind": "AUTO",
+  "expectedStrategy": "INCOMING_ON_FORMATTING_ONLY",
+  "testName": "INCOMING_ON_FORMATTING_ONLY per language: csharp",
+  "expectedText": "class A { int x=2; }\n"
 }

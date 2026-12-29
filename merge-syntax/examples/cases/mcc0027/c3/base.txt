@@ -1,3 +1,4 @@
 module demo;
-import std::io;
-fn void main() {}
+fn void upload() {
+  int status = 0;
+}

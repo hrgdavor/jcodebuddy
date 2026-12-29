@@ -1,2 +1,0 @@
-fn callback(status: i32) void {
-}

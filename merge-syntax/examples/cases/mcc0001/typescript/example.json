@@ -1,12 +1,10 @@
 {
   "id": "formatting-typescript",
-  "title": "Incoming whitespace-only TypeScript",
-  "expectedKind": "AUTO",
+  "title": "Both branches reformat the same region differently",
+  "expectedKind": "REVIEW",
   "expectedStrategy": "FORMATTING_EQUIVALENT",
   "testName": "FORMATTING_EQUIVALENT per language: typescript",
-  "expectedText": "function m(): number { return 1 }\n",
   "checks": {
-    "oursEqualsBase": true,
-    "theirsDiffersBase": true
+    "textNull": true
   }
 }

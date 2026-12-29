@@ -1,6 +1,5 @@
-def frobnitz():
-    pass
+import os
+import sys
 
-
-def old_caller():
-    frobnitz()
+def m():
+    return 1

@@ -1,13 +1,7 @@
 {
-  "id": "first-import-java",
-  "title": "Branch 1 has no import block — Java",
-  "expectedKind": "AUTO",
+  "id": "refusal-import-collision",
+  "title": "Two imports claim the same simple name",
+  "expectedKind": "MANUAL",
   "expectedStrategy": "IMPORT_SET_RECONCILIATION",
-  "testName": "first import block inserted: java",
-  "expectedText": "import java.util.List;\nclass A {}\n",
-  "checks": {
-    "imports": {
-      "count": 1
-    }
-  }
+  "testName": "a binding-name collision stops import reconciliation instead of guessing"
 }

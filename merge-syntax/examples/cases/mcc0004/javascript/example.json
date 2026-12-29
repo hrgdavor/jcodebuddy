@@ -1,8 +1,11 @@
 {
-  "id": "formatting-incoming-javascript",
-  "title": "Incoming change after local reformat",
+  "id": "formatting-add-javascript",
+  "title": "Reformat plus incoming field",
   "expectedKind": "AUTO",
-  "expectedStrategy": "INCOMING_ON_FORMATTING_ONLY",
-  "testName": "INCOMING_ON_FORMATTING_ONLY per language: javascript",
-  "expectedText": "class A { x=2; }\n"
+  "expectedStrategy": "FORMATTING_PRESERVING_ADDITION",
+  "testName": "FORMATTING_PRESERVING_ADDITION per language: javascript",
+  "expectedText": "class A {\n  x = 1;\n  y = 2;\n}\n",
+  "checks": {
+    "parseResult": true
+  }
 }

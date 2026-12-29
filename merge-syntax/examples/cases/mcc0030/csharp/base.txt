@@ -1,4 +1,5 @@
-class Service {
-  void Foo() {}
-  void OldCaller() { Foo(); }
+using System;
+
+class A {
+  int x;
 }

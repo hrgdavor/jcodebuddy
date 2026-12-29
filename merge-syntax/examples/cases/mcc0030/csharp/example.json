@@ -1,11 +1,9 @@
 {
-  "id": "research-gap-rename-and-new-caller-csharp",
-  "title": "Not claimed: method rename plus a new caller of the old name (C#)",
-  "expectedKind": "MANUAL",
-  "expectedStrategy": "NO_COMPILER_FREE_RULE",
-  "testName": "research gap: method rename plus a new caller stays MANUAL (C#)",
-  "checks": {
-    "parseInputs": true,
-    "textNull": true
-  }
+  "id": "classic-git-both-add-imports-csharp",
+  "title": "Both branches add a different import — git stops with markers (C#)",
+  "expectedKind": "AUTO",
+  "expectedStrategy": "IMPORT_SET_RECONCILIATION",
+  "testName": "classic git leaves markers where the resolver reconciles the import set (C#)",
+  "expectedText": "using System;\nusing System.Text;\nusing System.IO;\n\nclass A {\n  int x;\n}\n",
+  "gitNote": "the same textual failure in C#: git leaves markers between the two different using directives. using order has no compile-time meaning, so the union applies automatically."
 }

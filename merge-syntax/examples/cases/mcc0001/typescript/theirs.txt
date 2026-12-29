@@ -1,1 +1,3 @@
-function m(): number { return 1 }
+function m(): number {
+    return 1
+}

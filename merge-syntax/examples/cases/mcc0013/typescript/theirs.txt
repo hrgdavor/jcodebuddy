@@ -1,0 +1,4 @@
+/** theirs note */
+class A {
+  x = 1;
+}

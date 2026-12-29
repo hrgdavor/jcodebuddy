@@ -1,10 +1,10 @@
 {
-  "id": "formatting-add-csharp",
-  "title": "Reformat plus incoming field",
-  "expectedKind": "AUTO",
-  "expectedStrategy": "FORMATTING_PRESERVING_ADDITION",
-  "testName": "FORMATTING_PRESERVING_ADDITION per language: csharp",
-  "expectedText": "class A {\n  int x = 1;\n  int y = 2;\n}\n",
+  "id": "additive-declarations-csharp",
+  "title": "Both branches add distinct fields",
+  "expectedKind": "SUGGESTION",
+  "expectedStrategy": "ADDITIVE_DECLARATIONS",
+  "testName": "ADDITIVE_DECLARATIONS per language: csharp",
+  "expectedText": "class A {\n  int x = 1;\n  int y = 2;\n  int z = 3;\n}\n",
   "checks": {
     "parseResult": true
   }

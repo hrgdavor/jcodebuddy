@@ -1,5 +1,1 @@
-import { a } from './a';
-
-function m(): number {
-  return 1;
-}
+enum Color { RED, GREEN }

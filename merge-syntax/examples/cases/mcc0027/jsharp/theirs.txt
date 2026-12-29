@@ -1,8 +1,5 @@
-import java.lang.String;
-import com.pear.IMessage;
-
-class Foo {
-}
-
-class Baz {
+class A {
+  void upload() {
+    int status = 1;
+  }
 }

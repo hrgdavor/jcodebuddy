@@ -1,6 +1,5 @@
-using System;
-using System.IO;
-
-class Foo {}
-
-class Baz {}
+class A {
+  void Upload() {
+    int status = 1;
+  }
+}

@@ -1,12 +1,10 @@
 {
   "id": "formatting-jsharp",
-  "title": "Incoming whitespace-only J#",
-  "expectedKind": "AUTO",
+  "title": "Both branches reformat the same region differently",
+  "expectedKind": "REVIEW",
   "expectedStrategy": "FORMATTING_EQUIVALENT",
   "testName": "FORMATTING_EQUIVALENT per language: jsharp",
-  "expectedText": "class A {\n  int x = 1;\n}\n",
   "checks": {
-    "oursEqualsBase": true,
-    "theirsDiffersBase": true
+    "textNull": true
   }
 }

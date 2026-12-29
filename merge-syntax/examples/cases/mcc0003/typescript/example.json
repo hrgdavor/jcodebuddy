@@ -1,7 +1,8 @@
 {
-  "id": "formatting-overlap-typescript",
-  "title": "Both branches reformat the same line differently",
-  "expectedKind": "REVIEW",
-  "expectedStrategy": "FORMATTING_EQUIVALENT",
-  "testName": "both branches changing formatting on the same base line is a review (TypeScript)"
+  "id": "formatting-incoming-typescript",
+  "title": "Incoming change after local reformat",
+  "expectedKind": "AUTO",
+  "expectedStrategy": "INCOMING_ON_FORMATTING_ONLY",
+  "testName": "INCOMING_ON_FORMATTING_ONLY per language: typescript",
+  "expectedText": "class A { x=2; }\n"
 }

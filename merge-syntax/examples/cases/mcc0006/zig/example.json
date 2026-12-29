@@ -1,10 +1,10 @@
 {
-  "id": "additive-declarations-zig",
-  "title": "Both branches add distinct fields",
-  "expectedKind": "SUGGESTION",
-  "expectedStrategy": "ADDITIVE_DECLARATIONS",
-  "testName": "ADDITIVE_DECLARATIONS per language: zig",
-  "expectedText": "const Foo = struct {\n  x: i32,\n  y: i32,\n  z: i32,\n};\n",
+  "id": "one-sided-insertion-zig",
+  "title": "One branch adds a method; the other edits a signature nearby",
+  "expectedKind": "AUTO",
+  "expectedStrategy": "DISJOINT_INSERTION_UNION",
+  "testName": "DISJOINT_INSERTION_UNION per language: zig",
+  "expectedText": "const Foo = struct {\n  x: i32,\n};\n\nfn header(self: Foo) i32 {\n  return 1;\n}\n\nfn summary(self: Foo) i32 {\n  return 4;\n}\nfn footer(self: Foo, version: i32) i32 {\n  return 3;\n}\n",
   "checks": {
     "parseResult": true
   }

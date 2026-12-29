@@ -1,6 +1,1 @@
-using System;
-using System.IO;
-
-class A {
-  int x;
-}
+enum Color { RED, GREEN, YELLOW }

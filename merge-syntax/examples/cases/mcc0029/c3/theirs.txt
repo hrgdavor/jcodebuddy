@@ -1,4 +1,4 @@
 module demo;
-fn void upload() {
-  int status = 1;
+fn void main() {
+  int x = 5;
 }

@@ -1,9 +1,12 @@
 {
-  "id": "classic-git-both-add-imports-java",
-  "title": "Both branches add a different import — git stops with markers",
-  "expectedKind": "AUTO",
-  "expectedStrategy": "IMPORT_SET_RECONCILIATION",
-  "testName": "classic git leaves markers where the resolver reconciles the import set (Java)",
-  "expectedText": "import java.util.List;\nimport java.util.Map;\nimport java.util.Set;\n\nclass A {\n  int x;\n}\n",
-  "gitNote": "git merges the import block textually: two different additions at the same spot leave marker lines in the file, which does not compile. The resolver reconciles the import set into one union instead."
+  "id": "enum-constants-java",
+  "title": "Both branches add distinct enum constants",
+  "expectedKind": "SUGGESTION",
+  "expectedStrategy": "ENUM_CONSTANT_UNION",
+  "testName": "ENUM_CONSTANT_UNION per language: java",
+  "expectedText": "enum Color {\n  RED,\n  GREEN,\n  BLUE,\n  YELLOW;\n}\n",
+  "checks": {
+    "parseResult": true,
+    "parseInputs": true
+  }
 }

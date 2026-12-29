@@ -1,9 +1,0 @@
-{
-  "id": "classic-git-both-add-imports-javascript",
-  "title": "Both branches add a different import — git stops with markers (JavaScript)",
-  "expectedKind": "SUGGESTION",
-  "expectedStrategy": "IMPORT_SET_RECONCILIATION",
-  "testName": "classic git leaves markers where the resolver reconciles the import set (JavaScript)",
-  "expectedText": "import { a } from './a';\nimport { b } from './b';\nimport { c } from './c';\n\nfunction m() {\n  return 1;\n}\n",
-  "gitNote": "the same textual failure in JavaScript: git leaves markers between the two different import lines. Module evaluation order is observable, so the union is offered as a suggestion."
-}

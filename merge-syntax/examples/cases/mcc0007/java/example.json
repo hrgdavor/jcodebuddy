@@ -1,12 +1,11 @@
 {
-  "id": "one-sided-insertion-java",
-  "title": "One branch adds methods; the other changes nothing",
-  "expectedKind": "AUTO",
-  "expectedStrategy": "ONE_SIDED_INSERTION",
-  "testName": "ONE_SIDED_INSERTION per language: java",
-  "expectedText": "class A {\n  int canPing() {\n    return 1;\n  }\n  int canPong() {\n    return 2;\n  }\n}\n",
+  "id": "statement-insertion-java",
+  "title": "Both branches insert a different statement at the same spot",
+  "expectedKind": "SUGGESTION",
+  "expectedStrategy": "STATEMENT_UNION",
+  "testName": "STATEMENT_UNION per language: java",
+  "expectedText": "class A {\n  void m() {\n    int x = 1;\n    x = x + 1;\n    x = x + 2;\n  }\n}\n",
   "checks": {
-    "parseResult": true,
-    "oursEqualsBase": true
+    "parseResult": true
   }
 }

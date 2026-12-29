@@ -1,9 +1,6 @@
 class A {
-  canPing() {
-    return 1;
-  }
-
-  canPong() {
-    return 2;
+  m() {
+    let x = 1;
+    x = x + 2;
   }
 }

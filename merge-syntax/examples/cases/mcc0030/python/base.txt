@@ -1,6 +1,4 @@
-def foo():
-    pass
+import os
 
-
-def old_caller():
-    foo()
+def m():
+    return 1

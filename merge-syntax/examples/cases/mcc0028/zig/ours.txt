@@ -1,1 +1,2 @@
-fn bar(newname: i32) void { _ = newname; }
+fn frobnitz() void {}
+fn old_caller() void { frobnitz(); }

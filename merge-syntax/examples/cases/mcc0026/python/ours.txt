@@ -1,3 +1,2 @@
-class A:
-    x = 9
-    y = 2
+def bar(newname):
+    return newname

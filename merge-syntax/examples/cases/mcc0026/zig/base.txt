@@ -1,4 +1,1 @@
-const Foo = struct {
-  x: i32 = 1,
-  y: i32 = 2,
-};
+fn bar(input: i32) void { _ = input; }

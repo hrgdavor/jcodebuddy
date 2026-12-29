@@ -1,7 +1,11 @@
 {
-  "id": "refusal-unhandled-code-jsharp",
-  "title": "Ordinary code changes with no claimed rule (J#)",
+  "id": "research-gap-same-line-edits-jsharp",
+  "title": "Not claimed: same-line method and parameter rename",
   "expectedKind": "MANUAL",
   "expectedStrategy": "NO_COMPILER_FREE_RULE",
-  "testName": "ordinary code changes with no claimed rule refuse to produce a candidate (J#)"
+  "testName": "research gap: same-line method and parameter rename stays MANUAL (J#)",
+  "checks": {
+    "parseInputs": true,
+    "textNull": true
+  }
 }

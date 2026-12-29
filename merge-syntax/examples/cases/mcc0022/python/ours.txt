@@ -1,1 +1,2 @@
-configure(theme='blue', density=1)
+def m():
+  return 1

@@ -1,6 +1,6 @@
 {
-  "code": "mcc0027",
-  "scenario": "research-gap-add-imports-and-classes",
+  "code": "mcc0029",
+  "scenario": "research-gap-rename-and-body-edit",
   "family": "refusal",
   "familyLabel": "Refusal boundary",
   "languages": [

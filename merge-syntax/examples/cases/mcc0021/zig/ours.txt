@@ -1,2 +1,2 @@
-const Widget = @import("a");
-const Base = struct { x: i32, };
+fn callback(status: i32) i32 {
+}

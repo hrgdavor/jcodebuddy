@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * Contract test for mcc0030 (research-gap-rename-and-new-caller) in Java.
+ * Contract test for mcc0030 (classic-git-both-add-imports) in Java.
  * Generated from the example tree at examples/cases/mcc0030/java/: the
  * fixtures and the expected outcome live there; this file runs the current resolver
  * against them and asserts the catalog contract plus the checks this case carries.
@@ -21,7 +21,7 @@ const theirs = read('theirs.txt')
 const expected = JSON.parse(read('example.json'))
 const checks = expected.checks ?? {}
 
-test("research gap: method rename plus a new caller stays MANUAL", async () => {
+test("classic git leaves markers where the resolver reconciles the import set (Java)", async () => {
   const result = await resolveMerge({ language: 'java', base, ours, theirs })
   assert.equal(result.kind, expected.expectedKind, result.explanation)
   assert.equal(result.strategy, expected.expectedStrategy)

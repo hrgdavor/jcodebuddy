@@ -1,2 +1,2 @@
-import { x } from './x';
-const value = 1;
+import { Foo } from 'b';
+class A {}

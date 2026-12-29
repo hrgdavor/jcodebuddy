@@ -1,6 +1,6 @@
 {
-  "code": "mcc0026",
-  "scenario": "refusal-unhandled-code",
+  "code": "mcc0028",
+  "scenario": "research-gap-same-line-edits",
   "family": "refusal",
   "familyLabel": "Refusal boundary",
   "languages": [

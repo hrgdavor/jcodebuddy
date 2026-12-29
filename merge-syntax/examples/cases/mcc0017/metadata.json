@@ -1,6 +1,6 @@
 {
-  "code": "mcc0017",
-  "scenario": "imports",
+  "code": "mcc0019",
+  "scenario": "first-import",
   "family": "imports",
   "familyLabel": "Imports",
   "languages": [

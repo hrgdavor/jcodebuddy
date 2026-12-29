@@ -1,2 +1,2 @@
-using System.Text;
+using Text = System.Xml;
 class A {}

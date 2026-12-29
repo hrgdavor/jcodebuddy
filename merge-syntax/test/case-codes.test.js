@@ -14,42 +14,47 @@ import { EXAMPLES, mergeScenarioKey } from '../examples/cases.js'
 
 /** The frozen scenario -> code mapping, first pinned 2026-12-29 (31 scenarios), extended
  *  2026-12-29 with the classic-git motivation family (2 scenarios, appended at the end), then
- *  with the enum-constant union scenario (1 scenario, appended at the end). */
+ *  with the enum-constant union scenario (1 scenario, appended at the end).
+ *
+ *  2026-12-29 (consolidation): two scenarios that told a story another scenario already told were
+ *  removed - formatting-overlap (the same "both branches reformat the same region" merge as
+ *  formatting) and documentation-python-attributes (the same "both branches attach docs to one
+ *  unit" merge as documentation, in Python, whose languages already include it). Every later
+ *  scenario shifted down to keep the codes sequential, so this map is renumbered; the scenario
+ *  NAMES are stable identities, the codes are their position. */
 const FROZEN = {
   formatting: 'mcc0001',
   'formatting-disjoint': 'mcc0002',
-  'formatting-overlap': 'mcc0003',
-  'formatting-incoming': 'mcc0004',
-  'formatting-add': 'mcc0005',
-  'additive-declarations': 'mcc0006',
-  'one-sided-insertion': 'mcc0007',
-  'statement-insertion': 'mcc0008',
-  'new-container-implements': 'mcc0009',
-  'new-container-jsharp-implements': 'mcc0010',
-  'keyed-entry': 'mcc0011',
-  'grammar-field-return-and-parameter': 'mcc0012',
-  'grammar-field-jsharp-return-and-parameter': 'mcc0013',
-  documentation: 'mcc0014',
-  'documentation-python-attributes': 'mcc0015',
-  'additive-declarations-python-attributes': 'mcc0016',
-  imports: 'mcc0017',
-  'import-specifiers': 'mcc0018',
-  'first-import': 'mcc0019',
-  'refusal-doc-conflict': 'mcc0020',
-  'refusal-import-collision': 'mcc0021',
-  'refusal-keyed-entry-conflict': 'mcc0022',
-  'refusal-grammar-field-conflict': 'mcc0023',
-  'refusal-python-indent': 'mcc0024',
-  'refusal-parse-error': 'mcc0025',
-  'refusal-unhandled-code': 'mcc0026',
-  'research-gap-add-imports-and-classes': 'mcc0027',
-  'research-gap-same-line-edits': 'mcc0028',
-  'research-gap-rename-and-body-edit': 'mcc0029',
-  'research-gap-rename-and-new-caller': 'mcc0030',
-  'research-gap-add-next-to-modify': 'mcc0031',
-  'classic-git-both-add-imports': 'mcc0032',
-  'classic-git-formatting-vs-change': 'mcc0033',
-  'enum-constants': 'mcc0034',
+  'formatting-incoming': 'mcc0003',
+  'formatting-add': 'mcc0004',
+  'additive-declarations': 'mcc0005',
+  'one-sided-insertion': 'mcc0006',
+  'statement-insertion': 'mcc0007',
+  'new-container-implements': 'mcc0008',
+  'new-container-jsharp-implements': 'mcc0009',
+  'keyed-entry': 'mcc0010',
+  'grammar-field-return-and-parameter': 'mcc0011',
+  'grammar-field-jsharp-return-and-parameter': 'mcc0012',
+  documentation: 'mcc0013',
+  'additive-declarations-python-attributes': 'mcc0014',
+  imports: 'mcc0015',
+  'import-specifiers': 'mcc0016',
+  'first-import': 'mcc0017',
+  'refusal-doc-conflict': 'mcc0018',
+  'refusal-import-collision': 'mcc0019',
+  'refusal-keyed-entry-conflict': 'mcc0020',
+  'refusal-grammar-field-conflict': 'mcc0021',
+  'refusal-python-indent': 'mcc0022',
+  'refusal-parse-error': 'mcc0023',
+  'refusal-unhandled-code': 'mcc0024',
+  'research-gap-add-imports-and-classes': 'mcc0025',
+  'research-gap-same-line-edits': 'mcc0026',
+  'research-gap-rename-and-body-edit': 'mcc0027',
+  'research-gap-rename-and-new-caller': 'mcc0028',
+  'research-gap-add-next-to-modify': 'mcc0029',
+  'classic-git-both-add-imports': 'mcc0030',
+  'classic-git-formatting-vs-change': 'mcc0031',
+  'enum-constants': 'mcc0032',
 }
 
 test("every example carries its scenario's frozen code", () => {

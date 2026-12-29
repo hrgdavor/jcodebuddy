@@ -1,0 +1,13 @@
+{
+  "id": "imports-c3",
+  "title": "Both branches add imports, one of them the same. C3",
+  "expectedKind": "SUGGESTION",
+  "expectedStrategy": "IMPORT_SET_RECONCILIATION",
+  "testName": "IMPORT_SET_RECONCILIATION per language: c3",
+  "expectedText": "module demo;\nimport std::io;\nimport std::math;\nimport std::mem;\nimport std::time;\nfn void main() {}\n",
+  "checks": {
+    "imports": {
+      "count": 4
+    }
+  }
+}

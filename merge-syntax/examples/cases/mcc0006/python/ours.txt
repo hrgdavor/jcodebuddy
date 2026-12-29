@@ -1,5 +1,9 @@
 class A:
-    def f(self):
+    def header(self):
         return 1
-    def g(self):
-        return 2
+
+    def summary(self):
+        return 4
+
+    def footer(self):
+        return 3

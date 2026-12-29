@@ -1,2 +1,3 @@
-fn frobnitz() void {}
-fn old_caller() void { frobnitz(); }
+const std = @import("std");
+const foo = @import("foo");
+pub fn main() void {}

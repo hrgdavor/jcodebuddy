@@ -1,4 +1,15 @@
 const Foo = struct {
   x: i32,
-  y: i32,
 };
+
+fn header(self: Foo) i32 {
+  return 1;
+}
+
+fn summary(self: Foo) i32 {
+  return 4;
+}
+
+fn footer(self: Foo) i32 {
+  return 3;
+}

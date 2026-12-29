@@ -1,12 +1,11 @@
 {
-  "id": "statement-insertion-typescript",
-  "title": "One branch adds statements in a body; the other changes nothing",
-  "expectedKind": "AUTO",
-  "expectedStrategy": "STATEMENT_INSERTION",
-  "testName": "STATEMENT_INSERTION per language: typescript",
-  "expectedText": "class A {\n  run(): number {\n    let x = 1;\n    x = x + 1;\n    return x;\n  }\n}\n",
+  "id": "new-container-implements-typescript",
+  "title": "Both branches add a different implements interface (TypeScript)",
+  "expectedKind": "SUGGESTION",
+  "expectedStrategy": "NEW_CONTAINER_UNION",
+  "testName": "NEW_CONTAINER_UNION per language: typescript",
+  "expectedText": "class SomeClass implements Foo, Bar { doTheWork(): void { } }\n",
   "checks": {
-    "parseResult": true,
-    "oursEqualsBase": true
+    "parseResult": true
   }
 }

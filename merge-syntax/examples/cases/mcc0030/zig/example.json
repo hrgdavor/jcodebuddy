@@ -1,11 +1,9 @@
 {
-  "id": "research-gap-rename-and-new-caller-zig",
-  "title": "Not claimed: method rename plus a new caller of the old name (Zig)",
-  "expectedKind": "MANUAL",
-  "expectedStrategy": "NO_COMPILER_FREE_RULE",
-  "testName": "research gap: method rename plus a new caller stays MANUAL (Zig)",
-  "checks": {
-    "parseInputs": true,
-    "textNull": true
-  }
+  "id": "classic-git-both-add-imports-zig",
+  "title": "Both branches add a different import — git stops with markers (Zig)",
+  "expectedKind": "SUGGESTION",
+  "expectedStrategy": "IMPORT_SET_RECONCILIATION",
+  "testName": "classic git leaves markers where the resolver reconciles the import set (Zig)",
+  "expectedText": "const std = @import(\"std\");\nconst foo = @import(\"foo\");\nconst bar = @import(\"bar\");\npub fn main() void {}\n",
+  "gitNote": "the same textual failure in Zig: git leaves markers between the two different @import lines. The resolver unions the import variables; order is observable, so it stays a suggestion."
 }

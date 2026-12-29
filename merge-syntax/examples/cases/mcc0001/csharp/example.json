@@ -1,12 +1,10 @@
 {
   "id": "formatting-csharp",
-  "title": "Incoming whitespace-only C#",
-  "expectedKind": "AUTO",
+  "title": "Both branches reformat the same region differently",
+  "expectedKind": "REVIEW",
   "expectedStrategy": "FORMATTING_EQUIVALENT",
   "testName": "FORMATTING_EQUIVALENT per language: csharp",
-  "expectedText": "class A {\n  int x = 1;\n}\n",
   "checks": {
-    "oursEqualsBase": true,
-    "theirsDiffersBase": true
+    "textNull": true
   }
 }

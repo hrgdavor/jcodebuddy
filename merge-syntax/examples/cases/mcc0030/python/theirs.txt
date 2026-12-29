@@ -1,10 +1,5 @@
-def foo():
-    pass
+import os
+import re
 
-
-def old_caller():
-    foo()
-
-
-def new_caller():
-    foo()
+def m():
+    return 1

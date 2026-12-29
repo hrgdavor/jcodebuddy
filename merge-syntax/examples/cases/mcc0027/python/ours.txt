@@ -1,8 +1,3 @@
-from a import Foo
-from b import Bar
-
-class A:
-    pass
-
-class B:
-    pass
+def upload_for_client_tests():
+    status = 0
+    return status

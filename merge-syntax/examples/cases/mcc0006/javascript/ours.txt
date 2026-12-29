@@ -1,4 +1,13 @@
 class A {
-  x = 1;
-  y = 2;
+  header() {
+    return 1;
+  }
+
+  summary() {
+    return 4;
+  }
+
+  footer() {
+    return 3;
+  }
 }

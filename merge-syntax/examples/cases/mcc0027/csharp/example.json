@@ -1,9 +1,9 @@
 {
-  "id": "research-gap-add-imports-and-classes-csharp",
-  "title": "Not claimed: both branches add an import and a class (C#)",
+  "id": "research-gap-rename-and-body-edit-csharp",
+  "title": "Not claimed: method rename plus unrelated body edit (C#)",
   "expectedKind": "MANUAL",
   "expectedStrategy": "NO_COMPILER_FREE_RULE",
-  "testName": "research gap: add_imports_and_classes stays MANUAL (C#)",
+  "testName": "research gap: method rename plus unrelated body edit stays MANUAL (C#)",
   "checks": {
     "parseInputs": true,
     "textNull": true

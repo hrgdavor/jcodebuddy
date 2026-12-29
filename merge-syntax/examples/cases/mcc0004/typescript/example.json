@@ -1,8 +1,11 @@
 {
-  "id": "formatting-incoming-typescript",
-  "title": "Incoming change after local reformat",
+  "id": "formatting-add-typescript",
+  "title": "Reformat plus incoming field",
   "expectedKind": "AUTO",
-  "expectedStrategy": "INCOMING_ON_FORMATTING_ONLY",
-  "testName": "INCOMING_ON_FORMATTING_ONLY per language: typescript",
-  "expectedText": "class A { x=2; }\n"
+  "expectedStrategy": "FORMATTING_PRESERVING_ADDITION",
+  "testName": "FORMATTING_PRESERVING_ADDITION per language: typescript",
+  "expectedText": "class A {\n  x = 1;\n  y = 2;\n}\n",
+  "checks": {
+    "parseResult": true
+  }
 }

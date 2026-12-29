@@ -1,4 +1,2 @@
-from b import Foo
-
-class A:
+def callback(status: int) -> int:
     pass

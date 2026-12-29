@@ -1,8 +1,5 @@
 module demo;
-fn int canPing() {
-  return 1;
-}
-
-fn int canPong() {
-  return 2;
+fn void m() {
+  int x = 1;
+  x = x + 2;
 }

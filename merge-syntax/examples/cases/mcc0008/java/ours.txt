@@ -1,6 +1,1 @@
-class A {
-  int run() {
-    int x = 1;
-    return x;
-  }
-}
+class SomeClass implements Foo { void doTheWork() { } }

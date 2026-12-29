@@ -1,9 +1,9 @@
 {
-  "id": "research-gap-same-line-edits-python",
-  "title": "Not claimed: same-line method and parameter rename",
+  "id": "research-gap-rename-and-new-caller-python",
+  "title": "Not claimed: method rename plus a new caller of the old name (Python)",
   "expectedKind": "MANUAL",
   "expectedStrategy": "NO_COMPILER_FREE_RULE",
-  "testName": "research gap: same-line method and parameter rename stays MANUAL (Python)",
+  "testName": "research gap: method rename plus a new caller stays MANUAL (Python)",
   "checks": {
     "parseInputs": true,
     "textNull": true

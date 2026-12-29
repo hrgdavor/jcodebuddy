@@ -1,2 +1,2 @@
-fn int callback(int status) {
-}
+fn void broken( {
+  int x = 1;

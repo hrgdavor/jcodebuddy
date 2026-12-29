@@ -1,4 +1,3 @@
-from a import Foo
-
-class A:
-    pass
+def upload():
+    status = 0
+    return status

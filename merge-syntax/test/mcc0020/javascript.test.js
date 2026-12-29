@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * Contract test for mcc0020 in JavaScript.
+ * Contract test for mcc0020 (refusal-keyed-entry-conflict) in JavaScript.
  * Generated from the example tree at examples/cases/mcc0020/javascript/: the
  * fixtures and the expected outcome live there; this file runs the current resolver
  * against them and asserts the catalog contract plus the checks this case carries.
@@ -21,7 +21,7 @@ const theirs = read('theirs.txt')
 const expected = JSON.parse(read('example.json'))
 const checks = expected.checks ?? {}
 
-test("different documentation edits on the same member are a review, not a merge (JavaScript)", async () => {
+test("two different edits to the same named entry are a review, not a value-based rematch (JavaScript)", async () => {
   const result = await resolveMerge({ language: 'javascript', base, ours, theirs })
   assert.equal(result.kind, expected.expectedKind, result.explanation)
   assert.equal(result.strategy, expected.expectedStrategy)

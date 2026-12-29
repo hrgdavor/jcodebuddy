@@ -1,2 +1,1 @@
-import b.Foo;
-class A { }
+class A { long callback(int status) { } }

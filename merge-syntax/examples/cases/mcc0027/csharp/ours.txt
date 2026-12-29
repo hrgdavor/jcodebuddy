@@ -1,6 +1,5 @@
-using System;
-using System.Text;
-
-class Foo {}
-
-class Bar {}
+class A {
+  void UploadForClientTests() {
+    int status = 0;
+  }
+}

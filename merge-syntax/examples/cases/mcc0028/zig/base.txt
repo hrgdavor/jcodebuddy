@@ -1,1 +1,2 @@
-fn bar(input: i32) void { _ = input; }
+fn foo() void {}
+fn old_caller() void { foo(); }

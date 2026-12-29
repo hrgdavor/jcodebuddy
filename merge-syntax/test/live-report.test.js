@@ -64,27 +64,26 @@ test('the live report uses the real review data layer bindings and candidate rul
 })
 
 test('the live report carries the actual outcome counts', () => {
-  // 2026-12-29: the classic-git motivation family added three resolver results — two AUTO unions
-  // (Java imports, formatting-vs-change) and one SUGGESTION union (Python imports). The same day
-  // mcc0032 gained the six remaining languages that carry imports (JavaScript, TypeScript, C#,
-  // C3, Zig, J#): two more AUTO unions (C#, J#) and four more SUGGESTION unions (the rest). The
-  // coverage audit then filled the two genuine oversights: mcc0033's git framing in the seven
-  // remaining languages (seven AUTO) and mcc0022's keyed-entry refusal in JavaScript and Python
-  // (two REVIEW — the languages' keyed-list adapters already existed). The final pass removed
-  // every remaining single-language analog: the eleven Java-only scenarios gained all seven other
-  // languages (seven AUTO compositions, fourteen REVIEW refusals, seven MANUAL import collisions,
-  // seven UNSUPPORTED parse errors, and 42 MANUAL no-rule/research-gap results). The engine-gap
-  // pass then closed the three adapter gaps: eight SUGGESTIONs (the TypeScript implements union,
-  // C#/Zig keyed-entry merges, five grammar-field merges) and seven REVIEW refusals (C#/Zig
-  // keyed-entry conflicts, five grammar-field conflicts). JavaScript has no type annotations and
-  // C3's grammar cannot parse structs or designated initializers, so those stay out. The
-  // enum-constant scenario (mcc0034) then added six SUGGESTION unions — Java, J#, TypeScript,
-  // C#, Zig and C3 each merging distinct branch additions into one enum list.
-  assert.equal(report.summary.autoResolutions, 74)
-  assert.equal(report.summary.suggestionResolutions, 47)
-  assert.equal(report.summary.reviewResolutions, 27)
-  assert.equal(report.summary.manualResolutions, 57)
+  // The live report measures the built catalog, so these counts are its truth as of 2026-12-29.
+  // The counts grew through one day of passes - the classic-git motivation family and the coverage
+  // audit adding language variants, the engine-gap pass closing adapter gaps, the enum-constant
+  // scenario adding six SUGGESTION unions - then the gallery's honesty rule moved every card onto
+  // a fixture that is a REAL git failure (no companion crutches): twenty-five AUTO successes became
+  // reviews or refusals and the parse-error scenario stayed UNSUPPORTED. The STATEMENT_UNION rule
+  // then turned statement-insertion (now mcc0007) back into a success - both branches add a
+  // different statement at the same spot in one body, the add/add git stops on, and the rule
+  // composes them as a SUGGESTION, because same-spot statement order is a choice.
+  //
+  // The consolidation then removed two scenarios that re-told a story another already told:
+  // formatting-overlap (the same merge as formatting) and documentation-python-attributes (the
+  // same merge as documentation, in Python). Nine REVIEW files left the catalog (eight + one) and
+  // every later scenario renumbered, so review 45 -> 36 and files 213 -> 204. The counts below are
+  // the post-consolidation truth: 32 scenarios, 204 files.
+  assert.equal(report.summary.autoResolutions, 49)
+  assert.equal(report.summary.suggestionResolutions, 55)
+  assert.equal(report.summary.reviewResolutions, 36)
+  assert.equal(report.summary.manualResolutions, 56)
   assert.equal(report.summary.unsupportedResolutions, 8)
-  assert.equal(report.summary.files, 213)
+  assert.equal(report.summary.files, 204)
   assert.equal(report.docsHref, '../index.html')
 })

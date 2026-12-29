@@ -1,3 +1,0 @@
-interface Api {
-  void Callback(int status);
-}

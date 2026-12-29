@@ -1,1 +1,1 @@
-const Foo = struct { x:i32, };
+const Foo = struct { x: u32, };

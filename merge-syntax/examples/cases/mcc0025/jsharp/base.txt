@@ -1,1 +1,4 @@
-class A {}
+import java.lang.String;
+
+class Foo {
+}

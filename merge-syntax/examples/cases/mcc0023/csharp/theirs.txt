@@ -1,3 +1,1 @@
-interface Api {
-  long Callback(int status);
-}
+class B {

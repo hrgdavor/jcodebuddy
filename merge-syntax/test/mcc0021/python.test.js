@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * Contract test for mcc0021 in Python.
+ * Contract test for mcc0021 (refusal-grammar-field-conflict) in Python.
  * Generated from the example tree at examples/cases/mcc0021/python/: the
  * fixtures and the expected outcome live there; this file runs the current resolver
  * against them and asserts the catalog contract plus the checks this case carries.
@@ -21,7 +21,7 @@ const theirs = read('theirs.txt')
 const expected = JSON.parse(read('example.json'))
 const checks = expected.checks ?? {}
 
-test("a binding-name collision stops import reconciliation instead of guessing (Python)", async () => {
+test("two different edits to the same grammar field are a review (Python)", async () => {
   const result = await resolveMerge({ language: 'python', base, ours, theirs })
   assert.equal(result.kind, expected.expectedKind, result.explanation)
   assert.equal(result.strategy, expected.expectedStrategy)

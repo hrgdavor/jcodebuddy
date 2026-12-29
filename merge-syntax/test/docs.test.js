@@ -122,9 +122,9 @@ test('the intro page shows a genuine merge where git fails and the resolver fixe
   const end = html.indexOf('</section>', cta)
   assert.ok(start >= 0 && cta > start && end > cta, 'the hero block is complete')
   const hero = html.slice(start, end)
-  const heroExample = EXAMPLES.find((example) => example.code === 'mcc0017' && example.expectedText)
+  const heroExample = EXAMPLES.find((example) => example.code === 'mcc0015' && example.expectedText)
   assert.ok(heroExample, 'the catalog still carries the import flagship')
-  assert.ok(hero.includes('mcc0017 · Imports'), 'the hero IS the import flagship, not a fallback')
+  assert.ok(hero.includes('mcc0015 · Imports'), 'the hero IS the import flagship, not a fallback')
   assert.ok(hero.includes('git-marker git-ours'), 'the hero shows git\'s real conflict markers')
   assert.ok(hero.includes('git stops with markers'), 'with its measured verdict')
   assert.ok(hero.includes(escapeHtml(heroExample.expectedText.trimEnd())),
@@ -380,10 +380,16 @@ test('the git merge view offers three diff modes on every card', () => {
   assert.ok(html.includes('function setGitMode'), 'and one function applies it everywhere')
   assert.ok(html.includes('localStorage.setItem(GIT_MODE_KEY, mode)'), 'persisted on click')
   assert.ok(html.includes('localStorage.getItem(GIT_MODE_KEY)'), 'restored on load')
-  // A clean textual merge is tinted differently from a conflict: the verdict shapes are both
-  // present across the catalog (some merges conflict, some merge silently).
+  // A clean textual merge is tinted differently from a conflict. Every catalog fixture is now a
+  // genuine git failure (the one-sided scenario's clean-merge variants were inconsistent fixtures,
+  // reshaped into the fusion case that conflicts under git), so every card renders the conflict
+  // verdict; the clean shape is the renderer's other branch, pinned here so its tint stays honest.
   assert.ok(html.includes('git stops with markers'), 'conflict verdicts render')
-  assert.ok(html.includes('clean merge'), 'clean verdicts render')
+  const cleanRendered = renderExample(
+    { ...EXAMPLES[0], gitMerge: { conflicted: false, conflicts: 0, exitCode: 0, text: EXAMPLES[0].base } },
+    { kind: 'AUTO', strategy: 'FORMATTING_EQUIVALENT', text: EXAMPLES[0].base, explanation: '', evidence: [], diagnostics: [] },
+  )
+  assert.ok(cleanRendered.includes('clean merge'), 'the renderer produces the clean verdict shape')
 })
 
 test('the diff modes render real diffs from the real git merge-file', () => {
@@ -429,9 +435,9 @@ test('the diff modes render real diffs from the real git merge-file', () => {
   }
 })
 
-test('the git panel sits at the bottom of every card and clean scenarios show the companion', async () => {
+test('the git panel sits at the bottom of every card and shows the fixture\'s own conflict', async () => {
   // The git merge view is the card's punchline and its bottom: after the result and evidence,
-  // before the meta line — on all 100 cards.
+  // before the meta line, on every card.
   const cards = html.split('<article class="example"').slice(1)
   assert.equal(cards.length, EXAMPLES.length)
   for (const card of cards) {
@@ -440,21 +446,21 @@ test('the git panel sits at the bottom of every card and clean scenarios show th
     const metaAt = card.indexOf('class="example-meta"')
     assert.ok(gitAt > resultAt && gitAt < metaAt, 'the git merge view is the card bottom')
   }
-  // Scenarios whose fixture git merges cleanly AND correctly show the companion fixture's
-  // measured conflict in that bottom panel instead. A variant whose clean merge DIFFERS from the
-  // resolver keeps the primary panel (that silent wrong merge IS its measured failure), so the
-  // panel count is the variants the rule covers, not every variant carrying a companion.
+  // Every scenario's demo'd fixture IS the git failure: classic git stops with markers on the same
+  // three inputs the resolver demos, so the card never needs a companion fixture to manufacture a
+  // failure. The companion crutch is gone from the catalog (carrying === 0), no companion panel
+  // renders, and each fixture genuinely conflicts on its own. This is the honest shape the split
+  // scenarios were reshaped into.
   const snapshot = await Bun.file(new URL('../docs/site/examples.json', import.meta.url)).json()
   const gitById = new Map(snapshot.examples.map((entry) => [entry.id, entry.gitMerge]))
   const carrying = EXAMPLES.filter((example) => example.gitCompanion).length
-  assert.ok(carrying > 0, 'the catalog carries companions where git would otherwise succeed')
-  const panelRule = EXAMPLES.filter((example) => {
-    if (!example.gitCompanion) return false
+  assert.equal(carrying, 0, 'no scenario leans on a companion fixture anymore')
+  for (const example of EXAMPLES) {
     const git = gitById.get(example.id)
-    return git && !git.conflicted && (example.expectedText === undefined || git.matchesExpected)
-  }).length
-  assert.equal((html.match(/git stops with markers on the companion/g) ?? []).length, panelRule,
-    'one companion panel per variant whose clean merge would otherwise hide the failure')
+    assert.ok(git && git.conflicted, `${example.id}: the demo'd fixture itself conflicts under git`)
+  }
+  assert.equal((html.match(/git stops with markers on the companion/g) ?? []).length, 0,
+    'no companion panel renders')
 })
 
 test('fixture text is escaped in generated code panels', () => {

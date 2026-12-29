@@ -1,2 +1,6 @@
-function frobnitz() {}
-function oldCaller() { frobnitz(); }
+import { a } from './a';
+import { b } from './b';
+
+function m() {
+  return 1;
+}

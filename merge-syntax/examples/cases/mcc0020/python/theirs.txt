@@ -1,2 +1,1 @@
-class A:
-    """branch two"""
+configure(theme='light', density=1)

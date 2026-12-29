@@ -1,2 +1,1 @@
-/// branch one
-class A {}
+var options = new { theme = "blue", density = 1 };

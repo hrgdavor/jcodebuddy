@@ -1,1 +1,1 @@
-class A { int x = 1; int y; }
+class A { void Bar(string newname) { System.Console.WriteLine(newname); } }

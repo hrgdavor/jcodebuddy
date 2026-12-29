@@ -1,1 +1,2 @@
-function bar(input) { return input; }
+function foo() {}
+function oldCaller() { foo(); }

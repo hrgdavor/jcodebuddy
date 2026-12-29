@@ -1,8 +1,6 @@
-import java.lang.String;
-import com.pear.IMessage;
-
-class Foo {
-}
-
-class Baz {
+class DirectoryUploader {
+  void upload() {
+    new DirectoryUploader().upload();
+    int status = 1;
+  }
 }

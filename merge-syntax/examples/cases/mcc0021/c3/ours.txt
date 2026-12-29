@@ -1,3 +1,2 @@
-module demo;
-import a::foo;
-fn void main() {}
+fn int callback(int status) {
+}

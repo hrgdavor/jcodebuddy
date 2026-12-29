@@ -1,8 +1,8 @@
 {
-  "code": "mcc0030",
-  "scenario": "research-gap-rename-and-new-caller",
-  "family": "refusal",
-  "familyLabel": "Refusal boundary",
+  "code": "mcc0032",
+  "scenario": "classic-git-both-add-imports",
+  "family": "classicGit",
+  "familyLabel": "Classic git merge failures",
   "languages": [
     "java",
     "javascript",

@@ -1,6 +1,0 @@
-{
-  "language": "python",
-  "expectedKind": "REVIEW",
-  "expectedStrategy": "FORMATTING_EQUIVALENT",
-  "note": "Both branches reindent the same body differently: git stops with markers. Python indentation carries semantics, so the resolver reviews instead of guessing."
-}

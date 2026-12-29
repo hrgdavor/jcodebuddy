@@ -1,0 +1,2 @@
+import { sharedHelper } from '@pkg/utils';
+const value = 1;

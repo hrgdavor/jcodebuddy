@@ -1,13 +1,7 @@
 {
-  "id": "first-import-typescript",
-  "title": "Branch 1 has no import block — TypeScript",
-  "expectedKind": "SUGGESTION",
+  "id": "refusal-import-collision-typescript",
+  "title": "Two imports claim the same simple name (TypeScript)",
+  "expectedKind": "MANUAL",
   "expectedStrategy": "IMPORT_SET_RECONCILIATION",
-  "testName": "first import block inserted: typescript",
-  "expectedText": "import { x } from './x';\nconst value = 1;\n",
-  "checks": {
-    "imports": {
-      "count": 1
-    }
-  }
+  "testName": "a binding-name collision stops import reconciliation instead of guessing (TypeScript)"
 }

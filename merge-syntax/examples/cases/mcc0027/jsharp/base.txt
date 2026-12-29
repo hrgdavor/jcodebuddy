@@ -1,4 +1,5 @@
-import java.lang.String;
-
-class Foo {
+class A {
+  void upload() {
+    int status = 0;
+  }
 }

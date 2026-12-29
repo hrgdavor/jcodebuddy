@@ -1,7 +1,10 @@
 {
-  "id": "refusal-keyed-entry-conflict-python",
-  "title": "Both branches rewrite the same named keyword argument",
+  "id": "refusal-python-indent",
+  "title": "Both branches reindent the same Python body differently",
   "expectedKind": "REVIEW",
-  "expectedStrategy": "KEYED_ENTRY_MERGE",
-  "testName": "two different edits to the same named entry are a review, not a value-based rematch (Python)"
+  "expectedStrategy": "FORMATTING_EQUIVALENT",
+  "testName": "formatting equivalence never ignores semantically significant layout",
+  "checks": {
+    "textNull": true
+  }
 }

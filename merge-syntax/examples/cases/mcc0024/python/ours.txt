@@ -1,3 +1,3 @@
-if x:
-    a()
-    b()
+class A:
+    x = 9
+    y = 2

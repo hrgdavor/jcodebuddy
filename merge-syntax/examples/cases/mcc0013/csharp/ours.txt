@@ -1,0 +1,4 @@
+/// <summary>ours note</summary>
+class A {
+  int x;
+}

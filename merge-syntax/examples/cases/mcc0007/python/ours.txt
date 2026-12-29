@@ -1,3 +1,4 @@
 class A:
-    def can_ping(self):
-        return 1
+    def m(self):
+        x = 1
+        x = x + 1

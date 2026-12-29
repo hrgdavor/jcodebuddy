@@ -1,2 +1,4 @@
-import os
-value = 1
+from b import Foo
+
+class A:
+    pass

@@ -1,13 +1,13 @@
 {
-  "id": "imports-python",
-  "title": "Both branches add imports, one of them the same. Python",
+  "id": "first-import-python",
+  "title": "Both branches add a different first import",
   "expectedKind": "SUGGESTION",
   "expectedStrategy": "IMPORT_SET_RECONCILIATION",
   "testName": "IMPORT_SET_RECONCILIATION per language: python",
-  "expectedText": "import os as operating_system\nimport sys as system\nimport json as json_module\nimport re as regex_module\nvalue = 1\n",
+  "expectedText": "import os\nimport sys\nvalue = 1\n",
   "checks": {
     "imports": {
-      "count": 4
+      "count": 2
     }
   }
 }

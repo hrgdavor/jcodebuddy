@@ -1,13 +1,7 @@
 {
-  "id": "first-import-c3",
-  "title": "Branch 1 has no import block — C3",
-  "expectedKind": "SUGGESTION",
+  "id": "refusal-import-collision-c3",
+  "title": "Two imports claim the same simple name (C3)",
+  "expectedKind": "MANUAL",
   "expectedStrategy": "IMPORT_SET_RECONCILIATION",
-  "testName": "first import block inserted: c3",
-  "expectedText": "module demo;\nimport std::io;\nfn void main() {}\n",
-  "checks": {
-    "imports": {
-      "count": 1
-    }
-  }
+  "testName": "a binding-name collision stops import reconciliation instead of guessing (C3)"
 }

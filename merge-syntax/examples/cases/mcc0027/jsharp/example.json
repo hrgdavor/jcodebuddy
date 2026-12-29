@@ -1,9 +1,9 @@
 {
-  "id": "research-gap-add-imports-and-classes-jsharp",
-  "title": "Not claimed: both branches add an import and a class (J#)",
+  "id": "research-gap-rename-and-body-edit-jsharp",
+  "title": "Not claimed: method rename plus unrelated body edit (J#)",
   "expectedKind": "MANUAL",
   "expectedStrategy": "NO_COMPILER_FREE_RULE",
-  "testName": "research gap: add_imports_and_classes stays MANUAL (J#)",
+  "testName": "research gap: method rename plus unrelated body edit stays MANUAL (J#)",
   "checks": {
     "parseInputs": true,
     "textNull": true

@@ -1,8 +1,11 @@
 {
-  "id": "formatting-incoming-c3",
-  "title": "Incoming change after local reformat",
+  "id": "formatting-add-c3",
+  "title": "Reformat plus incoming function",
   "expectedKind": "AUTO",
-  "expectedStrategy": "INCOMING_ON_FORMATTING_ONLY",
-  "testName": "INCOMING_ON_FORMATTING_ONLY per language: c3",
-  "expectedText": "module demo;\nfn void main(){int x = 2;}\n"
+  "expectedStrategy": "FORMATTING_PRESERVING_ADDITION",
+  "testName": "FORMATTING_PRESERVING_ADDITION per language: c3",
+  "expectedText": "module demo;\nfn void main() {\n  int x = 1;\n}\nfn void extra() {\n  int y = 2;\n}\n",
+  "checks": {
+    "parseResult": true
+  }
 }

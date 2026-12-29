@@ -1,7 +1,11 @@
 {
-  "id": "refusal-unhandled-code-c3",
-  "title": "Ordinary code changes with no claimed rule (C3)",
+  "id": "research-gap-same-line-edits-c3",
+  "title": "Not claimed: same-line method and parameter rename",
   "expectedKind": "MANUAL",
   "expectedStrategy": "NO_COMPILER_FREE_RULE",
-  "testName": "ordinary code changes with no claimed rule refuse to produce a candidate (C3)"
+  "testName": "research gap: same-line method and parameter rename stays MANUAL (C3)",
+  "checks": {
+    "parseInputs": true,
+    "textNull": true
+  }
 }

@@ -1,3 +1,0 @@
-const Foo = struct {
-  x: u32,
-};

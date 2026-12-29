@@ -1,12 +1,11 @@
 {
-  "id": "one-sided-insertion-zig",
-  "title": "One branch adds fields; the other changes nothing",
-  "expectedKind": "AUTO",
-  "expectedStrategy": "ONE_SIDED_INSERTION",
-  "testName": "ONE_SIDED_INSERTION per language: zig",
-  "expectedText": "const Foo = struct {\n  x: i32,\n  ready: bool,\n};\n",
+  "id": "statement-insertion-zig",
+  "title": "Both branches insert a different statement at the same spot",
+  "expectedKind": "SUGGESTION",
+  "expectedStrategy": "STATEMENT_UNION",
+  "testName": "STATEMENT_UNION per language: zig",
+  "expectedText": "const A = struct {\n    pub fn m(self: A) void {\n        const x: i32 = 1;\n        const y: i32 = x + 1;\n        const z: i32 = x + 2;\n    }\n};\n",
   "checks": {
-    "parseResult": true,
-    "oursEqualsBase": true
+    "parseResult": true
   }
 }

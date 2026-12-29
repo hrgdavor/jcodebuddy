@@ -1,2 +1,2 @@
-import { sharedHelper } from '@pkg/utils';
-const value = 1;
+/** old */
+class A {}

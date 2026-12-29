@@ -1,8 +1,11 @@
 {
-  "id": "formatting-incoming-zig",
-  "title": "Incoming change after local reformat",
+  "id": "formatting-add-zig",
+  "title": "Reformat plus incoming field",
   "expectedKind": "AUTO",
-  "expectedStrategy": "INCOMING_ON_FORMATTING_ONLY",
-  "testName": "INCOMING_ON_FORMATTING_ONLY per language: zig",
-  "expectedText": "const Foo = struct { x: u32, };\n"
+  "expectedStrategy": "FORMATTING_PRESERVING_ADDITION",
+  "testName": "FORMATTING_PRESERVING_ADDITION per language: zig",
+  "expectedText": "const Foo = struct {\n  x: i32,\n  y: i32,\n};\n",
+  "checks": {
+    "parseResult": true
+  }
 }

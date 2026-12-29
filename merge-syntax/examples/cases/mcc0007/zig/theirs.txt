@@ -1,5 +1,6 @@
-const Foo = struct {
-  x: i32,
-
-  ready: bool,
+const A = struct {
+    pub fn m(self: A) void {
+        const x: i32 = 1;
+        const z: i32 = x + 2;
+    }
 };

@@ -1,3 +1,1 @@
-interface Api {
-  void Callback(int status);
-}
+class A {

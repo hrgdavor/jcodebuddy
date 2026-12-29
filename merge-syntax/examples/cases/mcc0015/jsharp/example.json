@@ -1,0 +1,13 @@
+{
+  "id": "imports-jsharp",
+  "title": "Both branches add imports, one of them the same. J#",
+  "expectedKind": "AUTO",
+  "expectedStrategy": "IMPORT_SET_RECONCILIATION",
+  "testName": "IMPORT_SET_RECONCILIATION per language: jsharp",
+  "expectedText": "import java.util.List;\nimport java.math.BigDecimal;\nimport java.time.Instant;\nimport java.util.concurrent.TimeUnit;\nclass A {}\n",
+  "checks": {
+    "imports": {
+      "count": 4
+    }
+  }
+}

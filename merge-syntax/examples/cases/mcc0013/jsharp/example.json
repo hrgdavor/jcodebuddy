@@ -1,8 +1,10 @@
 {
-  "id": "grammar-field-jsharp-return-and-parameter",
-  "title": "Branch 1 changes a J# return type; branch 2 changes a parameter type",
-  "expectedKind": "SUGGESTION",
-  "expectedStrategy": "GRAMMAR_FIELD_MERGE",
-  "testName": "GRAMMAR_FIELD_MERGE works through the J# compatibility profile",
-  "expectedText": "class A { int callback(long status) { } }\n"
+  "id": "documentation-jsharp",
+  "title": "Both branches attach a different doc comment to the same unit",
+  "expectedKind": "REVIEW",
+  "expectedStrategy": "DOCUMENTATION_ATTACHMENT",
+  "testName": "DOCUMENTATION_ATTACHMENT per language: jsharp",
+  "checks": {
+    "textNull": true
+  }
 }

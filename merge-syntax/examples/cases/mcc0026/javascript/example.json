@@ -1,7 +1,11 @@
 {
-  "id": "refusal-unhandled-code-javascript",
-  "title": "Ordinary code changes with no claimed rule (JavaScript)",
+  "id": "research-gap-same-line-edits-javascript",
+  "title": "Not claimed: same-line method and parameter rename",
   "expectedKind": "MANUAL",
   "expectedStrategy": "NO_COMPILER_FREE_RULE",
-  "testName": "ordinary code changes with no claimed rule refuse to produce a candidate (JavaScript)"
+  "testName": "research gap: same-line method and parameter rename stays MANUAL (JavaScript)",
+  "checks": {
+    "parseInputs": true,
+    "textNull": true
+  }
 }

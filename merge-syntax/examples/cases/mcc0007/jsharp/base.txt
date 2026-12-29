@@ -1,5 +1,5 @@
 class A {
-  int canPing() {
-    return 1;
+  void m() {
+    int x = 1;
   }
 }

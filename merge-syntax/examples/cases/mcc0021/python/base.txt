@@ -1,2 +1,2 @@
-class A:
+def callback(status: int) -> None:
     pass

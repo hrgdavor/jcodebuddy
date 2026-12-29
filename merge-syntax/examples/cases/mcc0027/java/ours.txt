@@ -1,8 +1,6 @@
-import java.lang.String;
-import org.json.Node;
-
-class Foo {
-}
-
-class Bar {
+class DirectoryUploader {
+  void uploadForClientTests() {
+    new DirectoryUploader().uploadForClientTests();
+    int status = 0;
+  }
 }

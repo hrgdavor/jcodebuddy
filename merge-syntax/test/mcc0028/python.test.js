@@ -21,7 +21,7 @@ const theirs = read('theirs.txt')
 const expected = JSON.parse(read('example.json'))
 const checks = expected.checks ?? {}
 
-test("research gap: same-line method and parameter rename stays MANUAL (Python)", async () => {
+test("research gap: method rename plus a new caller stays MANUAL (Python)", async () => {
   const result = await resolveMerge({ language: 'python', base, ours, theirs })
   assert.equal(result.kind, expected.expectedKind, result.explanation)
   assert.equal(result.strategy, expected.expectedStrategy)

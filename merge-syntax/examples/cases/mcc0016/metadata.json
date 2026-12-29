@@ -1,9 +1,10 @@
 {
-  "code": "mcc0016",
-  "scenario": "additive-declarations-python-attributes",
-  "family": "additive-declarations",
-  "familyLabel": "Additive declarations",
+  "code": "mcc0018",
+  "scenario": "import-specifiers",
+  "family": "imports",
+  "familyLabel": "Imports",
   "languages": [
-    "python"
+    "typescript",
+    "javascript"
   ]
 }

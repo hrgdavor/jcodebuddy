@@ -1,4 +1,8 @@
 module demo;
-fn void main() {
-  int x = 1;
+fn int header() {
+  return 1;
+}
+
+fn int footer() {
+  return 3;
 }

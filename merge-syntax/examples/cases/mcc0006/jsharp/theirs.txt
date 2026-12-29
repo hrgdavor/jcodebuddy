@@ -1,4 +1,9 @@
 class A {
-  int x = 1;
-  int z = 3;
+  int Header() {
+    return 1;
+  }
+
+  int Footer(int version) {
+    return 3;
+  }
 }

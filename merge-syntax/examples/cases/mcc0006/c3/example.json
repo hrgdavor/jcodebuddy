@@ -1,10 +1,10 @@
 {
-  "id": "additive-declarations-c3",
-  "title": "Both branches add distinct functions",
-  "expectedKind": "SUGGESTION",
-  "expectedStrategy": "ADDITIVE_DECLARATIONS",
-  "testName": "ADDITIVE_DECLARATIONS per language: c3",
-  "expectedText": "module demo;\nfn void main() {\n  int x = 1;\n}\nfn void extra() {\n  int y = 2;\n}\nfn void helper() {\n  int z = 3;\n}\n",
+  "id": "one-sided-insertion-c3",
+  "title": "One branch adds a method; the other edits a signature nearby",
+  "expectedKind": "AUTO",
+  "expectedStrategy": "DISJOINT_INSERTION_UNION",
+  "testName": "DISJOINT_INSERTION_UNION per language: c3",
+  "expectedText": "module demo;\nfn int header() {\n  return 1;\n}\n\nfn int summary() {\n  return 4;\n}\nfn int footer(int version) {\n  return 3;\n}\n",
   "checks": {
     "parseResult": true
   }

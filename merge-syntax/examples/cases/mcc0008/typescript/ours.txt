@@ -1,6 +1,1 @@
-class A {
-  run(): number {
-    let x = 1;
-    return x;
-  }
-}
+class SomeClass implements Foo { doTheWork(): void { } }

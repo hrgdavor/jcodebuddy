@@ -1,6 +1,3 @@
-const std = @import("std");
-const foo = @import("foo");
-
-const Foo = struct { x: i32, };
-
-const Bar = struct { x: i32, };
+fn upload_for_client_tests() void {
+  var status: i32 = 0;
+}

@@ -1,3 +1,1 @@
-const std = @import("std");
-const bar = @import("bar");
-pub fn main() void {}
+const Color = enum { red, green, yellow };

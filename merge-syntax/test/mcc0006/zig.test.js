@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * Contract test for mcc0006 (additive-declarations) in Zig.
+ * Contract test for mcc0006 (one-sided-insertion) in Zig.
  * Generated from the example tree at examples/cases/mcc0006/zig/: the
  * fixtures and the expected outcome live there; this file runs the current resolver
  * against them and asserts the catalog contract plus the checks this case carries.
@@ -21,7 +21,7 @@ const theirs = read('theirs.txt')
 const expected = JSON.parse(read('example.json'))
 const checks = expected.checks ?? {}
 
-test("ADDITIVE_DECLARATIONS per language: zig", async () => {
+test("DISJOINT_INSERTION_UNION per language: zig", async () => {
   const result = await resolveMerge({ language: 'zig', base, ours, theirs })
   assert.equal(result.kind, expected.expectedKind, result.explanation)
   assert.equal(result.strategy, expected.expectedStrategy)

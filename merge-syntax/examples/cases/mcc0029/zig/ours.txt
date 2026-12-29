@@ -1,3 +1,4 @@
-fn upload_for_client_tests() void {
-  var status: i32 = 0;
-}
+const Foo = struct {
+  x: i32 = 1,
+  y: i32 = 2,
+};

@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * Contract test for mcc0008 (statement-insertion) in Java.
+ * Contract test for mcc0008 (new-container-implements) in Java.
  * Generated from the example tree at examples/cases/mcc0008/java/: the
  * fixtures and the expected outcome live there; this file runs the current resolver
  * against them and asserts the catalog contract plus the checks this case carries.
@@ -21,7 +21,7 @@ const theirs = read('theirs.txt')
 const expected = JSON.parse(read('example.json'))
 const checks = expected.checks ?? {}
 
-test("STATEMENT_INSERTION per language: java", async () => {
+test("NEW_CONTAINER_UNION per language: java", async () => {
   const result = await resolveMerge({ language: 'java', base, ours, theirs })
   assert.equal(result.kind, expected.expectedKind, result.explanation)
   assert.equal(result.strategy, expected.expectedStrategy)

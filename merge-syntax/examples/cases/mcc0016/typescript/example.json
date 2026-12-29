@@ -1,0 +1,14 @@
+{
+  "id": "import-specifiers-typescript",
+  "title": "Both branches add a name to the same import",
+  "expectedKind": "SUGGESTION",
+  "expectedStrategy": "IMPORT_SET_RECONCILIATION",
+  "testName": "IMPORT_SET_RECONCILIATION named specifiers: typescript",
+  "expectedText": "import { sharedHelper, leftOnlyHelper, rightOnlyHelper } from '@pkg/utils';\nconst value = 1;\n",
+  "checks": {
+    "imports": {
+      "count": 1,
+      "source": "@pkg/utils"
+    }
+  }
+}

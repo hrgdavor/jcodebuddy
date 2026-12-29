@@ -1,3 +1,2 @@
-interface Api {
-  callback(status: number): string;
-}
+class A {
+  const x = 1;

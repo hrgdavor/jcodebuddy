@@ -1,2 +1,1 @@
-/** branch two */
-class A {}
+const options = { theme: 'light', density: 1 };

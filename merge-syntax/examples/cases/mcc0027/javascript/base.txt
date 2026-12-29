@@ -1,3 +1,4 @@
-import { a } from 'a';
-
-class Foo {}
+function upload() {
+  let status = 0;
+  return status;
+}

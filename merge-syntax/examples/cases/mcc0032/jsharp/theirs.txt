@@ -1,6 +1,5 @@
-import java.util.List;
-import java.util.Set;
-
-class A {
-  int x;
+enum Color {
+  RED,
+  GREEN,
+  YELLOW;
 }

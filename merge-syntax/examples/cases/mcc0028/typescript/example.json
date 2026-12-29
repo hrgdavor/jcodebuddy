@@ -1,9 +1,9 @@
 {
-  "id": "research-gap-same-line-edits-typescript",
-  "title": "Not claimed: same-line method and parameter rename",
+  "id": "research-gap-rename-and-new-caller-typescript",
+  "title": "Not claimed: method rename plus a new caller of the old name (TypeScript)",
   "expectedKind": "MANUAL",
   "expectedStrategy": "NO_COMPILER_FREE_RULE",
-  "testName": "research gap: same-line method and parameter rename stays MANUAL (TypeScript)",
+  "testName": "research gap: method rename plus a new caller stays MANUAL (TypeScript)",
   "checks": {
     "parseInputs": true,
     "textNull": true

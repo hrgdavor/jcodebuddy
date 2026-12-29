@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * Contract test for mcc0023 (refusal-grammar-field-conflict) in Zig.
+ * Contract test for mcc0023 in Zig.
  * Generated from the example tree at examples/cases/mcc0023/zig/: the
  * fixtures and the expected outcome live there; this file runs the current resolver
  * against them and asserts the catalog contract plus the checks this case carries.
@@ -21,7 +21,7 @@ const theirs = read('theirs.txt')
 const expected = JSON.parse(read('example.json'))
 const checks = expected.checks ?? {}
 
-test("two different edits to the same grammar field are a review (Zig)", async () => {
+test("parse errors and unhandled code changes refuse to produce a candidate (Zig)", async () => {
   const result = await resolveMerge({ language: 'zig', base, ours, theirs })
   assert.equal(result.kind, expected.expectedKind, result.explanation)
   assert.equal(result.strategy, expected.expectedStrategy)

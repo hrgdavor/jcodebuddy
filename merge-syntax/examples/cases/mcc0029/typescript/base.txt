@@ -1,4 +1,3 @@
-function upload() {
-  let status = 0;
-  return status;
+class A {
+  x = 1;
 }

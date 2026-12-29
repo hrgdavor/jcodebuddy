@@ -7,8 +7,9 @@
  * The mechanism is compiler-free: the token map proves purity (every base token remains in order,
  * the unmatched tokens are exactly one or more whole statements), the statement ranges prove
  * completeness, and the re-parse verification checks the candidate. No compiler, no classpath, no
- * type model. Declaration-level insertions are claimed earlier by ONE_SIDED_INSERTION; both-sides
- * statement edits (body composition) are a separate, larger slice and stay MANUAL here.
+ * type model. Declaration-level insertions are claimed earlier by ONE_SIDED_INSERTION. A both-sides
+ * addition at the same spot is not this rule's shape (it needs one untouched side); STATEMENT_UNION
+ * claims that collision and composes the two additions, which the test below pins.
  */
 import { test } from 'bun:test'
 import assert from 'node:assert/strict'
@@ -51,13 +52,17 @@ test('a changed untouched side is not a one-sided insertion', async () => {
   assert.equal(result.text, null)
 })
 
-test('both sides inserting different statements is body composition, not claimed here', async () => {
+test('both sides inserting different statements at the same spot is a STATEMENT_UNION, not this rule', async () => {
   const ours = 'class A {\n  int run() {\n    int x = 1;\n    x = x + 1;\n    return x;\n  }\n}\n'
   const theirs = 'class A {\n  int run() {\n    int x = 1;\n    x = x + 2;\n    return x;\n  }\n}\n'
   const result = await resolveMerge({ language: 'java', base: BASE, ours, theirs })
   assert.notEqual(result.strategy, 'STATEMENT_INSERTION',
-    'two-sided statement edits are the body-composition slice, which stays MANUAL for now')
-  assert.equal(result.text, null)
+    'STATEMENT_INSERTION needs one untouched side; a both-sides addition is the union rule\'s shape')
+  assert.equal(result.kind, 'SUGGESTION')
+  assert.equal(result.strategy, 'STATEMENT_UNION')
+  assert.equal(result.text,
+    'class A {\n  int run() {\n    int x = 1;\n    x = x + 1;\n    x = x + 2;\n    return x;\n  }\n}\n')
+  assert.equal((await parseDocument('java', result.text)).ok, true)
 })
 
 test('a declaration insertion is still ONE_SIDED_INSERTION, not a statement', async () => {

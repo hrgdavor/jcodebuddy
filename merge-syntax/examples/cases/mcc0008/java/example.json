@@ -1,12 +1,11 @@
 {
-  "id": "statement-insertion-java",
-  "title": "One branch adds statements in a body; the other changes nothing",
-  "expectedKind": "AUTO",
-  "expectedStrategy": "STATEMENT_INSERTION",
-  "testName": "STATEMENT_INSERTION per language: java",
-  "expectedText": "class A {\n  int run() {\n    int x = 1;\n    x = x + 1;\n    return x;\n  }\n}\n",
+  "id": "new-container-implements",
+  "title": "Both branches add a different implements interface",
+  "expectedKind": "SUGGESTION",
+  "expectedStrategy": "NEW_CONTAINER_UNION",
+  "testName": "NEW_CONTAINER_UNION per language: java",
+  "expectedText": "class SomeClass implements Foo, Bar { void doTheWork() { } }\n",
   "checks": {
-    "parseResult": true,
-    "oursEqualsBase": true
+    "parseResult": true
   }
 }

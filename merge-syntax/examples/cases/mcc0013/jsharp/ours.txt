@@ -1,1 +1,4 @@
-class A { int callback(int status) { } }
+/** ours note */
+class A {
+  int x;
+}

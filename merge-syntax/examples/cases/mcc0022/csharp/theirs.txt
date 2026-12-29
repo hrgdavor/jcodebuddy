@@ -1,1 +1,0 @@
-var options = new { theme = "light", density = 1 };

@@ -1,13 +1,14 @@
 {
-  "code": "mcc0011",
-  "scenario": "keyed-entry",
-  "family": "keyed-entries",
-  "familyLabel": "Named entries",
+  "code": "mcc0012",
+  "scenario": "grammar-field-return-and-parameter",
+  "family": "grammar-fields",
+  "familyLabel": "Grammar fields",
   "languages": [
-    "javascript",
+    "java",
     "typescript",
     "python",
     "csharp",
+    "c3",
     "zig"
   ]
 }

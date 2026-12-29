@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * Contract test for mcc0025 (refusal-parse-error) in Java.
+ * Contract test for mcc0025 (research-gap-add-imports-and-classes) in Java.
  * Generated from the example tree at examples/cases/mcc0025/java/: the
  * fixtures and the expected outcome live there; this file runs the current resolver
  * against them and asserts the catalog contract plus the checks this case carries.
@@ -21,7 +21,7 @@ const theirs = read('theirs.txt')
 const expected = JSON.parse(read('example.json'))
 const checks = expected.checks ?? {}
 
-test("parse errors and unhandled code changes refuse to produce a candidate", async () => {
+test("research gap: add_imports_and_classes stays MANUAL", async () => {
   const result = await resolveMerge({ language: 'java', base, ours, theirs })
   assert.equal(result.kind, expected.expectedKind, result.explanation)
   assert.equal(result.strategy, expected.expectedStrategy)

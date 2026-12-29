@@ -1,11 +1,9 @@
 {
-  "id": "research-gap-rename-and-new-caller",
-  "title": "Not claimed: method rename plus a new caller of the old name",
-  "expectedKind": "MANUAL",
-  "expectedStrategy": "NO_COMPILER_FREE_RULE",
-  "testName": "research gap: method rename plus a new caller stays MANUAL",
-  "checks": {
-    "parseInputs": true,
-    "textNull": true
-  }
+  "id": "classic-git-both-add-imports-java",
+  "title": "Both branches add a different import — git stops with markers",
+  "expectedKind": "AUTO",
+  "expectedStrategy": "IMPORT_SET_RECONCILIATION",
+  "testName": "classic git leaves markers where the resolver reconciles the import set (Java)",
+  "expectedText": "import java.util.List;\nimport java.util.Map;\nimport java.util.Set;\n\nclass A {\n  int x;\n}\n",
+  "gitNote": "git merges the import block textually: two different additions at the same spot leave marker lines in the file, which does not compile. The resolver reconciles the import set into one union instead."
 }

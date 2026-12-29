@@ -1,7 +1,5 @@
 class A:
-    def f(self):
-        """f docs"""
-        return 1
-
-    def g(self):
-        return 2
+    foo = "FOO"
+    """foo docs"""
+    bar = None
+    """bar docs"""

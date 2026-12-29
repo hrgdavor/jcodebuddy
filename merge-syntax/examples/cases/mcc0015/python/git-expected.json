@@ -1,6 +1,0 @@
-{
-  "language": "python",
-  "expectedKind": "REVIEW",
-  "expectedStrategy": "DOCUMENTATION_ATTACHMENT",
-  "note": "Both branches attach a different docstring to the same class: git stops with markers. The resolver reviews the attachment instead of picking a side."
-}

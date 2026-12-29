@@ -1,10 +1,10 @@
 {
-  "id": "additive-declarations-javascript",
-  "title": "Both branches add distinct fields",
-  "expectedKind": "SUGGESTION",
-  "expectedStrategy": "ADDITIVE_DECLARATIONS",
-  "testName": "ADDITIVE_DECLARATIONS per language: javascript",
-  "expectedText": "class A {\n  x = 1;\n  y = 2;\n  z = 3;\n}\n",
+  "id": "one-sided-insertion-javascript",
+  "title": "One branch adds a method; the other edits a signature nearby",
+  "expectedKind": "AUTO",
+  "expectedStrategy": "DISJOINT_INSERTION_UNION",
+  "testName": "DISJOINT_INSERTION_UNION per language: javascript",
+  "expectedText": "class A {\n  header() {\n    return 1;\n  }\n\n  summary() {\n    return 4;\n  }\n  footer(version) {\n    return 3;\n  }\n}\n",
   "checks": {
     "parseResult": true
   }

@@ -1,5 +1,6 @@
-class Service {
-  void Foo() {}
-  void OldCaller() { Foo(); }
-  void NewCaller() { Foo(); }
+using System;
+using System.IO;
+
+class A {
+  int x;
 }

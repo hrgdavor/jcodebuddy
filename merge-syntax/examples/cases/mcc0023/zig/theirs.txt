@@ -1,2 +1,1 @@
-fn callback(status: i32) u32 {
-}
+fn other( {

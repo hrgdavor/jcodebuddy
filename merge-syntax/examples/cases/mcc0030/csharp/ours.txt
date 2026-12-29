@@ -1,4 +1,6 @@
-class Service {
-  void Frobnitz() {}
-  void OldCaller() { Frobnitz(); }
+using System;
+using System.Text;
+
+class A {
+  int x;
 }

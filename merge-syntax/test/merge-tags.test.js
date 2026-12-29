@@ -46,8 +46,8 @@ test('the scenarios overlap: one merge, several shapes, all codes carried', () =
   // A reformat plus an incoming member is both shapes, not a choice between them.
   assert.ok(tagsOf('formatting-add-java').includes('mct001'), 'formatting-add is a reformat')
   assert.ok(tagsOf('formatting-add-java').includes('mct003'), 'formatting-add is an addition')
-  // The Python attribute family lands in documentation AND addition shapes.
-  assert.deepEqual(tagsOf('documentation-python-attributes'), ['mct005', 'mct012'])
+  // The Python attribute family lands in the addition shape; the indent refusal keeps the
+  // python-attribute tag beside the family it refuses in (pinned below with the refusals).
   assert.deepEqual(tagsOf('additive-declarations-python-attributes'), ['mct003', 'mct012'])
   // A refusal boundary keeps its own shape tag beside the family it refuses in.
   assert.deepEqual(tagsOf('refusal-import-collision'), ['mct006', 'mct010'])

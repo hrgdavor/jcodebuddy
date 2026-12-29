@@ -1,4 +1,4 @@
-class A:
-    foo = 1
-    bar = 2
-    """bar docs"""
+import os as operating_system
+import json as json_module
+import re as regex_module
+value = 1

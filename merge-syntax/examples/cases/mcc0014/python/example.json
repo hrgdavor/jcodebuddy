@@ -1,17 +1,11 @@
 {
-  "id": "documentation-python",
-  "title": "Two declarations get their own docs — Python",
-  "expectedKind": "AUTO",
-  "expectedStrategy": "DOCUMENTATION_ATTACHMENT",
-  "testName": "DOCUMENTATION_ATTACHMENT per language: python",
-  "expectedDocs": [
-    {
-      "unit": "f",
-      "text": "\"\"\"f docs\"\"\""
-    },
-    {
-      "unit": "g",
-      "text": "\"\"\"g docs\"\"\""
-    }
-  ]
+  "id": "additive-declarations-python-attributes",
+  "title": "Both branches add Python attributes with their docstrings",
+  "expectedKind": "SUGGESTION",
+  "expectedStrategy": "ADDITIVE_DECLARATIONS",
+  "testName": "both branches can add distinct Python attributes with their docstrings",
+  "expectedText": "class A:\n    foo = \"FOO\"\n    \"\"\"foo docs\"\"\"\n    bar = None\n    \"\"\"bar docs\"\"\"\n    baz = 14\n    \"\"\"baz docs\"\"\"\n",
+  "checks": {
+    "parseResult": true
+  }
 }

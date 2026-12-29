@@ -1,0 +1,4 @@
+/// branch two
+const Foo = struct {
+  x: i32,
+};

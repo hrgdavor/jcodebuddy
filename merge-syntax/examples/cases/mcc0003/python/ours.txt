@@ -1,2 +1,2 @@
 def m():
-    return  1
+    return 1

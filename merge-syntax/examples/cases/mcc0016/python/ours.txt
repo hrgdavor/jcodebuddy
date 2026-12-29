@@ -1,5 +1,0 @@
-class A:
-    foo = "FOO"
-    """foo docs"""
-    bar = None
-    """bar docs"""

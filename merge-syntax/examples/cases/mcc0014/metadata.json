@@ -1,16 +1,9 @@
 {
-  "code": "mcc0014",
-  "scenario": "documentation",
-  "family": "documentation",
-  "familyLabel": "Documentation",
+  "code": "mcc0016",
+  "scenario": "additive-declarations-python-attributes",
+  "family": "additive-declarations",
+  "familyLabel": "Additive declarations",
   "languages": [
-    "java",
-    "javascript",
-    "typescript",
-    "csharp",
-    "c3",
-    "zig",
-    "jsharp",
     "python"
   ]
 }

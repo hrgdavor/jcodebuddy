@@ -1,2 +1,4 @@
 module demo;
-fn void baz(int input) { int x = input; }
+fn void foo() {}
+fn void old_caller() { foo(); }
+fn void new_caller() { foo(); }

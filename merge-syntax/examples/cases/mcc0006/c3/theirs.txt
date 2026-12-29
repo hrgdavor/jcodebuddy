@@ -1,7 +1,8 @@
 module demo;
-fn void main() {
-  int x = 1;
+fn int header() {
+  return 1;
 }
-fn void helper() {
-  int z = 3;
+
+fn int footer(int version) {
+  return 3;
 }

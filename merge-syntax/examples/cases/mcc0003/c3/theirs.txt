@@ -1,2 +1,2 @@
 module demo;
-fn void main() { int x=1; }
+fn void main(){int x = 2;}

@@ -1,11 +1,9 @@
 {
-  "id": "research-gap-add-next-to-modify-zig",
-  "title": "Not claimed: one branch adds a field, the other changes an existing field (Zig)",
-  "expectedKind": "MANUAL",
-  "expectedStrategy": "NO_COMPILER_FREE_RULE",
-  "testName": "research gap: add next to modify stays MANUAL (Zig)",
-  "checks": {
-    "parseInputs": true,
-    "textNull": true
-  }
+  "id": "classic-git-formatting-vs-change-zig",
+  "title": "One branch reformats, the other changes the value — git stops with markers (Zig)",
+  "expectedKind": "AUTO",
+  "expectedStrategy": "INCOMING_ON_FORMATTING_ONLY",
+  "testName": "classic git leaves markers where the resolver keeps the incoming change over a reformat (Zig)",
+  "expectedText": "const Foo = struct {\n  x: u32,\n};\n",
+  "gitNote": "git sees the reformatted line and the changed line as one conflicting region and leaves markers. The resolver keeps the incoming value over a formatting-only local change."
 }

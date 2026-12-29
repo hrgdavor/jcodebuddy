@@ -1,1 +1,3 @@
-class A {}
+using System;
+
+class Foo {}

@@ -1,0 +1,10 @@
+{
+  "id": "documentation-javascript",
+  "title": "Both branches attach a different doc comment to the same unit",
+  "expectedKind": "REVIEW",
+  "expectedStrategy": "DOCUMENTATION_ATTACHMENT",
+  "testName": "DOCUMENTATION_ATTACHMENT per language: javascript",
+  "checks": {
+    "textNull": true
+  }
+}

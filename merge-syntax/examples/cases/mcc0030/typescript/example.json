@@ -1,11 +1,9 @@
 {
-  "id": "research-gap-rename-and-new-caller-typescript",
-  "title": "Not claimed: method rename plus a new caller of the old name (TypeScript)",
-  "expectedKind": "MANUAL",
-  "expectedStrategy": "NO_COMPILER_FREE_RULE",
-  "testName": "research gap: method rename plus a new caller stays MANUAL (TypeScript)",
-  "checks": {
-    "parseInputs": true,
-    "textNull": true
-  }
+  "id": "classic-git-both-add-imports-typescript",
+  "title": "Both branches add a different import — git stops with markers (TypeScript)",
+  "expectedKind": "SUGGESTION",
+  "expectedStrategy": "IMPORT_SET_RECONCILIATION",
+  "testName": "classic git leaves markers where the resolver reconciles the import set (TypeScript)",
+  "expectedText": "import { a } from './a';\nimport { b } from './b';\nimport { c } from './c';\n\nfunction m(): number {\n  return 1;\n}\n",
+  "gitNote": "the same textual failure in TypeScript: git leaves markers between the two different import lines. Module evaluation order is observable, so the union is offered as a suggestion."
 }

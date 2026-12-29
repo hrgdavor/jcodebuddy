@@ -1,10 +1,10 @@
 {
-  "id": "additive-declarations-typescript",
-  "title": "Both branches add distinct fields",
-  "expectedKind": "SUGGESTION",
-  "expectedStrategy": "ADDITIVE_DECLARATIONS",
-  "testName": "ADDITIVE_DECLARATIONS per language: typescript",
-  "expectedText": "class A {\n  x = 1;\n  y = 2;\n  z = 3;\n}\n",
+  "id": "one-sided-insertion-typescript",
+  "title": "One branch adds a method; the other edits a signature nearby",
+  "expectedKind": "AUTO",
+  "expectedStrategy": "DISJOINT_INSERTION_UNION",
+  "testName": "DISJOINT_INSERTION_UNION per language: typescript",
+  "expectedText": "class A {\n  header(): number {\n    return 1;\n  }\n\n  summary(): number {\n    return 4;\n  }\n  footer(version: number): number {\n    return 3;\n  }\n}\n",
   "checks": {
     "parseResult": true
   }

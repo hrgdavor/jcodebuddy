@@ -9,8 +9,8 @@ import { test } from 'bun:test'
 import assert from 'node:assert/strict'
 import { parseDocument, resolveMerge } from '../src/index.js'
 
-// New-container union details (the family's catalog cases live under test/mcc0009/ and
-// test/mcc0010/): the union's order and the shapes the plain-name rule must NOT claim.
+// New-container union details (the family's catalog cases live under test/mcc0008/ and
+// test/mcc0009/): the union's order and the shapes the plain-name rule must NOT claim.
 
 test('new-container union keeps branch 1 order and adds only missing branch 2 names', async () => {
   const result = await resolveMerge({
@@ -64,7 +64,7 @@ test('a new implements clause does not merge with an unrelated new extends claus
   assert.equal(result.text, null)
 })
 
-// Research-gap evidence (the catalog's gap examples live under test/mcc0027/…/mcc0031/):
+// Research-gap evidence (the catalog's gap examples live under test/mcc0025/…/mcc0029/):
 
 // Mergiraf add_imports_and_classes (Left.java/Right.java/Expected.java at commit 69c523cb):
 // the desired composition is

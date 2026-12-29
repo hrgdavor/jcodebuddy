@@ -1,1 +1,2 @@
-build(theme='dark', density=2)
+def callback(status: bytes) -> None:
+    pass

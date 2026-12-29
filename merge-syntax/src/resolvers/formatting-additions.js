@@ -419,6 +419,49 @@ function matchUnitByTokens(document, unmatched) {
 }
 
 /**
+ * The added declaration for the unmatched sequence, tolerating the greedy alignment's boundary
+ * consumption at the HEAD of the insertion. The tail case needs no extra machinery: when the
+ * declaration's LAST token equals the base token that follows it, the alignment matches that
+ * token and leaves the base token unmatched, and the leftover repeats the declaration's last
+ * token, so the exact sequence match of matchUnitByTokens already accepts it. The head case is
+ * a rotation: when the declaration's FIRST k tokens equal the base tokens that follow the
+ * insertion point, the alignment matches them there, and the unmatched sequence carries the
+ * declaration's tokens k..n-1 followed by those k base tokens (which equal the declaration's
+ * first k). One token of head consumption is the common case (an inserted `int summary()`'s
+ * leading `int` against base's `int`); two is real too (a c3 `fn int summary()`'s `fn int`
+ * against base's `fn int`), so every rotation is checked, not just one. The declaration's own
+ * contiguous memberTokens remain what the insertion carries; a sequence that fits no rotation
+ * of any unit matches nothing and declines.
+ */
+function matchInsertedUnit(document, unmatched) {
+  const exact = matchUnitByTokens(document, unmatched)
+  if (exact) return exact
+  const count = unmatched.length
+  if (count < 2) return null
+  const same = (left, right) => left.token.text === right.token.text && left.token.type === right.token.type
+  for (const unit of document.units) {
+    const tokens = memberTokens(document, unit)
+    if (tokens.length !== count) continue
+    // Rotation by k: the greedy alignment consumed the unit's first k tokens against the base
+    // tokens at the insertion boundary (they repeat there), so the unmatched sequence carries
+    // the unit's tokens k..n-1 followed by those k base tokens, which equal the unit's first k.
+    for (let k = 1; k < count; k++) {
+      let headMatches = true
+      for (let index = 0; index < count - k; index++) {
+        if (!same(tokens[index + k], unmatched[index])) { headMatches = false; break }
+      }
+      if (!headMatches) continue
+      let tailMatches = true
+      for (let index = 0; index < k; index++) {
+        if (!same(tokens[index], unmatched[count - k + index])) { tailMatches = false; break }
+      }
+      if (tailMatches) return { unit, tokens }
+    }
+  }
+  return null
+}
+
+/**
  * One branch inserts exactly one complete declaration while the other adds nothing semantically.
  *
  * The one-sided-insertion shape of the 2026-12-28 merge (the block's HEAD side empty, DEV inserting one
@@ -445,6 +488,161 @@ export function resolveOneSidedInsertion({ base, ours, theirs }) {
     if (claim) return claim
   }
   return null
+}
+
+/**
+ * One branch inserts exactly one NEW complete declaration while the other branch makes disjoint
+ * pure token insertions elsewhere. This is the "fusion" shape classic git merge-file fails on:
+ * one side adds a method between two existing ones while the other side adds a parameter to a
+ * later method's signature, and the token-level three-way merge fuses the two changes into a
+ * conflict whose ours side carries base code the inserting branch never touched.
+ *
+ * The inserting side's evidence is ONE_SIDED_INSERTION's: the token map proves purity, the
+ * unmatched token sequence is exactly one whole declaration unit (matched with
+ * matchInsertedUnit, which reuses matchUnitByTokens and adds the head-consumption rotation the
+ * fusion shape produces, and never a contiguous run of -1 mappings, which splits the insertion
+ * and mis-detects this shape), and base does not have the declaration's identity. The other
+ * side only has to be a pure token insertion (no removal, no replacement), and no other-side
+ * insertion run may land in the declaration's gap, so the two changes compose.
+ *
+ * The declaration's boundary is computed at the UNIT level, not by token alignment: the
+ * inserting side is base plus one declaration, so the declaration sits immediately before the
+ * next base unit, and that unit's first base token index is the boundary. The candidate splices
+ * the declaration's own text into the other side's layout at its gap, so the other side's edits
+ * survive and the declaration takes the line indentation of the nearest same-kind unit there.
+ * The result is AUTO: declaration order is fixed by base (the declaration lands exactly where
+ * the inserting branch placed it) and neither change can resurrect or overwrite the other. The
+ * caller verifies the candidate by re-parsing it against the expected token sequence.
+ */
+export function resolveInsertionUnion({ base, ours, theirs }) {
+  for (const [inserting, other] of [[ours, theirs], [theirs, ours]]) {
+    const claim = insertionUnionClaim(base, inserting, other)
+    if (claim) return claim
+  }
+  return null
+}
+
+function insertionUnionClaim(base, inserting, other) {
+  // The inserting side must be base plus pure token insertions, and the unmatched tokens must
+  // be exactly one complete declaration.
+  const insertingMap = mapInsertedTokens(base.tokens, inserting.tokens)
+  if (!insertingMap) return null
+  const unmatched = []
+  for (let index = 0; index < insertingMap.length; index++) {
+    if (insertingMap[index] < 0) unmatched.push({ token: inserting.tokens[index], index })
+  }
+  if (!unmatched.length) return null
+  const added = matchInsertedUnit(inserting, unmatched)
+  if (!added) return null
+  const key = unitIdentity(added.unit)
+  if (base.units.some((unit) => unitIdentity(unit) === key)) return null
+  if (!added.unit.names.length) return null
+  // The union must not duplicate a declaration: base lacks the identity (above), so if the other
+  // branch carries it, that branch added it, and merging would keep two members under one name.
+  // ADDITIVE_DECLARATIONS treats a same-key addition as a review; this rule declines the shape
+  // instead, which falls through to MANUAL - the safe direction for an ambiguous name collision.
+  if (other.units.some((unit) => unitIdentity(unit) === key)) return null
+
+  // The inserting side's units must be base's units with exactly the added declaration at d.
+  const d = inserting.units.indexOf(added.unit)
+  if (d < 0 || inserting.units.length !== base.units.length + 1) return null
+  for (let index = 0; index < base.units.length; index++) {
+    const expected = index < d ? index : index + 1
+    if (unitIdentity(inserting.units[expected]) !== unitIdentity(base.units[index])) return null
+  }
+
+  // The other side must be base plus pure token insertions only.
+  const otherMap = mapInsertedTokens(base.tokens, other.tokens)
+  if (!otherMap) return null
+
+  // The unit-level boundary: the declaration sits immediately before the next base unit, so it
+  // is that unit's first base token index (or the end of base when it is the last unit).
+  let boundary
+  if (d + 1 < inserting.units.length) {
+    const nextTokens = unitTokens(base, base.units[d])
+    if (!nextTokens.length) return null
+    boundary = nextTokens[0].index
+  } else {
+    boundary = base.tokens.length
+  }
+
+  // A union needs an edit on the other side: with no other-side run the shape is the pure
+  // one-sided insertion, which ONE_SIDED_INSERTION owns (it runs earlier in the pipeline), and
+  // this rule does not claim that degenerate case.
+  const runs = insertedRuns(otherMap)
+  if (!runs.length) return null
+
+  // Disjointness: no other-side insertion run may land in the same gap as the declaration. The
+  // greedy alignment can shift a run's reported boundary by one when a run token repeats the
+  // base token at the boundary (the same consumption that rotates the inserting side's
+  // sequence), so each run claims the closed base interval between its surrounding matched
+  // tokens, and a declaration boundary inside that interval is the same gap: ambiguous,
+  // decline. runBoundaries keeps the boundary before each run for the expected-token walk.
+  const runBoundaries = runs.map((run) => {
+    const prevBase = run.start > 0 ? otherMap[run.start - 1] : -1
+    return prevBase >= 0 ? prevBase + 1 : 0
+  })
+  for (const run of runs) {
+    const low = run.start > 0 ? otherMap[run.start - 1] : 0
+    const high = run.end < otherMap.length ? otherMap[run.end] : base.tokens.length
+    if (boundary >= low && boundary <= high) return null
+  }
+
+  // Splice the declaration into the other side's layout at its gap.
+  const gaps = formattingGaps(other)
+  if (!gaps) return null
+  const snippet = styleFromOwnText(inserting, added.tokens)
+  const j = boundary < base.tokens.length
+    ? otherMap.findIndex((baseIndex) => baseIndex === boundary)
+    : -1
+  const gapIndex = j >= 0 ? j : other.tokens.length
+  // The anchor token's line drives the same-kind template choice, mirroring ONE_SIDED_INSERTION.
+  const anchor = j > 0 ? other.tokens[j - 1].startIndex
+    : j < 0 && other.tokens.length ? other.tokens[other.tokens.length - 1].startIndex
+      : 0
+  const template = other.units
+    .filter((unit) => unit.kind === added.unit.kind)
+    .sort((left, right) => Math.abs(left.startIndex - anchor) - Math.abs(right.startIndex - anchor))[0]
+  const indent = template
+    ? lineIndentAt(other.text, template.startIndex)
+    : lineIndentAt(inserting.text, added.unit.startIndex)
+  const newGap = insertIntoGap(gaps[gapIndex], snippet, indent)
+  if (newGap === null) return null
+  const text = rebuild(other, gapIndex, newGap)
+  if (text === null) return null
+
+  // The expected token sequence: base tokens in order, with the declaration at its boundary and
+  // each other-side run at its own boundary. The boundaries are disjoint, so at most one
+  // insertion source lands at any boundary.
+  const expectedTokens = []
+  for (let b = 0; b <= base.tokens.length; b++) {
+    if (b === boundary) expectedTokens.push(...added.tokens.map(({ token }) => token.text))
+    for (let index = 0; index < runs.length; index++) {
+      if (runBoundaries[index] === b) {
+        expectedTokens.push(...other.tokens.slice(runs[index].start, runs[index].end)
+          .map((token) => token.text))
+      }
+    }
+    if (b < base.tokens.length) expectedTokens.push(base.tokens[b].text)
+  }
+  return {
+    result: result('AUTO', 'DISJOINT_INSERTION_UNION',
+      `One branch inserted exactly one complete ${added.unit.kind} declaration `
+        + `(${added.unit.names.join(', ')}) while the other branch made a disjoint pure `
+        + 'insertion edit elsewhere. The declaration is spliced into the other branch\'s layout '
+        + 'at its unit-level boundary; the insertion boundaries differ, so the two changes '
+        + 'compose without overlap.',
+      [
+        'all base tokens remain in order in both branches (pure insertion, no removal or replacement)',
+        `the inserting branch adds exactly one complete ${added.unit.kind} declaration: ${added.unit.names.join(', ')}`,
+        d + 1 < inserting.units.length
+          ? `declaration boundary at base token ${boundary}, immediately before the next base declaration`
+          : 'declaration appended after the last base declaration',
+        `the other branch inserts ${runs.length} token run(s) at base boundary/boundaries ${runBoundaries.join(', ')}, disjoint from the declaration boundary`,
+      ],
+      { text }),
+    expectedTokens,
+  }
 }
 
 function oneSidedInsertionClaim(base, inserting, untouched) {
@@ -633,6 +831,107 @@ function statementInsertionClaim(base, inserting, untouched) {
         `the inserting branch adds ${matched.statements.length} complete statement(s) inside a ${owner.kind} body`,
         `the untouched branch has the same tokens and syntax-tree shape as base (${base.tokens.length} leaf tokens)`,
         `insertion boundary after ${boundary} base tokens`,
+      ],
+      { text }),
+    expectedTokens,
+  }
+}
+
+/**
+ * The statement-level counterpart of DISJOINT_INSERTION_UNION, for the shape classic git always
+ * stops on: BOTH branches insert complete statement(s) inside the same method/function body at the
+ * SAME spot, so the two additions collide as an add/add change git cannot place by line number.
+ * One side contributing nothing is STATEMENT_INSERTION's shape (it runs earlier); here neither side
+ * is untouched, so that rule declines and this one claims the collision.
+ *
+ * The evidence is the same purity proof on both sides: every base token remains in order on each
+ * branch, each branch's unmatched tokens are exactly one contiguous run of one or more whole
+ * statements (matched with matchStatementsByTokens), and both runs land at the same base boundary
+ * inside one executable body. Nothing was removed, so the union keeps both contributions: branch
+ * 1's statements first, then branch 2's, spliced into branch 1's layout at that spot. The verdict
+ * is a SUGGESTION, not an AUTO, because the order of two same-spot additions is a choice a
+ * compiler-free rule cannot prove harmless - the same honesty ADDITIVE_DECLARATIONS and
+ * NEW_CONTAINER_UNION apply to an order-bearing union.
+ */
+export function resolveStatementUnion({ base, ours, theirs }) {
+  const oursMap = mapInsertedTokens(base.tokens, ours.tokens)
+  const theirsMap = mapInsertedTokens(base.tokens, theirs.tokens)
+  if (!oursMap || !theirsMap) return null
+
+  const ourUnmatched = []
+  for (let index = 0; index < oursMap.length; index++) {
+    if (oursMap[index] < 0) ourUnmatched.push(index)
+  }
+  const theirUnmatched = []
+  for (let index = 0; index < theirsMap.length; index++) {
+    if (theirsMap[index] < 0) theirUnmatched.push(index)
+  }
+  // A side that inserted nothing is the one-sided shape STATEMENT_INSERTION owns; this rule needs
+  // both branches to have contributed. Each side's insertion must also be one contiguous run.
+  if (!ourUnmatched.length || !theirUnmatched.length) return null
+  const contiguous = (indices) => indices.every((value, index) => index === 0
+    || value === indices[index - 1] + 1)
+  if (!contiguous(ourUnmatched) || !contiguous(theirUnmatched)) return null
+  const ourRunStart = ourUnmatched[0]
+  const ourRunEnd = ourUnmatched.at(-1) + 1
+  const theirRunStart = theirUnmatched[0]
+  const theirRunEnd = theirUnmatched.at(-1) + 1
+
+  // The collision: both runs insert after the same base token, so git reads one both-sides region.
+  const oursBoundary = oursMap.slice(0, ourRunStart).filter((value) => value >= 0).length
+  const theirsBoundary = theirsMap.slice(0, theirRunStart).filter((value) => value >= 0).length
+  if (oursBoundary !== theirsBoundary) return null
+  const boundary = oursBoundary
+
+  const ourTokens = ourUnmatched.map((index) => ({ token: ours.tokens[index], index }))
+  const theirTokens = theirUnmatched.map((index) => ({ token: theirs.tokens[index], index }))
+  const oursMatched = matchStatementsByTokens(ours, ourTokens)
+  const theirsMatched = matchStatementsByTokens(theirs, theirTokens)
+  if (!oursMatched || !theirsMatched) return null
+  if (docOwned(ours, oursMatched.statements) || docOwned(theirs, theirsMatched.statements)) return null
+
+  const executableOwner = (document, matched) => {
+    const start = matched.tokens[0].token.startIndex
+    const end = matched.tokens.at(-1).token.endIndex
+    return document.units.find((unit) => unit.bodyRange
+      && start >= unit.bodyRange.startIndex && end <= unit.bodyRange.endIndex
+      && EXECUTABLE_BODY_KINDS.has(unit.kind)) ?? null
+  }
+  const owner = executableOwner(ours, oursMatched)
+  if (!owner || !executableOwner(theirs, theirsMatched)) return null
+
+  const indent = lineIndentAt(ours.text, oursMatched.statements[0].startIndex)
+  const theirSnippet = styleFromOwnText(theirs, theirsMatched.tokens)
+  const gaps = formattingGaps(ours)
+  if (!gaps) return null
+  const newGap = insertIntoGap(gaps[ourRunEnd], theirSnippet, indent)
+  if (newGap === null) return null
+  const text = rebuild(ours, ourRunEnd, newGap)
+  if (text === null) return null
+
+  const ourRunTexts = ours.tokens.slice(ourRunStart, ourRunEnd).map((token) => token.text)
+  const theirRunTexts = theirs.tokens.slice(theirRunStart, theirRunEnd).map((token) => token.text)
+  const expectedTokens = []
+  for (let index = 0; index <= base.tokens.length; index++) {
+    if (index === boundary) expectedTokens.push(...ourRunTexts, ...theirRunTexts)
+    if (index < base.tokens.length) expectedTokens.push(base.tokens[index].text)
+  }
+  const ourKinds = oursMatched.statements.map((statement) => statement.type).join(', ')
+  const theirKinds = theirsMatched.statements.map((statement) => statement.type).join(', ')
+  return {
+    result: result('SUGGESTION', 'STATEMENT_UNION',
+      `Both branches inserted complete statement(s) at the same spot inside the ${owner.kind} body: `
+        + `branch 1 added ${oursMatched.statements.length} (${ourKinds}) and branch 2 added `
+        + `${theirsMatched.statements.length} (${theirKinds}). Classic git flags this add/add as a `
+        + 'both-sides change and stops with markers. The union keeps branch 1\'s statements then '
+        + 'branch 2\'s at that spot; the candidate is a suggestion because the order of two '
+        + 'same-spot additions can carry meaning.',
+      [
+        'all base tokens remain in order in both branches (pure insertion, no removal or replacement)',
+        `branch 1 inserts ${oursMatched.statements.length} complete statement(s) inside a ${owner.kind} body`,
+        `branch 2 inserts ${theirsMatched.statements.length} complete statement(s) inside the same body`,
+        `both insertions land at base boundary ${boundary}, the add/add spot git cannot merge`,
+        'union order is branch 1 statements then branch 2 statements',
       ],
       { text }),
     expectedTokens,

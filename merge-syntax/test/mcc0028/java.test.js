@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * Contract test for mcc0028 (research-gap-same-line-edits) in Java.
+ * Contract test for mcc0028 (research-gap-rename-and-new-caller) in Java.
  * Generated from the example tree at examples/cases/mcc0028/java/: the
  * fixtures and the expected outcome live there; this file runs the current resolver
  * against them and asserts the catalog contract plus the checks this case carries.
@@ -21,7 +21,7 @@ const theirs = read('theirs.txt')
 const expected = JSON.parse(read('example.json'))
 const checks = expected.checks ?? {}
 
-test("research gap: same-line method and parameter rename stays MANUAL", async () => {
+test("research gap: method rename plus a new caller stays MANUAL", async () => {
   const result = await resolveMerge({ language: 'java', base, ours, theirs })
   assert.equal(result.kind, expected.expectedKind, result.explanation)
   assert.equal(result.strategy, expected.expectedStrategy)

@@ -1,6 +1,0 @@
-import { a } from './a';
-import { c } from './c';
-
-function m() {
-  return 1;
-}

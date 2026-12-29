@@ -1,5 +1,6 @@
 class A:
-    def f(self):
+    def header(self):
         return 1
-    def h(self):
+
+    def footer(self, version):
         return 3

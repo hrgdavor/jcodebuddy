@@ -1,8 +1,8 @@
 {
-  "code": "mcc0004",
-  "scenario": "formatting-incoming",
-  "family": "formatting",
-  "familyLabel": "Formatting",
+  "code": "mcc0005",
+  "scenario": "formatting-add",
+  "family": "formatting-addition",
+  "familyLabel": "Formatting-preserving addition",
   "languages": [
     "java",
     "javascript",

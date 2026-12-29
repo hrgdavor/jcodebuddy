@@ -1,6 +1,6 @@
 {
-  "code": "mcc0028",
-  "scenario": "research-gap-same-line-edits",
+  "code": "mcc0030",
+  "scenario": "research-gap-rename-and-new-caller",
   "family": "refusal",
   "familyLabel": "Refusal boundary",
   "languages": [

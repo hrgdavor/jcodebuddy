@@ -1,13 +1,7 @@
 {
-  "id": "first-import-jsharp",
-  "title": "Branch 1 has no import block — J#",
-  "expectedKind": "AUTO",
+  "id": "refusal-import-collision-jsharp",
+  "title": "Two imports claim the same simple name (J#)",
+  "expectedKind": "MANUAL",
   "expectedStrategy": "IMPORT_SET_RECONCILIATION",
-  "testName": "first import block inserted: jsharp",
-  "expectedText": "import java.util.List;\nclass A {}\n",
-  "checks": {
-    "imports": {
-      "count": 1
-    }
-  }
+  "testName": "a binding-name collision stops import reconciliation instead of guessing (J#)"
 }

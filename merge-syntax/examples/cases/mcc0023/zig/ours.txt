@@ -1,2 +1,2 @@
-fn callback(status: i32) i32 {
-}
+fn broken( {
+    _ = 1;

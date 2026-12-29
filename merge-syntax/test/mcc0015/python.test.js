@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * Contract test for mcc0015 (documentation-python-attributes) in Python.
+ * Contract test for mcc0015 (imports) in Python.
  * Generated from the example tree at examples/cases/mcc0015/python/: the
  * fixtures and the expected outcome live there; this file runs the current resolver
  * against them and asserts the catalog contract plus the checks this case carries.
@@ -21,7 +21,7 @@ const theirs = read('theirs.txt')
 const expected = JSON.parse(read('example.json'))
 const checks = expected.checks ?? {}
 
-test("separate Python attribute docstrings merge on their own attributes", async () => {
+test("IMPORT_SET_RECONCILIATION per language: python", async () => {
   const result = await resolveMerge({ language: 'python', base, ours, theirs })
   assert.equal(result.kind, expected.expectedKind, result.explanation)
   assert.equal(result.strategy, expected.expectedStrategy)

@@ -1,1 +1,4 @@
-class A { void bar(String input) { System.out.println(input); } }
+class Service {
+  void foo() {}
+  void oldCaller() { foo(); }
+}

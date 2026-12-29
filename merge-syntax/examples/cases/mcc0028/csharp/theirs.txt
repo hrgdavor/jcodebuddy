@@ -1,1 +1,5 @@
-class A { void Baz(string input) { System.Console.WriteLine(input); } }
+class Service {
+  void Foo() {}
+  void OldCaller() { Foo(); }
+  void NewCaller() { Foo(); }
+}

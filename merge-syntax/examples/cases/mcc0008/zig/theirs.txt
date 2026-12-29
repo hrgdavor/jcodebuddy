@@ -1,7 +1,0 @@
-const A = struct {
-    pub fn run(self: A) i32 {
-        const x: i32 = 1;
-        const y: i32 = x + 1;
-        return x;
-    }
-};

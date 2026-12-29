@@ -1,1 +1,2 @@
-configure(theme='light', density=1)
+def m():
+        return 1

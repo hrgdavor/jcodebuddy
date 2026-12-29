@@ -1,4 +1,9 @@
 class A {
-  x = 1;
-  z = 3;
+  header(): number {
+    return 1;
+  }
+
+  footer(version: number): number {
+    return 3;
+  }
 }

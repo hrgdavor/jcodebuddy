@@ -1,1 +1,3 @@
-var options = new { theme = "dark", density = 2 };
+interface Api {
+  void Callback(long status);
+}

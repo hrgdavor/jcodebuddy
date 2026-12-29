@@ -1,8 +1,13 @@
 {
-  "id": "documentation-python-attributes",
-  "title": "Separate Python attribute docstrings stay with their attributes",
-  "expectedKind": "AUTO",
-  "expectedStrategy": "DOCUMENTATION_ATTACHMENT",
-  "testName": "separate Python attribute docstrings merge on their own attributes",
-  "expectedText": "class A:\n    foo = 1\n    \"\"\"foo docs\"\"\"\n    bar = 2\n    \"\"\"bar docs\"\"\"\n"
+  "id": "imports-python",
+  "title": "Both branches add imports, one of them the same. Python",
+  "expectedKind": "SUGGESTION",
+  "expectedStrategy": "IMPORT_SET_RECONCILIATION",
+  "testName": "IMPORT_SET_RECONCILIATION per language: python",
+  "expectedText": "import os as operating_system\nimport sys as system\nimport json as json_module\nimport re as regex_module\nvalue = 1\n",
+  "checks": {
+    "imports": {
+      "count": 4
+    }
+  }
 }

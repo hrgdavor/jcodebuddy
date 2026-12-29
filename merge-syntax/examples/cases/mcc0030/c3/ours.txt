@@ -1,3 +1,4 @@
 module demo;
-fn void frobnitz() {}
-fn void old_caller() { frobnitz(); }
+import std::io;
+import std::math;
+fn void main() {}

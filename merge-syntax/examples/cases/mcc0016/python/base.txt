@@ -1,3 +1,0 @@
-class A:
-    foo = "FOO"
-    """foo docs"""

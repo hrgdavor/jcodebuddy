@@ -172,8 +172,14 @@ export const STRATEGY_PURPOSE = {
   ONE_SIDED_INSERTION: {
     purpose: 'Takes an insertion as-is when exactly one side changed anything.',
   },
+  DISJOINT_INSERTION_UNION: {
+    purpose: 'Composes a declaration one branch inserted with the other branch\'s disjoint edit, so an insertion that lands next to a nearby change still merges instead of conflicting.',
+  },
   STATEMENT_INSERTION: {
     purpose: 'Accepts a statement one side inserted into a body the other side left alone.',
+  },
+  STATEMENT_UNION: {
+    purpose: 'Composes statements both branches inserted at the same spot in one body, keeping branch 1\'s then branch 2\'s, so an add/add git stops on still merges.',
   },
   NEW_CONTAINER_UNION: {
     purpose: 'Unions a newly introduced container or implements list, keeping branch 1\'s order and adding only what branch 2 contributes.',
@@ -320,7 +326,7 @@ const byScenarios = (keys) => {
 }
 
 export const formattingExamples = byScenarios(['formatting'])
-export const formattingEdgeExamples = byScenarios(['formatting-disjoint', 'formatting-overlap'])
+export const formattingEdgeExamples = byScenarios(['formatting-disjoint'])
 export const formattingIncomingExamples = byScenarios(['formatting-incoming'])
 export const formattingAdditionExamples = byScenarios(['formatting-add'])
 export const additiveDeclarationExamples = byScenarios(['additive-declarations'])
@@ -330,7 +336,6 @@ export const newContainerExamples = byScenarios(['new-container-implements', 'ne
 export const keyedEntryExamples = byScenarios(['keyed-entry'])
 export const grammarFieldExamples = byScenarios(['grammar-field-return-and-parameter', 'grammar-field-jsharp-return-and-parameter'])
 export const documentationExamples = byScenarios(['documentation'])
-export const pythonAttributeDocumentationExamples = byScenarios(['documentation-python-attributes'])
 export const pythonAttributeAdditionExamples = byScenarios(['additive-declarations-python-attributes'])
 export const importExamples = byScenarios(['imports'])
 export const importSpecifierExamples = byScenarios(['import-specifiers'])

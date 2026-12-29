@@ -1,11 +1,9 @@
 {
-  "id": "research-gap-rename-and-new-caller-python",
-  "title": "Not claimed: method rename plus a new caller of the old name (Python)",
-  "expectedKind": "MANUAL",
-  "expectedStrategy": "NO_COMPILER_FREE_RULE",
-  "testName": "research gap: method rename plus a new caller stays MANUAL (Python)",
-  "checks": {
-    "parseInputs": true,
-    "textNull": true
-  }
+  "id": "classic-git-both-add-imports-python",
+  "title": "Both branches add a different import — git stops with markers (Python)",
+  "expectedKind": "SUGGESTION",
+  "expectedStrategy": "IMPORT_SET_RECONCILIATION",
+  "testName": "classic git leaves markers where the resolver reconciles the import set (Python)",
+  "expectedText": "import os\nimport sys\nimport re\n\ndef m():\n    return 1\n",
+  "gitNote": "the same textual failure in Python: git leaves markers across the import lines. The resolver unions the imports and keeps them sorted."
 }

@@ -1,7 +1,12 @@
 module demo;
-fn void main() {
-  int x = 1;
+fn int header() {
+  return 1;
 }
-fn void extra() {
-  int y = 2;
+
+fn int summary() {
+  return 4;
+}
+
+fn int footer() {
+  return 3;
 }

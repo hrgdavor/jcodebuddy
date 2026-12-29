@@ -1,14 +1,7 @@
 {
-  "id": "import-specifiers-javascript",
-  "title": "Both branches add a name to the same import",
-  "expectedKind": "SUGGESTION",
-  "expectedStrategy": "IMPORT_SET_RECONCILIATION",
-  "testName": "IMPORT_SET_RECONCILIATION named specifiers: javascript",
-  "expectedText": "import { sharedHelper, leftOnlyHelper, rightOnlyHelper } from '@pkg/utils';\nconst value = 1;\n",
-  "checks": {
-    "imports": {
-      "count": 1,
-      "source": "@pkg/utils"
-    }
-  }
+  "id": "refusal-doc-conflict-javascript",
+  "title": "Both branches rewrite the same documentation (JavaScript)",
+  "expectedKind": "REVIEW",
+  "expectedStrategy": "DOCUMENTATION_ATTACHMENT",
+  "testName": "different documentation edits on the same member are a review, not a merge (JavaScript)"
 }

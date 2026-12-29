@@ -1,0 +1,7 @@
+{
+  "id": "refusal-doc-conflict-csharp",
+  "title": "Both branches rewrite the same documentation (C#)",
+  "expectedKind": "REVIEW",
+  "expectedStrategy": "DOCUMENTATION_ATTACHMENT",
+  "testName": "different documentation edits on the same member are a review, not a merge (C#)"
+}

@@ -1,1 +1,3 @@
-class A {}
+import { a } from 'a';
+
+class Foo {}

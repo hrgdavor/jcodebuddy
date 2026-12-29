@@ -1,1 +1,2 @@
-const value = 1;
+import { Foo } from 'a';
+class A {}

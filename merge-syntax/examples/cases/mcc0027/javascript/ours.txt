@@ -1,6 +1,4 @@
-import { a } from 'a';
-import { b } from 'b';
-
-class Foo {}
-
-class Bar {}
+function uploadForClientTests() {
+  let status = 0;
+  return status;
+}
