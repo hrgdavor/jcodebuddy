@@ -145,6 +145,33 @@ function importEntry(statement, text) {
 }
 
 /**
+ * One enum constant list per TypeScript `enum_declaration`: the declaration's name and its
+ * members as plain names and spans. A member spelled `enum_assignment` (`NORTH = 1`) carries a
+ * value and is not a bare name, so a list carrying one is not emitted and the enum-constant
+ * rule declines. The JavaScript grammar has no enum node, so it simply finds no lists.
+ */
+function enumLists(root) {
+  const lists = []
+  for (const node of collectNodes(root, (candidate) => candidate.type === 'enum_declaration')) {
+    const name = node.childForFieldName('name')?.text
+    const body = node.childForFieldName('body')
+    if (!name || !body) continue
+    const constants = body.namedChildren.filter((child) =>
+      child.type === 'enum_assignment' || child.type === 'property_identifier')
+    if (!constants.length) continue
+    if (!constants.every((child) => child.type === 'property_identifier')) continue
+    lists.push({
+      kind: 'enum',
+      name,
+      ...span(node),
+      bodyRange: span(body),
+      constants: constants.map((child) => ({ name: child.text, ...span(child) })),
+    })
+  }
+  return lists
+}
+
+/**
  * ECMAScript and TypeScript share the shape of declarations and imports in these grammars.
  * Import order remains observable through module evaluation, so the adapter never calls an
  * import union automatically safe.
@@ -220,6 +247,10 @@ export function makeScriptAdapter(id, grammar) {
 
     extractFieldGroups(root) {
       return methodFieldGroups(root, id)
+    },
+
+    extractEnumLists(root, text) {
+      return enumLists(root)
     },
 
     docText(unit) {

@@ -121,6 +121,9 @@ export async function parseDocument(language, text) {
     // Optional, adapter-owned named entries (object properties, keyword arguments). They
     // are plain ranges and names, like units, so resolvers never see grammar nodes.
     keyedLists: adapter.extractKeyedLists ? adapter.extractKeyedLists(root, text) : [],
+    // Optional adapter-owned enum constant lists (one declaration's members as plain names and
+    // spans), so the enum-constant rule never sees grammar nodes either.
+    enumLists: adapter.extractEnumLists ? adapter.extractEnumLists(root, text) : [],
     // Optional grammar-field ranges inside one declaration (for example a Java method's
     // return type and parameter types). Values are always plain data, never tree nodes.
     fieldGroups: adapter.extractFieldGroups ? adapter.extractFieldGroups(root, text) : [],

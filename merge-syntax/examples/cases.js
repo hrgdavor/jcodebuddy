@@ -178,6 +178,9 @@ export const STRATEGY_PURPOSE = {
   NEW_CONTAINER_UNION: {
     purpose: 'Unions a newly introduced container or implements list, keeping branch 1\'s order and adding only what branch 2 contributes.',
   },
+  ENUM_CONSTANT_UNION: {
+    purpose: 'Unions the constants two branches added to one enum, keeping branch 1\'s list style and each name once.',
+  },
   KEYED_ENTRY_MERGE: {
     purpose: 'Merges keyed map entries by key rather than by line position, so two sides adding different keys compose.',
   },
@@ -228,7 +231,7 @@ export const MERGE_TAGS = [
     code: 'mct003',
     name: 'addition',
     description: 'One side adds members, declarations or statements the other side does not carry.',
-    idPatterns: ['additive', 'insertion', 'add-'],
+    idPatterns: ['additive', 'insertion', 'add-', 'enum'],
   },
   {
     code: 'mct004',

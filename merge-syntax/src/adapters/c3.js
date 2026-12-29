@@ -30,6 +30,37 @@ function nameOf(node, kind) {
 }
 
 /**
+ * One enum constant list per C3 `enum_declaration`: the declaration's name and its constants as
+ * plain names and spans. A constant carrying an initializer (`NORTH = 1`) or attributes is not a
+ * bare name, and a list carrying one is not emitted, so the enum-constant rule declines. Note the
+ * grammar's type-name rule: an enum name must hold at least one lowercase letter (`Color`, not
+ * `C` or `D` alone).
+ */
+function enumLists(root) {
+  const lists = []
+  for (const node of collectNodes(root, (candidate) => candidate.type === 'enum_declaration')) {
+    const name = node.childForFieldName('name')?.text
+    const body = node.childForFieldName('body')
+    if (!name || !body) continue
+    const constants = body.namedChildren.filter((child) => child.type === 'enum_constant')
+    if (!constants.length) continue
+    if (!constants.every((child) => child.namedChildren.length === 1
+      && child.namedChildren[0].type === 'const_ident')) continue
+    lists.push({
+      kind: 'enum',
+      name,
+      ...span(node),
+      bodyRange: span(body),
+      constants: constants.map((child) => ({
+        name: child.namedChildren[0].text,
+        ...span(child),
+      })),
+    })
+  }
+  return lists
+}
+
+/**
  * One field group per function: its return type plus each parameter's type, keyed by syntactic
  * role like the Java adapter. The return type is the `type` child of the func_header (C3 gives
  * it no field name). A function with any untyped parameter is skipped so slots stay complete.
@@ -139,6 +170,10 @@ export const c3Adapter = {
 
   extractFieldGroups(root) {
     return functionFieldGroups(root)
+  },
+
+  extractEnumLists(root, text) {
+    return enumLists(root)
   },
 
   docText(unit) {

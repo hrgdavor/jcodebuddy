@@ -40,19 +40,26 @@ button { cursor: pointer; }
 .scenario-section { margin: 30px 0 42px; }
 .family-header { border-top: 2px solid var(--ink); padding-top: 16px; }
 .family-header h2 { margin: 0; font-size: clamp(1.5rem, 2.6vw, 2rem); letter-spacing: -.02em; }
+/* The tab row and the content box are ONE folder, not two floating pieces: the row carries the
+   shelf rule the tabs sit on, and the selected tab drops a white bottom edge 1px over that rule
+   (margin-bottom: -1px, drawn above it) so its white runs straight into the card's white below.
+   Unselected tabs keep the grey ground and the line on all four sides. */
 .language-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 14px;
-  border-bottom: 1px solid var(--line); }
+  border-bottom: 1px solid var(--line); position: relative; z-index: 1; }
 .language-tab { border-radius: 8px 8px 0 0; border-color: var(--line); background: #f3f4f6;
   padding: 6px 12px; color: var(--muted); font-size: 14px; font-weight: 600; }
 .language-tab[aria-selected="true"] { background: var(--panel); color: var(--accent);
-  border-color: var(--accent); box-shadow: inset 0 2px 0 var(--accent); }
+  border-color: var(--line) var(--line) var(--panel); box-shadow: inset 0 2px 0 var(--accent);
+  margin-bottom: -1px; }
 .language-tab:focus-visible { outline: 2px solid #fde68a; outline-offset: 2px; }
 .language-panel[hidden] { display: none; }
-/* The reference's card language: white, generously rounded, lifted by a soft shadow rather than
-   a hard outline, so the light ground reads through between cards. */
-.example { background: var(--panel); border: 1px solid rgba(17, 24, 39, .05); border-radius: 16px;
+/* The reference's card language: white, lifted by a soft shadow rather than a hard outline. The
+   top corners are square and the top margin zero so the box hangs from the tab row instead of
+   floating under it — the tabs' shelf rule is the box's top edge, and the selected tab merges
+   into it. */
+.example { background: var(--panel); border: 1px solid rgba(17, 24, 39, .05); border-radius: 0 0 16px 16px;
   box-shadow: var(--card-shadow);
-  margin: 16px 0; padding: clamp(16px, 3vw, 28px); scroll-margin-top: 24px; }
+  margin: 0 0 16px; padding: clamp(16px, 3vw, 28px); scroll-margin-top: 24px; }
 .example-header { display: flex; justify-content: space-between; gap: 18px; align-items: flex-start; }
 /* The reference's uppercase eyebrows are the amber accent, not gray. */
 .eyebrow { margin: 0 0 5px; color: var(--accent); text-transform: uppercase;
@@ -166,6 +173,10 @@ button { cursor: pointer; }
   margin-bottom: 6px; border-bottom: 1px solid var(--line); border-radius: 0 0 8px 8px; }
 .menu-top:hover { background: #f3f4f6; }
 .menu-top.active { background: var(--accent-tint); color: var(--accent); }
+/* The hamburger and its backdrop exist only on small screens: on desktop the rail is always
+   in the grid, so both stay display:none there. */
+.menu-burger { display: none; }
+.menu-backdrop { display: none; }
 .content { min-width: 0; padding: 0 clamp(20px, 4vw, 48px) 48px; }
 .menu-group { margin-bottom: 4px; }
 /* The outcome group head: a LABEL, not a button. The groups describe what the resolver decided
@@ -174,31 +185,32 @@ button { cursor: pointer; }
   font-size: 13px; color: var(--accent); }
 .menu-group.active .menu-outcome { background: var(--accent-tint); }
 .menu-examples { list-style: none; margin: 2px 0 8px; padding: 0 0 0 4px; }
-/* One row per scenario: the case name on top, its mcc code muted and smaller UNDER it, the
-   language badge at the row's right edge. The row of the scenario currently shown carries the
-   active tint — clicking a menu row highlights the page it opens, not only the group. */
-.menu-example { display: block; width: 100%; text-align: left; border: none; background: none;
-  padding: 5px 8px; border-radius: 7px; font-size: 12.5px; color: var(--ink); }
+/* One row per scenario: the case name wraps across the row, its mcc code floating in the
+   row's bottom-right corner. The row of the scenario currently shown carries the active tint —
+   clicking a menu row highlights the page it opens, not only the group. */
+.menu-example { position: relative; display: block; width: 100%; text-align: left; border: none; background: none;
+  padding: 5px 8px 19px; border-radius: 7px; font-size: 12.5px; color: var(--ink); }
 .menu-example:hover { background: #f3f4f6; }
 .menu-example.active { background: var(--accent-tint); }
 .menu-example.active .menu-title { color: var(--accent); font-weight: 600; }
-.menu-row-top { display: flex; align-items: baseline; gap: 8px; }
 /* The title is the row's content: near-black and semi-bold when the row is NOT selected, so the
-   eye lands on names first; the active row swaps it to the accent. The mcc code is metadata and
-   recedes further — a lighter grey than the page's muted text — so it never competes. */
-.menu-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  color: #030712; font-weight: 600; }
-.menu-code { display: block; margin-top: 1px; font: 500 10.5px/1.5 ui-monospace, monospace;
+   eye lands on names first; the active row swaps it to the accent. It wraps across as many lines
+   as the name needs — nothing truncates it. */
+.menu-title { color: #030712; font-weight: 600; }
+/* The mcc code is metadata and recedes further — a lighter grey than the page's muted text — so
+   it never competes: it floats in the row's bottom-right corner, clear of the text by the row's
+   deeper bottom padding. */
+.menu-code { position: absolute; right: 8px; bottom: 3px; font: 500 10.5px/1.5 ui-monospace, monospace;
   color: #9ca3af; }
-/* The language badge on a menu row whose merge is a single-language case: pushed to the row's
-   right edge, a quiet pill so the language reads without shouting over the title. */
-.menu-lang { flex: none; margin-left: auto; border: 1px solid var(--line); border-radius: 999px;
-  padding: 0 7px; background: #f3f4f6; color: var(--muted);
-  font: 600 10px/1.7 ui-monospace, monospace; }
 .detail { min-width: 0; }
 .scenario-section[hidden], .intro-page[hidden] { display: none; }
 .intro-page { background: var(--panel); border: 1px solid var(--line); border-radius: 16px;
   box-shadow: var(--card-shadow); padding: clamp(16px, 3vw, 28px); margin: 16px 0; }
+/* The two columns under the intro title: the origin story beside the mission statement. They
+   reuse the cards' two-column language (explanation-grid/col), so the pairing reads the same way
+   and stacks on narrow viewports via the shared media rule. */
+.intro-col-text { margin: 0; color: var(--muted); }
+.intro-col-text + .intro-col-text { margin-top: 8px; }
 /* The floating default-language icon and its popover, shown on every page but the intro. */
 .float-menu { position: fixed; top: 14px; right: 18px; z-index: 40; width: 38px; height: 38px;
   border-radius: 999px; background: var(--panel); box-shadow: var(--card-shadow);
@@ -266,158 +278,146 @@ button { cursor: pointer; }
   .example-header { flex-direction: column; }
   .result-badges { justify-content: flex-start; }
   .shell { grid-template-columns: 1fr; }
-  .sidebar { position: static; height: auto; border-right: none; border-bottom: 1px solid var(--line); }
+  /* The rail leaves the grid and rides a hamburger: a left drawer over a dimmed backdrop, so
+     the page starts at the content instead of a screen of menu. The burger keeps its own strip
+     above the content; the drawer slides in and the backdrop closes it. */
+  .content { padding-top: 52px; }
+  .menu-burger { display: inline-flex; align-items: center; gap: 6px; position: fixed;
+    top: 10px; left: 10px; z-index: 30; border: 1px solid var(--line); border-radius: 8px;
+    background: var(--panel); color: var(--ink); font: 600 13px/1 ui-sans-serif, sans-serif;
+    padding: 9px 12px; box-shadow: var(--card-shadow); cursor: pointer; }
+  .sidebar { position: fixed; top: 0; left: 0; bottom: 0; height: auto; width: min(350px, 86vw);
+    z-index: 25; border-right: 1px solid var(--line); border-bottom: none;
+    transform: translateX(-105%); transition: transform .18s ease;
+    box-shadow: 0 10px 30px rgba(17, 24, 39, .18); }
+  .sidebar.open { transform: none; }
+  .menu-backdrop.open { display: block; position: fixed; inset: 0; z-index: 20;
+    background: rgba(17, 24, 39, .35); }
+  /* The live review UI is a desktop affordance: its button leaves the card on small screens. */
+  .live-link { display: none; }
   .float-popover { left: 18px; width: auto; }
 }
 </style>
 </head>
 <body>
+<button type="button" class="menu-burger" id="menu-burger" aria-controls="site-menu" aria-expanded="false">☰ menu</button>
+<div class="menu-backdrop" id="menu-backdrop"></div>
 <div class="shell">
-  <nav class="sidebar" aria-label="Merge outcomes and examples">
+  <nav class="sidebar" id="site-menu" aria-label="Merge outcomes and examples">
     <p class="sidebar-title">merge-syntax examples</p>
     <button type="button" class="menu-top" id="menu-intro-page">intro</button>
 <div class="menu-group" data-outcome="auto">
       <span class="menu-outcome" title="The resolver proves the merge from the syntax tree and applies it.">Auto-merged</span>
       <ul class="menu-examples"><li><button type="button" class="menu-example" data-code="mcc0001"
             data-outcome="auto" data-target="formatting-java">
-            <span class="menu-row-top">
-              <span class="menu-title">Incoming whitespace-only</span></span>
+            <span class="menu-title">Incoming whitespace-only</span>
             <span class="menu-code">mcc0001</span></button></li><li><button type="button" class="menu-example" data-code="mcc0002"
             data-outcome="auto" data-target="formatting-disjoint">
-            <span class="menu-row-top">
-              <span class="menu-title">Disjoint reformatting merges</span></span>
+            <span class="menu-title">Disjoint reformatting merges</span>
             <span class="menu-code">mcc0002</span></button></li><li><button type="button" class="menu-example" data-code="mcc0004"
             data-outcome="auto" data-target="formatting-incoming-java">
-            <span class="menu-row-top">
-              <span class="menu-title">Incoming change after local reformat</span></span>
+            <span class="menu-title">Incoming change after local reformat</span>
             <span class="menu-code">mcc0004</span></button></li><li><button type="button" class="menu-example" data-code="mcc0005"
             data-outcome="auto" data-target="formatting-add-java">
-            <span class="menu-row-top">
-              <span class="menu-title">Reformat plus incoming field</span></span>
+            <span class="menu-title">Reformat plus incoming field</span>
             <span class="menu-code">mcc0005</span></button></li><li><button type="button" class="menu-example" data-code="mcc0007"
             data-outcome="auto" data-target="one-sided-insertion-java">
-            <span class="menu-row-top">
-              <span class="menu-title">One branch adds methods; the other changes nothing</span></span>
+            <span class="menu-title">One branch adds methods; the other changes nothing</span>
             <span class="menu-code">mcc0007</span></button></li><li><button type="button" class="menu-example" data-code="mcc0008"
             data-outcome="auto" data-target="statement-insertion-java">
-            <span class="menu-row-top">
-              <span class="menu-title">One branch adds statements in a body; the other changes nothing</span></span>
+            <span class="menu-title">One branch adds statements in a body; the other changes nothing</span>
             <span class="menu-code">mcc0008</span></button></li><li><button type="button" class="menu-example" data-code="mcc0014"
             data-outcome="auto" data-target="documentation-java">
-            <span class="menu-row-top">
-              <span class="menu-title">Two declarations get their own docs —</span></span>
+            <span class="menu-title">Two declarations get their own docs —</span>
             <span class="menu-code">mcc0014</span></button></li><li><button type="button" class="menu-example" data-code="mcc0015"
             data-outcome="auto" data-target="documentation-python-attributes">
-            <span class="menu-row-top">
-              <span class="menu-title">Separate Python attribute docstrings stay with their attributes</span><span class="menu-lang" title="This merge exists in python only">Python</span></span>
+            <span class="menu-title">Separate Python attribute docstrings stay with their attributes</span>
             <span class="menu-code">mcc0015</span></button></li><li><button type="button" class="menu-example" data-code="mcc0017"
             data-outcome="auto" data-target="imports-java">
-            <span class="menu-row-top">
-              <span class="menu-title">Both branches add imports, one of them the same.</span></span>
+            <span class="menu-title">Both branches add imports, one of them the same.</span>
             <span class="menu-code">mcc0017</span></button></li><li><button type="button" class="menu-example" data-code="mcc0019"
             data-outcome="auto" data-target="first-import-java">
-            <span class="menu-row-top">
-              <span class="menu-title">Branch 1 has no import block —</span></span>
+            <span class="menu-title">Branch 1 has no import block —</span>
             <span class="menu-code">mcc0019</span></button></li><li><button type="button" class="menu-example" data-code="mcc0032"
             data-outcome="auto" data-target="classic-git-both-add-imports-java">
-            <span class="menu-row-top">
-              <span class="menu-title">Both branches add a different import — git stops with markers</span></span>
+            <span class="menu-title">Both branches add a different import — git stops with markers</span>
             <span class="menu-code">mcc0032</span></button></li><li><button type="button" class="menu-example" data-code="mcc0033"
             data-outcome="auto" data-target="classic-git-formatting-vs-change-java">
-            <span class="menu-row-top">
-              <span class="menu-title">One branch reformats, the other changes the value — git stops with markers</span></span>
+            <span class="menu-title">One branch reformats, the other changes the value — git stops with markers</span>
             <span class="menu-code">mcc0033</span></button></li></ul>
     </div>
 <div class="menu-group" data-outcome="suggestion">
       <span class="menu-outcome" title="The resolver proposes a candidate merge; a human accepts it.">Suggested merge</span>
       <ul class="menu-examples"><li><button type="button" class="menu-example" data-code="mcc0006"
             data-outcome="suggestion" data-target="additive-declarations-java">
-            <span class="menu-row-top">
-              <span class="menu-title">Both branches add distinct fields</span></span>
+            <span class="menu-title">Both branches add distinct fields</span>
             <span class="menu-code">mcc0006</span></button></li><li><button type="button" class="menu-example" data-code="mcc0009"
             data-outcome="suggestion" data-target="new-container-implements">
-            <span class="menu-row-top">
-              <span class="menu-title">Both branches add a different implements interface</span></span>
+            <span class="menu-title">Both branches add a different implements interface</span>
             <span class="menu-code">mcc0009</span></button></li><li><button type="button" class="menu-example" data-code="mcc0010"
             data-outcome="suggestion" data-target="new-container-jsharp-implements">
-            <span class="menu-row-top">
-              <span class="menu-title">Both branches add a different implements interface — J#</span><span class="menu-lang" title="This merge exists in jsharp only">J#</span></span>
+            <span class="menu-title">Both branches add a different implements interface — J#</span>
             <span class="menu-code">mcc0010</span></button></li><li><button type="button" class="menu-example" data-code="mcc0011"
             data-outcome="suggestion" data-target="keyed-entry-javascript">
-            <span class="menu-row-top">
-              <span class="menu-title">Each branch edits a different object property</span></span>
+            <span class="menu-title">Each branch edits a different object property</span>
             <span class="menu-code">mcc0011</span></button></li><li><button type="button" class="menu-example" data-code="mcc0012"
             data-outcome="suggestion" data-target="grammar-field-return-and-parameter">
-            <span class="menu-row-top">
-              <span class="menu-title">Branch 1 changes a return type; branch 2 changes a parameter type</span></span>
+            <span class="menu-title">Branch 1 changes a return type; branch 2 changes a parameter type</span>
             <span class="menu-code">mcc0012</span></button></li><li><button type="button" class="menu-example" data-code="mcc0013"
             data-outcome="suggestion" data-target="grammar-field-jsharp-return-and-parameter">
-            <span class="menu-row-top">
-              <span class="menu-title">Branch 1 changes a J# return type; branch 2 changes a parameter type</span><span class="menu-lang" title="This merge exists in jsharp only">J#</span></span>
+            <span class="menu-title">Branch 1 changes a J# return type; branch 2 changes a parameter type</span>
             <span class="menu-code">mcc0013</span></button></li><li><button type="button" class="menu-example" data-code="mcc0016"
             data-outcome="suggestion" data-target="additive-declarations-python-attributes">
-            <span class="menu-row-top">
-              <span class="menu-title">Both branches add Python attributes with their docstrings</span><span class="menu-lang" title="This merge exists in python only">Python</span></span>
+            <span class="menu-title">Both branches add Python attributes with their docstrings</span>
             <span class="menu-code">mcc0016</span></button></li><li><button type="button" class="menu-example" data-code="mcc0018"
             data-outcome="suggestion" data-target="import-specifiers-typescript">
-            <span class="menu-row-top">
-              <span class="menu-title">Both branches add a name to the same import</span></span>
-            <span class="menu-code">mcc0018</span></button></li></ul>
+            <span class="menu-title">Both branches add a name to the same import</span>
+            <span class="menu-code">mcc0018</span></button></li><li><button type="button" class="menu-example" data-code="mcc0034"
+            data-outcome="suggestion" data-target="enum-constants-java">
+            <span class="menu-title">Both branches add distinct enum constants</span>
+            <span class="menu-code">mcc0034</span></button></li></ul>
     </div>
 <div class="menu-group" data-outcome="human">
       <span class="menu-outcome" title="No compiler-free rule claims these; the resolver reports and stops.">Left to a human</span>
       <ul class="menu-examples"><li><button type="button" class="menu-example" data-code="mcc0003"
             data-outcome="human" data-target="formatting-overlap">
-            <span class="menu-row-top">
-              <span class="menu-title">Both branches reformat the same line differently</span></span>
+            <span class="menu-title">Both branches reformat the same line differently</span>
             <span class="menu-code">mcc0003</span></button></li><li><button type="button" class="menu-example" data-code="mcc0020"
             data-outcome="human" data-target="refusal-doc-conflict">
-            <span class="menu-row-top">
-              <span class="menu-title">Both branches rewrite the same documentation</span></span>
+            <span class="menu-title">Both branches rewrite the same documentation</span>
             <span class="menu-code">mcc0020</span></button></li><li><button type="button" class="menu-example" data-code="mcc0021"
             data-outcome="human" data-target="refusal-import-collision">
-            <span class="menu-row-top">
-              <span class="menu-title">Two imports claim the same simple name</span></span>
+            <span class="menu-title">Two imports claim the same simple name</span>
             <span class="menu-code">mcc0021</span></button></li><li><button type="button" class="menu-example" data-code="mcc0022"
             data-outcome="human" data-target="refusal-keyed-entry-conflict-javascript">
-            <span class="menu-row-top">
-              <span class="menu-title">Both branches rewrite the same named property</span></span>
+            <span class="menu-title">Both branches rewrite the same named property</span>
             <span class="menu-code">mcc0022</span></button></li><li><button type="button" class="menu-example" data-code="mcc0023"
             data-outcome="human" data-target="refusal-grammar-field-conflict">
-            <span class="menu-row-top">
-              <span class="menu-title">Both branches change the same return type differently</span></span>
+            <span class="menu-title">Both branches change the same return type differently</span>
             <span class="menu-code">mcc0023</span></button></li><li><button type="button" class="menu-example" data-code="mcc0024"
             data-outcome="human" data-target="refusal-python-indent">
-            <span class="menu-row-top">
-              <span class="menu-title">Python indentation moves a statement out of a block</span><span class="menu-lang" title="This merge exists in python only">Python</span></span>
+            <span class="menu-title">Python indentation moves a statement out of a block</span>
             <span class="menu-code">mcc0024</span></button></li><li><button type="button" class="menu-example" data-code="mcc0025"
             data-outcome="human" data-target="refusal-parse-error">
-            <span class="menu-row-top">
-              <span class="menu-title">A parse error blocks every resolver</span></span>
+            <span class="menu-title">A parse error blocks every resolver</span>
             <span class="menu-code">mcc0025</span></button></li><li><button type="button" class="menu-example" data-code="mcc0026"
             data-outcome="human" data-target="refusal-unhandled-code">
-            <span class="menu-row-top">
-              <span class="menu-title">Ordinary code changes with no claimed rule</span></span>
+            <span class="menu-title">Ordinary code changes with no claimed rule</span>
             <span class="menu-code">mcc0026</span></button></li><li><button type="button" class="menu-example" data-code="mcc0027"
             data-outcome="human" data-target="research-gap-add-imports-and-classes">
-            <span class="menu-row-top">
-              <span class="menu-title">Not claimed: both branches add an import and a class</span></span>
+            <span class="menu-title">Not claimed: both branches add an import and a class</span>
             <span class="menu-code">mcc0027</span></button></li><li><button type="button" class="menu-example" data-code="mcc0028"
             data-outcome="human" data-target="research-gap-same-line-edits">
-            <span class="menu-row-top">
-              <span class="menu-title">Not claimed: same-line method and parameter rename</span></span>
+            <span class="menu-title">Not claimed: same-line method and parameter rename</span>
             <span class="menu-code">mcc0028</span></button></li><li><button type="button" class="menu-example" data-code="mcc0029"
             data-outcome="human" data-target="research-gap-rename-and-body-edit">
-            <span class="menu-row-top">
-              <span class="menu-title">Not claimed: method rename plus unrelated body edit</span></span>
+            <span class="menu-title">Not claimed: method rename plus unrelated body edit</span>
             <span class="menu-code">mcc0029</span></button></li><li><button type="button" class="menu-example" data-code="mcc0030"
             data-outcome="human" data-target="research-gap-rename-and-new-caller">
-            <span class="menu-row-top">
-              <span class="menu-title">Not claimed: method rename plus a new caller of the old name</span></span>
+            <span class="menu-title">Not claimed: method rename plus a new caller of the old name</span>
             <span class="menu-code">mcc0030</span></button></li><li><button type="button" class="menu-example" data-code="mcc0031"
             data-outcome="human" data-target="research-gap-add-next-to-modify">
-            <span class="menu-row-top">
-              <span class="menu-title">Not claimed: one branch adds a field, the other changes an existing field</span></span>
+            <span class="menu-title">Not claimed: one branch adds a field, the other changes an existing field</span>
             <span class="menu-code">mcc0031</span></button></li></ul>
     </div>
   </nav>
@@ -12969,6 +12969,615 @@ const value = 1;
 </article>
 </div>
 </section>
+<section class="scenario-section" hidden id="scenario-mcc0034" data-code="mcc0034" data-outcome="suggestion"
+  aria-labelledby="scenario-mcc0034-title">
+  <header class="family-header">
+    <p class="eyebrow">mcc0034 · Enum constants</p>
+    <h2 id="scenario-mcc0034-title">Both branches add distinct enum constants</h2>
+  </header>
+  <div class="language-tabs" role="tablist" aria-label="mcc0034 examples by language">
+        <button type="button" class="language-tab" role="tab" id="tab-mcc0034-java"
+          aria-controls="panel-mcc0034-java" aria-selected="true"
+          tabindex="0" data-language-tab="java">Java</button>
+        <button type="button" class="language-tab" role="tab" id="tab-mcc0034-jsharp"
+          aria-controls="panel-mcc0034-jsharp" aria-selected="false"
+          tabindex="-1" data-language-tab="jsharp">J#</button>
+        <button type="button" class="language-tab" role="tab" id="tab-mcc0034-typescript"
+          aria-controls="panel-mcc0034-typescript" aria-selected="false"
+          tabindex="-1" data-language-tab="typescript">TypeScript</button>
+        <button type="button" class="language-tab" role="tab" id="tab-mcc0034-csharp"
+          aria-controls="panel-mcc0034-csharp" aria-selected="false"
+          tabindex="-1" data-language-tab="csharp">C#</button>
+        <button type="button" class="language-tab" role="tab" id="tab-mcc0034-zig"
+          aria-controls="panel-mcc0034-zig" aria-selected="false"
+          tabindex="-1" data-language-tab="zig">Zig</button>
+        <button type="button" class="language-tab" role="tab" id="tab-mcc0034-c3"
+          aria-controls="panel-mcc0034-c3" aria-selected="false"
+          tabindex="-1" data-language-tab="c3">C3</button>
+  </div>
+  <div class="language-panel" role="tabpanel" id="panel-mcc0034-java"
+          aria-labelledby="tab-mcc0034-java" data-language-panel="java">
+<article class="example" id="enum-constants-java"
+  data-family="enum-constants" data-language="java"
+  data-code="mcc0034" data-tags="mct003">
+  <header class="example-header">
+    <div>
+      <p class="eyebrow">mcc0034 · Enum constants · Java</p>
+      <h2>Both branches add distinct enum constants</h2>
+    </div>
+    <div class="result-badges">
+      <span class="kind kind-suggestion">SUGGESTION</span>
+      <code class="strategy">ENUM_CONSTANT_UNION</code>
+      <a class="live-link" href="live/index.html?file=examples%2Fmcc0034%2Fjava%2Fexample.java" target="_blank" rel="noopener"
+        aria-label="Open Both branches add distinct enum constants in the live review UI">Open live UI ↗</a>
+    </div>
+  </header>
+  <div class="explanation-grid">
+  <div class="explanation-col">
+    <p class="col-label">What the resolver proves</p>
+    <p class="explanation">The branches add constants to the one enum `Color`: branch 1 adds BLUE, branch 2 adds YELLOW. Merged the union in base order, then branch 1, then branch 2 (both branches appended), keeping branch 1&#39;s list style (one constant per line) and leaving the terminator after the last constant untouched. The candidate is a suggestion because constant order can carry ordinal meaning.</p>
+    <p class="resolver-purpose"><strong>Resolver purpose — ENUM_CONSTANT_UNION.</strong> Unions the constants two branches added to one enum, keeping branch 1&#39;s list style and each name once.</p>
+  </div>
+  <div class="explanation-col git-fails-col">
+    <p class="col-label">How classic git fails here</p>
+    <p class="git-fails">Both branches add constants to the same enum: the list&#39;s tail is one region on both sides, so git flags it, and keeping one side&#39;s list silently drops the other side&#39;s constants. The Java and J# shape sharpens it - the `;` terminator rides the last entry, so every addition rewrites the line carrying it, and a single-line definition puts every addition on that same line. The added names are disjoint, so the union is unambiguous; a line-based reader cannot see disjointness, and the structural one composes them - branch 1&#39;s order, then branch 2&#39;s additions, each name once.</p>
+  </div>
+</div>
+  <div class="source-grid">
+    <section class="code-panel ">
+  <h4>Base</h4>
+  <pre><code data-language="java">enum Color {
+  RED,
+  GREEN;
+}
+</code></pre>
+</section>
+    <section class="code-panel ours">
+  <h4>Ours</h4>
+  <pre><code data-language="java">enum Color {
+  RED,
+  GREEN,
+  BLUE;
+}
+</code></pre>
+</section>
+    <section class="code-panel theirs">
+  <h4>Theirs</h4>
+  <pre><code data-language="java">enum Color {
+  RED,
+  GREEN,
+  YELLOW;
+}
+</code></pre>
+</section>
+  </div>
+  <section class="code-panel result-panel">
+  <h4>Result — SUGGESTION candidate</h4>
+  <pre><code data-language="java">enum Color {
+  RED,
+  GREEN,
+  BLUE,
+  YELLOW;
+}
+</code></pre>
+</section>
+  <details class="evidence"><summary>Evidence (8)</summary><ul><li>one enum per side: Color</li><li>base constants in order: RED, GREEN</li><li>branch 1 adds BLUE</li><li>branch 2 adds YELLOW</li><li>merged order: base order, then branch 1, then branch 2 (both branches appended)</li><li>list style from branch 1: one constant per line</li><li>every constant is a bare identifier; a valued or argument-carrying constant declines</li><li>the terminator after the last constant is untouched where it sits</li></ul></details>
+  <section class="code-panel git-panel">
+  <h4 class="git-head">
+    <span class="git-title">Classic git merge (textual three-way) — 1 conflict, exit 1 — git stops with markers</span>
+    <span class="git-modes" role="group" aria-label="Diff viewing mode">
+      <button type="button" class="git-mode" data-mode="markers" aria-pressed="false">markers</button>
+      <button type="button" class="git-mode" data-mode="unified" aria-pressed="false">unified</button>
+      <button type="button" class="git-mode" data-mode="side-by-side" aria-pressed="true">side-by-side</button>
+    </span>
+  </h4>
+  <pre data-git-mode="markers" hidden><code>enum Color {
+  RED,
+  GREEN,
+<span class="git-marker git-ours">&lt;&lt;&lt;&lt;&lt;&lt;&lt; ours (branch 1)</span>
+  BLUE;
+<span class="git-marker git-sep">=======</span>
+  YELLOW;
+<span class="git-marker git-theirs">&gt;&gt;&gt;&gt;&gt;&gt;&gt; theirs (branch 2)</span>
+}
+</code></pre>
+  <div class="git-view" data-git-mode="unified" hidden><div class="diff-label">base → ours (branch 1)</div>
+<div class="diff-hunk">@@ from line 1 @@</div>
+<div class="diff-line diff-ctx">  enum Color {</div>
+<div class="diff-line diff-ctx">    RED,</div>
+<div class="diff-line diff-del">-   GREEN;</div>
+<div class="diff-line diff-add">+   GREEN,</div>
+<div class="diff-line diff-add">+   BLUE;</div>
+<div class="diff-line diff-ctx">  }</div>
+<div class="diff-label">base → theirs (branch 2)</div>
+<div class="diff-hunk">@@ from line 1 @@</div>
+<div class="diff-line diff-ctx">  enum Color {</div>
+<div class="diff-line diff-ctx">    RED,</div>
+<div class="diff-line diff-del">-   GREEN;</div>
+<div class="diff-line diff-add">+   GREEN,</div>
+<div class="diff-line diff-add">+   YELLOW;</div>
+<div class="diff-line diff-ctx">  }</div></div>
+  <div class="git-view" data-git-mode="side-by-side"><div class="sbs-head"><span>ours (branch 1)</span><span>theirs (branch 2)</span></div>
+<div class="sbs"><div class="sbs-cell">enum Color {</div><div class="sbs-cell">enum Color {</div>
+<div class="sbs-cell">  RED,</div><div class="sbs-cell">  RED,</div>
+<div class="sbs-cell">  GREEN,</div><div class="sbs-cell">  GREEN,</div>
+<div class="sbs-cell diff-del">-   BLUE;</div><div class="sbs-cell diff-add">+   YELLOW;</div>
+<div class="sbs-cell">}</div><div class="sbs-cell">}</div></div></div>
+  
+</section>
+  <footer class="example-meta">
+    <span class="example-tags" title="mct003 addition: One side adds members, declarations or statements the other side does not carry.">tags: mct003 addition</span>
+    <span>Executed against the current resolver</span>
+    <span>Contract test: <code>test/mcc0034/java.test.js</code> — <cite>ENUM_CONSTANT_UNION per language: java</cite></span>
+  </footer>
+</article>
+</div>
+<div class="language-panel" role="tabpanel" id="panel-mcc0034-jsharp"
+          aria-labelledby="tab-mcc0034-jsharp" data-language-panel="jsharp" hidden>
+<article class="example" id="enum-constants-jsharp"
+  data-family="enum-constants" data-language="jsharp"
+  data-code="mcc0034" data-tags="mct003">
+  <header class="example-header">
+    <div>
+      <p class="eyebrow">mcc0034 · Enum constants · J#</p>
+      <h2>Both branches add distinct enum constants</h2>
+    </div>
+    <div class="result-badges">
+      <span class="kind kind-suggestion">SUGGESTION</span>
+      <code class="strategy">ENUM_CONSTANT_UNION</code>
+      <a class="live-link" href="live/index.html?file=examples%2Fmcc0034%2Fjsharp%2Fexample.jsl" target="_blank" rel="noopener"
+        aria-label="Open Both branches add distinct enum constants in the live review UI">Open live UI ↗</a>
+    </div>
+  </header>
+  <div class="explanation-grid">
+  <div class="explanation-col">
+    <p class="col-label">What the resolver proves</p>
+    <p class="explanation">The branches add constants to the one enum `Color`: branch 1 adds BLUE, branch 2 adds YELLOW. Merged the union in base order, then branch 1, then branch 2 (both branches appended), keeping branch 1&#39;s list style (one constant per line) and leaving the terminator after the last constant untouched. The candidate is a suggestion because constant order can carry ordinal meaning.</p>
+    <p class="resolver-purpose"><strong>Resolver purpose — ENUM_CONSTANT_UNION.</strong> Unions the constants two branches added to one enum, keeping branch 1&#39;s list style and each name once.</p>
+  </div>
+  <div class="explanation-col git-fails-col">
+    <p class="col-label">How classic git fails here</p>
+    <p class="git-fails">Both branches add constants to the same enum: the list&#39;s tail is one region on both sides, so git flags it, and keeping one side&#39;s list silently drops the other side&#39;s constants. The Java and J# shape sharpens it - the `;` terminator rides the last entry, so every addition rewrites the line carrying it, and a single-line definition puts every addition on that same line. The added names are disjoint, so the union is unambiguous; a line-based reader cannot see disjointness, and the structural one composes them - branch 1&#39;s order, then branch 2&#39;s additions, each name once.</p>
+  </div>
+</div>
+  <div class="source-grid">
+    <section class="code-panel ">
+  <h4>Base</h4>
+  <pre><code data-language="jsharp">enum Color {
+  RED,
+  GREEN;
+}
+</code></pre>
+</section>
+    <section class="code-panel ours">
+  <h4>Ours</h4>
+  <pre><code data-language="jsharp">enum Color {
+  RED,
+  GREEN,
+  BLUE;
+}
+</code></pre>
+</section>
+    <section class="code-panel theirs">
+  <h4>Theirs</h4>
+  <pre><code data-language="jsharp">enum Color {
+  RED,
+  GREEN,
+  YELLOW;
+}
+</code></pre>
+</section>
+  </div>
+  <section class="code-panel result-panel">
+  <h4>Result — SUGGESTION candidate</h4>
+  <pre><code data-language="jsharp">enum Color {
+  RED,
+  GREEN,
+  BLUE,
+  YELLOW;
+}
+</code></pre>
+</section>
+  <details class="evidence"><summary>Evidence (8)</summary><ul><li>one enum per side: Color</li><li>base constants in order: RED, GREEN</li><li>branch 1 adds BLUE</li><li>branch 2 adds YELLOW</li><li>merged order: base order, then branch 1, then branch 2 (both branches appended)</li><li>list style from branch 1: one constant per line</li><li>every constant is a bare identifier; a valued or argument-carrying constant declines</li><li>the terminator after the last constant is untouched where it sits</li></ul></details>
+  <section class="code-panel git-panel">
+  <h4 class="git-head">
+    <span class="git-title">Classic git merge (textual three-way) — 1 conflict, exit 1 — git stops with markers</span>
+    <span class="git-modes" role="group" aria-label="Diff viewing mode">
+      <button type="button" class="git-mode" data-mode="markers" aria-pressed="false">markers</button>
+      <button type="button" class="git-mode" data-mode="unified" aria-pressed="false">unified</button>
+      <button type="button" class="git-mode" data-mode="side-by-side" aria-pressed="true">side-by-side</button>
+    </span>
+  </h4>
+  <pre data-git-mode="markers" hidden><code>enum Color {
+  RED,
+  GREEN,
+<span class="git-marker git-ours">&lt;&lt;&lt;&lt;&lt;&lt;&lt; ours (branch 1)</span>
+  BLUE;
+<span class="git-marker git-sep">=======</span>
+  YELLOW;
+<span class="git-marker git-theirs">&gt;&gt;&gt;&gt;&gt;&gt;&gt; theirs (branch 2)</span>
+}
+</code></pre>
+  <div class="git-view" data-git-mode="unified" hidden><div class="diff-label">base → ours (branch 1)</div>
+<div class="diff-hunk">@@ from line 1 @@</div>
+<div class="diff-line diff-ctx">  enum Color {</div>
+<div class="diff-line diff-ctx">    RED,</div>
+<div class="diff-line diff-del">-   GREEN;</div>
+<div class="diff-line diff-add">+   GREEN,</div>
+<div class="diff-line diff-add">+   BLUE;</div>
+<div class="diff-line diff-ctx">  }</div>
+<div class="diff-label">base → theirs (branch 2)</div>
+<div class="diff-hunk">@@ from line 1 @@</div>
+<div class="diff-line diff-ctx">  enum Color {</div>
+<div class="diff-line diff-ctx">    RED,</div>
+<div class="diff-line diff-del">-   GREEN;</div>
+<div class="diff-line diff-add">+   GREEN,</div>
+<div class="diff-line diff-add">+   YELLOW;</div>
+<div class="diff-line diff-ctx">  }</div></div>
+  <div class="git-view" data-git-mode="side-by-side"><div class="sbs-head"><span>ours (branch 1)</span><span>theirs (branch 2)</span></div>
+<div class="sbs"><div class="sbs-cell">enum Color {</div><div class="sbs-cell">enum Color {</div>
+<div class="sbs-cell">  RED,</div><div class="sbs-cell">  RED,</div>
+<div class="sbs-cell">  GREEN,</div><div class="sbs-cell">  GREEN,</div>
+<div class="sbs-cell diff-del">-   BLUE;</div><div class="sbs-cell diff-add">+   YELLOW;</div>
+<div class="sbs-cell">}</div><div class="sbs-cell">}</div></div></div>
+  
+</section>
+  <footer class="example-meta">
+    <span class="example-tags" title="mct003 addition: One side adds members, declarations or statements the other side does not carry.">tags: mct003 addition</span>
+    <span>Executed against the current resolver</span>
+    <span>Contract test: <code>test/mcc0034/jsharp.test.js</code> — <cite>ENUM_CONSTANT_UNION per language: jsharp</cite></span>
+  </footer>
+</article>
+</div>
+<div class="language-panel" role="tabpanel" id="panel-mcc0034-typescript"
+          aria-labelledby="tab-mcc0034-typescript" data-language-panel="typescript" hidden>
+<article class="example" id="enum-constants-typescript"
+  data-family="enum-constants" data-language="typescript"
+  data-code="mcc0034" data-tags="mct003">
+  <header class="example-header">
+    <div>
+      <p class="eyebrow">mcc0034 · Enum constants · TypeScript</p>
+      <h2>Both branches add distinct enum constants</h2>
+    </div>
+    <div class="result-badges">
+      <span class="kind kind-suggestion">SUGGESTION</span>
+      <code class="strategy">ENUM_CONSTANT_UNION</code>
+      <a class="live-link" href="live/index.html?file=examples%2Fmcc0034%2Ftypescript%2Fexample.ts" target="_blank" rel="noopener"
+        aria-label="Open Both branches add distinct enum constants in the live review UI">Open live UI ↗</a>
+    </div>
+  </header>
+  <div class="explanation-grid">
+  <div class="explanation-col">
+    <p class="col-label">What the resolver proves</p>
+    <p class="explanation">The branches add constants to the one enum `Color`: branch 1 adds BLUE, branch 2 adds YELLOW. Merged the union in base order, then branch 1, then branch 2 (both branches appended), keeping branch 1&#39;s list style (single line) and leaving the terminator after the last constant untouched. The candidate is a suggestion because constant order can carry ordinal meaning.</p>
+    <p class="resolver-purpose"><strong>Resolver purpose — ENUM_CONSTANT_UNION.</strong> Unions the constants two branches added to one enum, keeping branch 1&#39;s list style and each name once.</p>
+  </div>
+  <div class="explanation-col git-fails-col">
+    <p class="col-label">How classic git fails here</p>
+    <p class="git-fails">Both branches add constants to the same enum: the list&#39;s tail is one region on both sides, so git flags it, and keeping one side&#39;s list silently drops the other side&#39;s constants. The Java and J# shape sharpens it - the `;` terminator rides the last entry, so every addition rewrites the line carrying it, and a single-line definition puts every addition on that same line. The added names are disjoint, so the union is unambiguous; a line-based reader cannot see disjointness, and the structural one composes them - branch 1&#39;s order, then branch 2&#39;s additions, each name once.</p>
+  </div>
+</div>
+  <div class="source-grid">
+    <section class="code-panel ">
+  <h4>Base</h4>
+  <pre><code data-language="typescript">enum Color { RED, GREEN }
+</code></pre>
+</section>
+    <section class="code-panel ours">
+  <h4>Ours</h4>
+  <pre><code data-language="typescript">enum Color { RED, GREEN, BLUE }
+</code></pre>
+</section>
+    <section class="code-panel theirs">
+  <h4>Theirs</h4>
+  <pre><code data-language="typescript">enum Color { RED, GREEN, YELLOW }
+</code></pre>
+</section>
+  </div>
+  <section class="code-panel result-panel">
+  <h4>Result — SUGGESTION candidate</h4>
+  <pre><code data-language="typescript">enum Color { RED, GREEN, BLUE, YELLOW }
+</code></pre>
+</section>
+  <details class="evidence"><summary>Evidence (8)</summary><ul><li>one enum per side: Color</li><li>base constants in order: RED, GREEN</li><li>branch 1 adds BLUE</li><li>branch 2 adds YELLOW</li><li>merged order: base order, then branch 1, then branch 2 (both branches appended)</li><li>list style from branch 1: single line</li><li>every constant is a bare identifier; a valued or argument-carrying constant declines</li><li>the terminator after the last constant is untouched where it sits</li></ul></details>
+  <section class="code-panel git-panel">
+  <h4 class="git-head">
+    <span class="git-title">Classic git merge (textual three-way) — 1 conflict, exit 1 — git stops with markers</span>
+    <span class="git-modes" role="group" aria-label="Diff viewing mode">
+      <button type="button" class="git-mode" data-mode="markers" aria-pressed="false">markers</button>
+      <button type="button" class="git-mode" data-mode="unified" aria-pressed="false">unified</button>
+      <button type="button" class="git-mode" data-mode="side-by-side" aria-pressed="true">side-by-side</button>
+    </span>
+  </h4>
+  <pre data-git-mode="markers" hidden><code><span class="git-marker git-ours">&lt;&lt;&lt;&lt;&lt;&lt;&lt; ours (branch 1)</span>
+enum Color { RED, GREEN, BLUE }
+<span class="git-marker git-sep">=======</span>
+enum Color { RED, GREEN, YELLOW }
+<span class="git-marker git-theirs">&gt;&gt;&gt;&gt;&gt;&gt;&gt; theirs (branch 2)</span>
+</code></pre>
+  <div class="git-view" data-git-mode="unified" hidden><div class="diff-label">base → ours (branch 1)</div>
+<div class="diff-hunk">@@ from line 1 @@</div>
+<div class="diff-line diff-del">- enum Color { RED, GREEN }</div>
+<div class="diff-line diff-add">+ enum Color { RED, GREEN, BLUE }</div>
+<div class="diff-label">base → theirs (branch 2)</div>
+<div class="diff-hunk">@@ from line 1 @@</div>
+<div class="diff-line diff-del">- enum Color { RED, GREEN }</div>
+<div class="diff-line diff-add">+ enum Color { RED, GREEN, YELLOW }</div></div>
+  <div class="git-view" data-git-mode="side-by-side"><div class="sbs-head"><span>ours (branch 1)</span><span>theirs (branch 2)</span></div>
+<div class="sbs"><div class="sbs-cell diff-del">- enum Color { RED, GREEN, BLUE }</div><div class="sbs-cell diff-add">+ enum Color { RED, GREEN, YELLOW }</div></div></div>
+  
+</section>
+  <footer class="example-meta">
+    <span class="example-tags" title="mct003 addition: One side adds members, declarations or statements the other side does not carry.">tags: mct003 addition</span>
+    <span>Executed against the current resolver</span>
+    <span>Contract test: <code>test/mcc0034/typescript.test.js</code> — <cite>ENUM_CONSTANT_UNION per language: typescript</cite></span>
+  </footer>
+</article>
+</div>
+<div class="language-panel" role="tabpanel" id="panel-mcc0034-csharp"
+          aria-labelledby="tab-mcc0034-csharp" data-language-panel="csharp" hidden>
+<article class="example" id="enum-constants-csharp"
+  data-family="enum-constants" data-language="csharp"
+  data-code="mcc0034" data-tags="mct003">
+  <header class="example-header">
+    <div>
+      <p class="eyebrow">mcc0034 · Enum constants · C#</p>
+      <h2>Both branches add distinct enum constants</h2>
+    </div>
+    <div class="result-badges">
+      <span class="kind kind-suggestion">SUGGESTION</span>
+      <code class="strategy">ENUM_CONSTANT_UNION</code>
+      <a class="live-link" href="live/index.html?file=examples%2Fmcc0034%2Fcsharp%2Fexample.cs" target="_blank" rel="noopener"
+        aria-label="Open Both branches add distinct enum constants in the live review UI">Open live UI ↗</a>
+    </div>
+  </header>
+  <div class="explanation-grid">
+  <div class="explanation-col">
+    <p class="col-label">What the resolver proves</p>
+    <p class="explanation">The branches add constants to the one enum `Color`: branch 1 adds BLUE, branch 2 adds YELLOW. Merged the union in base order, then branch 1, then branch 2 (both branches appended), keeping branch 1&#39;s list style (single line) and leaving the terminator after the last constant untouched. The candidate is a suggestion because constant order can carry ordinal meaning.</p>
+    <p class="resolver-purpose"><strong>Resolver purpose — ENUM_CONSTANT_UNION.</strong> Unions the constants two branches added to one enum, keeping branch 1&#39;s list style and each name once.</p>
+  </div>
+  <div class="explanation-col git-fails-col">
+    <p class="col-label">How classic git fails here</p>
+    <p class="git-fails">Both branches add constants to the same enum: the list&#39;s tail is one region on both sides, so git flags it, and keeping one side&#39;s list silently drops the other side&#39;s constants. The Java and J# shape sharpens it - the `;` terminator rides the last entry, so every addition rewrites the line carrying it, and a single-line definition puts every addition on that same line. The added names are disjoint, so the union is unambiguous; a line-based reader cannot see disjointness, and the structural one composes them - branch 1&#39;s order, then branch 2&#39;s additions, each name once.</p>
+  </div>
+</div>
+  <div class="source-grid">
+    <section class="code-panel ">
+  <h4>Base</h4>
+  <pre><code data-language="csharp">enum Color { RED, GREEN }
+</code></pre>
+</section>
+    <section class="code-panel ours">
+  <h4>Ours</h4>
+  <pre><code data-language="csharp">enum Color { RED, GREEN, BLUE }
+</code></pre>
+</section>
+    <section class="code-panel theirs">
+  <h4>Theirs</h4>
+  <pre><code data-language="csharp">enum Color { RED, GREEN, YELLOW }
+</code></pre>
+</section>
+  </div>
+  <section class="code-panel result-panel">
+  <h4>Result — SUGGESTION candidate</h4>
+  <pre><code data-language="csharp">enum Color { RED, GREEN, BLUE, YELLOW }
+</code></pre>
+</section>
+  <details class="evidence"><summary>Evidence (8)</summary><ul><li>one enum per side: Color</li><li>base constants in order: RED, GREEN</li><li>branch 1 adds BLUE</li><li>branch 2 adds YELLOW</li><li>merged order: base order, then branch 1, then branch 2 (both branches appended)</li><li>list style from branch 1: single line</li><li>every constant is a bare identifier; a valued or argument-carrying constant declines</li><li>the terminator after the last constant is untouched where it sits</li></ul></details>
+  <section class="code-panel git-panel">
+  <h4 class="git-head">
+    <span class="git-title">Classic git merge (textual three-way) — 1 conflict, exit 1 — git stops with markers</span>
+    <span class="git-modes" role="group" aria-label="Diff viewing mode">
+      <button type="button" class="git-mode" data-mode="markers" aria-pressed="false">markers</button>
+      <button type="button" class="git-mode" data-mode="unified" aria-pressed="false">unified</button>
+      <button type="button" class="git-mode" data-mode="side-by-side" aria-pressed="true">side-by-side</button>
+    </span>
+  </h4>
+  <pre data-git-mode="markers" hidden><code><span class="git-marker git-ours">&lt;&lt;&lt;&lt;&lt;&lt;&lt; ours (branch 1)</span>
+enum Color { RED, GREEN, BLUE }
+<span class="git-marker git-sep">=======</span>
+enum Color { RED, GREEN, YELLOW }
+<span class="git-marker git-theirs">&gt;&gt;&gt;&gt;&gt;&gt;&gt; theirs (branch 2)</span>
+</code></pre>
+  <div class="git-view" data-git-mode="unified" hidden><div class="diff-label">base → ours (branch 1)</div>
+<div class="diff-hunk">@@ from line 1 @@</div>
+<div class="diff-line diff-del">- enum Color { RED, GREEN }</div>
+<div class="diff-line diff-add">+ enum Color { RED, GREEN, BLUE }</div>
+<div class="diff-label">base → theirs (branch 2)</div>
+<div class="diff-hunk">@@ from line 1 @@</div>
+<div class="diff-line diff-del">- enum Color { RED, GREEN }</div>
+<div class="diff-line diff-add">+ enum Color { RED, GREEN, YELLOW }</div></div>
+  <div class="git-view" data-git-mode="side-by-side"><div class="sbs-head"><span>ours (branch 1)</span><span>theirs (branch 2)</span></div>
+<div class="sbs"><div class="sbs-cell diff-del">- enum Color { RED, GREEN, BLUE }</div><div class="sbs-cell diff-add">+ enum Color { RED, GREEN, YELLOW }</div></div></div>
+  
+</section>
+  <footer class="example-meta">
+    <span class="example-tags" title="mct003 addition: One side adds members, declarations or statements the other side does not carry.">tags: mct003 addition</span>
+    <span>Executed against the current resolver</span>
+    <span>Contract test: <code>test/mcc0034/csharp.test.js</code> — <cite>ENUM_CONSTANT_UNION per language: csharp</cite></span>
+  </footer>
+</article>
+</div>
+<div class="language-panel" role="tabpanel" id="panel-mcc0034-zig"
+          aria-labelledby="tab-mcc0034-zig" data-language-panel="zig" hidden>
+<article class="example" id="enum-constants-zig"
+  data-family="enum-constants" data-language="zig"
+  data-code="mcc0034" data-tags="mct003">
+  <header class="example-header">
+    <div>
+      <p class="eyebrow">mcc0034 · Enum constants · Zig</p>
+      <h2>Both branches add distinct enum constants</h2>
+    </div>
+    <div class="result-badges">
+      <span class="kind kind-suggestion">SUGGESTION</span>
+      <code class="strategy">ENUM_CONSTANT_UNION</code>
+      <a class="live-link" href="live/index.html?file=examples%2Fmcc0034%2Fzig%2Fexample.zig" target="_blank" rel="noopener"
+        aria-label="Open Both branches add distinct enum constants in the live review UI">Open live UI ↗</a>
+    </div>
+  </header>
+  <div class="explanation-grid">
+  <div class="explanation-col">
+    <p class="col-label">What the resolver proves</p>
+    <p class="explanation">The branches add constants to the one enum `Color`: branch 1 adds blue, branch 2 adds yellow. Merged the union in base order, then branch 1, then branch 2 (both branches appended), keeping branch 1&#39;s list style (single line) and leaving the terminator after the last constant untouched. The candidate is a suggestion because constant order can carry ordinal meaning.</p>
+    <p class="resolver-purpose"><strong>Resolver purpose — ENUM_CONSTANT_UNION.</strong> Unions the constants two branches added to one enum, keeping branch 1&#39;s list style and each name once.</p>
+  </div>
+  <div class="explanation-col git-fails-col">
+    <p class="col-label">How classic git fails here</p>
+    <p class="git-fails">Both branches add constants to the same enum: the list&#39;s tail is one region on both sides, so git flags it, and keeping one side&#39;s list silently drops the other side&#39;s constants. The Java and J# shape sharpens it - the `;` terminator rides the last entry, so every addition rewrites the line carrying it, and a single-line definition puts every addition on that same line. The added names are disjoint, so the union is unambiguous; a line-based reader cannot see disjointness, and the structural one composes them - branch 1&#39;s order, then branch 2&#39;s additions, each name once.</p>
+  </div>
+</div>
+  <div class="source-grid">
+    <section class="code-panel ">
+  <h4>Base</h4>
+  <pre><code data-language="zig">const Color = enum { red, green };
+</code></pre>
+</section>
+    <section class="code-panel ours">
+  <h4>Ours</h4>
+  <pre><code data-language="zig">const Color = enum { red, green, blue };
+</code></pre>
+</section>
+    <section class="code-panel theirs">
+  <h4>Theirs</h4>
+  <pre><code data-language="zig">const Color = enum { red, green, yellow };
+</code></pre>
+</section>
+  </div>
+  <section class="code-panel result-panel">
+  <h4>Result — SUGGESTION candidate</h4>
+  <pre><code data-language="zig">const Color = enum { red, green, blue, yellow };
+</code></pre>
+</section>
+  <details class="evidence"><summary>Evidence (8)</summary><ul><li>one enum per side: Color</li><li>base constants in order: red, green</li><li>branch 1 adds blue</li><li>branch 2 adds yellow</li><li>merged order: base order, then branch 1, then branch 2 (both branches appended)</li><li>list style from branch 1: single line</li><li>every constant is a bare identifier; a valued or argument-carrying constant declines</li><li>the terminator after the last constant is untouched where it sits</li></ul></details>
+  <section class="code-panel git-panel">
+  <h4 class="git-head">
+    <span class="git-title">Classic git merge (textual three-way) — 1 conflict, exit 1 — git stops with markers</span>
+    <span class="git-modes" role="group" aria-label="Diff viewing mode">
+      <button type="button" class="git-mode" data-mode="markers" aria-pressed="false">markers</button>
+      <button type="button" class="git-mode" data-mode="unified" aria-pressed="false">unified</button>
+      <button type="button" class="git-mode" data-mode="side-by-side" aria-pressed="true">side-by-side</button>
+    </span>
+  </h4>
+  <pre data-git-mode="markers" hidden><code><span class="git-marker git-ours">&lt;&lt;&lt;&lt;&lt;&lt;&lt; ours (branch 1)</span>
+const Color = enum { red, green, blue };
+<span class="git-marker git-sep">=======</span>
+const Color = enum { red, green, yellow };
+<span class="git-marker git-theirs">&gt;&gt;&gt;&gt;&gt;&gt;&gt; theirs (branch 2)</span>
+</code></pre>
+  <div class="git-view" data-git-mode="unified" hidden><div class="diff-label">base → ours (branch 1)</div>
+<div class="diff-hunk">@@ from line 1 @@</div>
+<div class="diff-line diff-del">- const Color = enum { red, green };</div>
+<div class="diff-line diff-add">+ const Color = enum { red, green, blue };</div>
+<div class="diff-label">base → theirs (branch 2)</div>
+<div class="diff-hunk">@@ from line 1 @@</div>
+<div class="diff-line diff-del">- const Color = enum { red, green };</div>
+<div class="diff-line diff-add">+ const Color = enum { red, green, yellow };</div></div>
+  <div class="git-view" data-git-mode="side-by-side"><div class="sbs-head"><span>ours (branch 1)</span><span>theirs (branch 2)</span></div>
+<div class="sbs"><div class="sbs-cell diff-del">- const Color = enum { red, green, blue };</div><div class="sbs-cell diff-add">+ const Color = enum { red, green, yellow };</div></div></div>
+  
+</section>
+  <footer class="example-meta">
+    <span class="example-tags" title="mct003 addition: One side adds members, declarations or statements the other side does not carry.">tags: mct003 addition</span>
+    <span>Executed against the current resolver</span>
+    <span>Contract test: <code>test/mcc0034/zig.test.js</code> — <cite>ENUM_CONSTANT_UNION per language: zig</cite></span>
+  </footer>
+</article>
+</div>
+<div class="language-panel" role="tabpanel" id="panel-mcc0034-c3"
+          aria-labelledby="tab-mcc0034-c3" data-language-panel="c3" hidden>
+<article class="example" id="enum-constants-c3"
+  data-family="enum-constants" data-language="c3"
+  data-code="mcc0034" data-tags="mct003">
+  <header class="example-header">
+    <div>
+      <p class="eyebrow">mcc0034 · Enum constants · C3</p>
+      <h2>Both branches add distinct enum constants</h2>
+    </div>
+    <div class="result-badges">
+      <span class="kind kind-suggestion">SUGGESTION</span>
+      <code class="strategy">ENUM_CONSTANT_UNION</code>
+      <a class="live-link" href="live/index.html?file=examples%2Fmcc0034%2Fc3%2Fexample.c3" target="_blank" rel="noopener"
+        aria-label="Open Both branches add distinct enum constants in the live review UI">Open live UI ↗</a>
+    </div>
+  </header>
+  <div class="explanation-grid">
+  <div class="explanation-col">
+    <p class="col-label">What the resolver proves</p>
+    <p class="explanation">The branches add constants to the one enum `Color`: branch 1 adds BLUE, branch 2 adds YELLOW. Merged the union in base order, then branch 1, then branch 2 (both branches appended), keeping branch 1&#39;s list style (single line) and leaving the terminator after the last constant untouched. The candidate is a suggestion because constant order can carry ordinal meaning.</p>
+    <p class="resolver-purpose"><strong>Resolver purpose — ENUM_CONSTANT_UNION.</strong> Unions the constants two branches added to one enum, keeping branch 1&#39;s list style and each name once.</p>
+  </div>
+  <div class="explanation-col git-fails-col">
+    <p class="col-label">How classic git fails here</p>
+    <p class="git-fails">Both branches add constants to the same enum: the list&#39;s tail is one region on both sides, so git flags it, and keeping one side&#39;s list silently drops the other side&#39;s constants. The Java and J# shape sharpens it - the `;` terminator rides the last entry, so every addition rewrites the line carrying it, and a single-line definition puts every addition on that same line. The added names are disjoint, so the union is unambiguous; a line-based reader cannot see disjointness, and the structural one composes them - branch 1&#39;s order, then branch 2&#39;s additions, each name once.</p>
+  </div>
+</div>
+  <div class="source-grid">
+    <section class="code-panel ">
+  <h4>Base</h4>
+  <pre><code data-language="c3">module demo;
+enum Color { RED, GREEN }
+</code></pre>
+</section>
+    <section class="code-panel ours">
+  <h4>Ours</h4>
+  <pre><code data-language="c3">module demo;
+enum Color { RED, GREEN, BLUE }
+</code></pre>
+</section>
+    <section class="code-panel theirs">
+  <h4>Theirs</h4>
+  <pre><code data-language="c3">module demo;
+enum Color { RED, GREEN, YELLOW }
+</code></pre>
+</section>
+  </div>
+  <section class="code-panel result-panel">
+  <h4>Result — SUGGESTION candidate</h4>
+  <pre><code data-language="c3">module demo;
+enum Color { RED, GREEN, BLUE, YELLOW }
+</code></pre>
+</section>
+  <details class="evidence"><summary>Evidence (8)</summary><ul><li>one enum per side: Color</li><li>base constants in order: RED, GREEN</li><li>branch 1 adds BLUE</li><li>branch 2 adds YELLOW</li><li>merged order: base order, then branch 1, then branch 2 (both branches appended)</li><li>list style from branch 1: single line</li><li>every constant is a bare identifier; a valued or argument-carrying constant declines</li><li>the terminator after the last constant is untouched where it sits</li></ul></details>
+  <section class="code-panel git-panel">
+  <h4 class="git-head">
+    <span class="git-title">Classic git merge (textual three-way) — 1 conflict, exit 1 — git stops with markers</span>
+    <span class="git-modes" role="group" aria-label="Diff viewing mode">
+      <button type="button" class="git-mode" data-mode="markers" aria-pressed="false">markers</button>
+      <button type="button" class="git-mode" data-mode="unified" aria-pressed="false">unified</button>
+      <button type="button" class="git-mode" data-mode="side-by-side" aria-pressed="true">side-by-side</button>
+    </span>
+  </h4>
+  <pre data-git-mode="markers" hidden><code>module demo;
+<span class="git-marker git-ours">&lt;&lt;&lt;&lt;&lt;&lt;&lt; ours (branch 1)</span>
+enum Color { RED, GREEN, BLUE }
+<span class="git-marker git-sep">=======</span>
+enum Color { RED, GREEN, YELLOW }
+<span class="git-marker git-theirs">&gt;&gt;&gt;&gt;&gt;&gt;&gt; theirs (branch 2)</span>
+</code></pre>
+  <div class="git-view" data-git-mode="unified" hidden><div class="diff-label">base → ours (branch 1)</div>
+<div class="diff-hunk">@@ from line 1 @@</div>
+<div class="diff-line diff-ctx">  module demo;</div>
+<div class="diff-line diff-del">- enum Color { RED, GREEN }</div>
+<div class="diff-line diff-add">+ enum Color { RED, GREEN, BLUE }</div>
+<div class="diff-label">base → theirs (branch 2)</div>
+<div class="diff-hunk">@@ from line 1 @@</div>
+<div class="diff-line diff-ctx">  module demo;</div>
+<div class="diff-line diff-del">- enum Color { RED, GREEN }</div>
+<div class="diff-line diff-add">+ enum Color { RED, GREEN, YELLOW }</div></div>
+  <div class="git-view" data-git-mode="side-by-side"><div class="sbs-head"><span>ours (branch 1)</span><span>theirs (branch 2)</span></div>
+<div class="sbs"><div class="sbs-cell">module demo;</div><div class="sbs-cell">module demo;</div>
+<div class="sbs-cell diff-del">- enum Color { RED, GREEN, BLUE }</div><div class="sbs-cell diff-add">+ enum Color { RED, GREEN, YELLOW }</div></div></div>
+  
+</section>
+  <footer class="example-meta">
+    <span class="example-tags" title="mct003 addition: One side adds members, declarations or statements the other side does not carry.">tags: mct003 addition</span>
+    <span>Executed against the current resolver</span>
+    <span>Contract test: <code>test/mcc0034/c3.test.js</code> — <cite>ENUM_CONSTANT_UNION per language: c3</cite></span>
+  </footer>
+</article>
+</div>
+</section>
 <section class="scenario-section" hidden id="scenario-mcc0003" data-code="mcc0003" data-outcome="human"
   aria-labelledby="scenario-mcc0003-title">
   <header class="family-header">
@@ -22336,11 +22945,27 @@ mct011 research-gap: A known resolver gap kept as an executable example of the b
 <section class="intro-page" hidden id="intro-page-view">
   <p class="eyebrow">merge-syntax / generated documentation</p>
   <h1>Going beyond git merge and simple text: <span class="accent">structure</span> resolves more.</h1>
-  <p>This tool started out of frustration. Adding imports on both sides of a merge made git
-  conflict, even though the Java answer is trivial: just use both imports, and when both sides
-  added the same import, keep it once. Classic git merges simple text, line by line, and stops
-  at the first disagreement; going beyond git merge and simple text, this resolver reads the
-  syntax tree, so changes that do not actually touch each other compose instead of colliding.</p>
+  <div class="explanation-grid intro-cols">
+    <div class="explanation-col">
+      <p class="col-label">Why this exists</p>
+      <p class="intro-col-text">This tool started out of frustration. Adding imports on both sides of a merge made git
+      conflict, even though the Java answer is trivial: just use both imports, and when both sides
+      added the same import, keep it once. Classic git merges simple text, line by line, and stops
+      at the first disagreement; going beyond git merge and simple text, this resolver reads the
+      syntax tree, so changes that do not actually touch each other compose instead of colliding.</p>
+    </div>
+    <div class="explanation-col">
+      <p class="col-label">Where the effort goes</p>
+      <p class="intro-col-text">The main effort pushes structural resolution to its limit, using only the syntax
+      parser: no compiler and no type model, just the tree of the code. Only after that limit is
+      reached does the work step further and consult a compiler too, and that step exists today
+      for Java alone, in the compiler-backed add-on module.</p>
+      <p class="intro-col-text">AI assistance for the resolution is only last resort, as goal is to expand number
+      of cases where git merge fails, but this tool resolves or helps resolve. AI can be used to produce synthetic 
+      script-resolvable conflicts based on real code from this tool itself if example is seen as solvable but not 
+      handled yet, so such shared example can serve testing and discussion without giving out private code.</p>
+    </div>
+  </div>
   <section class="intro-demo" id="intro-demo">
   <p class="eyebrow">mcc0017 · Imports · Java</p>
   <h3>Git fails here. The resolver fixes it.</h3>
@@ -22402,8 +23027,9 @@ class A {}
   <p>Each card is generated by running the current compiler-free resolver against the
   same input fixture used by its contract test. The outcome badge, strategy, explanation,
   evidence, and candidate text below are actual result fields, not hand-written claims.</p>
-  <p>The left menu lists one entry per merge scenario, its mcc code beside the title, grouped by
-  what the resolver decided: Auto-merged where the merge is proven, Suggested merge where a
+  <p>The left menu lists one entry per merge scenario, its mcc code floating in the row's
+  bottom-right corner, grouped by what the resolver decided: Auto-merged where the merge is
+  proven, Suggested merge where a
   candidate awaits a human, and Left to a human where no rule claims it. Picking an entry shows
   only that merge on the right, with a tab per language it exists in. The default-language
   setting lives behind the floating ⚙ icon on every page, saved in this browser with
@@ -22411,7 +23037,7 @@ class A {}
   <p>Every card also has an <strong>Open live UI</strong> button. It opens that exact example in
   the real review app's jsx6 three-pane interface, in an explicitly read-only example mode so
   nothing can be accepted or exported as a Java add-on decision.</p>
-  <p class="byline">207 executed examples · 33 merge scenarios · 3 outcome groups · 8 languages · regenerated by <code>bun run docs:build</code></p>
+  <p class="byline">213 executed examples · 34 merge scenarios · 3 outcome groups · 8 languages · regenerated by <code>bun run docs:build</code></p>
 </section>
     </main>
   </div>
@@ -22556,6 +23182,7 @@ function viewFromHash() {
   return location.hash === '#intro' ? { kind: 'intro' } : null
 }
 function followHash() {
+  setMenuOpen(false)
   const scenario = scenarioFromHash()
   if (scenario) return selectScenario(scenario.code, { language: scenario.language, hash: false })
   if (viewFromHash()) return showIntroPage({ hash: false })
@@ -22564,20 +23191,43 @@ function followHash() {
 window.addEventListener('hashchange', followHash)
 window.addEventListener('popstate', followHash)
 
+// The mobile menu: on small screens the rail rides a hamburger — a drawer over a dimmed
+// backdrop — and closes itself once the reader has picked, so a phone lands on the card it
+// chose. On desktop the same calls are no-ops: the drawer classes mean nothing there.
+const burger = document.getElementById('menu-burger')
+const menuBackdrop = document.getElementById('menu-backdrop')
+const menuRail = document.getElementById('site-menu')
+function setMenuOpen(open) {
+  menuRail.classList.toggle('open', open)
+  menuBackdrop.classList.toggle('open', open)
+  burger.setAttribute('aria-expanded', String(open))
+}
+burger.addEventListener('click', () => setMenuOpen(!menuRail.classList.contains('open')))
+menuBackdrop.addEventListener('click', () => setMenuOpen(false))
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') setMenuOpen(false)
+})
+
 // The left menu wires to the scenario selection: one row per mcc code picks its scenario and
-// scrolls to its card. The outcome group heads are labels, not links — a scenario has exactly
-// one menu link on the page, so no merge is reachable through two places.
+// scrolls to its card, and closes the mobile drawer on the way. The outcome group heads are
+// labels, not links — a scenario has exactly one menu link on the page, so no merge is
+// reachable through two places.
 for (const group of menuGroups) {
   for (const row of group.querySelectorAll('.menu-example')) {
-    row.addEventListener('click', () =>
-      selectScenario(row.dataset.code, { scrollTo: row.dataset.target }))
+    row.addEventListener('click', () => {
+      selectScenario(row.dataset.code, { scrollTo: row.dataset.target })
+      setMenuOpen(false)
+    })
   }
 }
 
 // The top-level intro item and the floating default-language icon: the icon opens its popover
 // with the chooser — the same home on every page, the intro included — and any selection
 // closes it.
-menuIntroPage.addEventListener('click', () => showIntroPage())
+menuIntroPage.addEventListener('click', () => {
+  showIntroPage()
+  setMenuOpen(false)
+})
 floatMenu.addEventListener('click', () => {
   const open = floatPopover.hidden
   floatPopover.hidden = !open

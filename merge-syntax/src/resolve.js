@@ -14,6 +14,7 @@ import {
 import { resolveImports } from './resolvers/imports.js'
 import { resolveKeyedEntries } from './resolvers/keyed.js'
 import { resolveGrammarFields } from './resolvers/fields.js'
+import { resolveEnumConstants } from './resolvers/enum-constants.js'
 
 const COMPILER_FREE_SCOPE_NOTE = ' NO_COMPILER_FREE_RULE is scoped to this compiler-free engine: '
   + 'it does not mean no solver exists. The Java add-on module (merge-syntax/java) has '
@@ -163,6 +164,36 @@ export async function resolveMerge({ language, base, ours, theirs }) {
 
   const incoming = resolveIncomingOnFormattingOnly(context)
   if (incoming) return { language, ...incoming }
+
+  // Enum constants: one enum's constant list, the branches adding distinct bare constants. This
+  // rule runs BEFORE additive declarations on purpose: both branches adding the SAME constant is
+  // a clean union here, while ADDITIVE_DECLARATIONS would call it a review; and the comma that
+  // introduces an added constant is not a whole declaration unit, so additive declines these
+  // shapes anyway — this is the rule that claims them.
+  const enums = resolveEnumConstants(context)
+  if (enums) {
+    if (!['AUTO', 'SUGGESTION'].includes(enums.result.kind) || enums.expectedTokens === null) {
+      return { language, ...enums.result }
+    }
+    const parsed = await parseDocument(language, enums.result.text)
+    const diagnostics = []
+    if (!parsed.ok) {
+      diagnostics.push(...parsed.errors.map((error) => `${error.type} at ${error.startIndex}`))
+    }
+    if (!sameArray(tokenTexts(parsed.tokens), enums.expectedTokens)) {
+      diagnostics.push('verification: enum-constant merge does not preserve the expected token sequence')
+    }
+    if (diagnostics.length) {
+      return {
+        language,
+        ...failure('REVIEW', 'VERIFICATION_FAILED',
+          'An enum-constant merge candidate was produced, then rejected by the syntax re-parse verification.',
+          enums.result.evidence,
+          diagnostics),
+      }
+    }
+    return { language, ...enums.result }
+  }
 
   const additive = resolveAdditiveDeclarations(context)
   if (additive) {

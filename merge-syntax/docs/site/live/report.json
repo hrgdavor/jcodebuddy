@@ -5,20 +5,20 @@
   "description": "Read-only examples. Every result is produced by resolveMerge; no Java add-on run is claimed.",
   "docsHref": "../index.html",
   "summary": {
-    "files": 207,
+    "files": 213,
     "cleanFiles": 0,
-    "conflicts": 207,
+    "conflicts": 213,
     "autoResolutions": 74,
     "applicableResolutions": 74,
     "reviewResolutions": 27,
     "manualResolutions": 57,
-    "suggestionResolutions": 41,
+    "suggestionResolutions": 47,
     "unsupportedResolutions": 8,
     "replayedDecisions": 0,
     "unappliedReplays": 0,
     "leftoverBlocks": 0,
     "autoMergeGuardViolations": 0,
-    "attentionFiles": 133,
+    "attentionFiles": 139,
     "dryRun": true,
     "fullyResolved": false
   },
@@ -16269,6 +16269,546 @@
             "branch 1 has the same leaf tokens and syntax-tree shape as base",
             "only whitespace differs between base and branch 1",
             "branch 2 therefore applies to the same code with no competing semantic edit"
+          ],
+          "diagnostics": []
+        }
+      ]
+    },
+    {
+      "filePath": "examples/mcc0034/java/example.java",
+      "docsAnchor": "enum-constants-java",
+      "mergeCode": "mcc0034",
+      "mergeTags": [
+        "mct003"
+      ],
+      "branchName": "merge-syntax-examples",
+      "clean": false,
+      "leftoverBlocks": [],
+      "whitespacePolicy": "PRESERVE",
+      "summary": "examples/mcc0034/java/example.java: SUGGESTION / ENUM_CONSTANT_UNION",
+      "sources": {
+        "base": "enum Color {\n  RED,\n  GREEN;\n}\n",
+        "ours": "enum Color {\n  RED,\n  GREEN,\n  BLUE;\n}\n",
+        "theirs": "enum Color {\n  RED,\n  GREEN,\n  YELLOW;\n}\n"
+      },
+      "changes": [],
+      "autoMergeGuard": {
+        "checked": false,
+        "violations": []
+      },
+      "conflicts": [
+        {
+          "type": "ENUM_CONSTANT_UNION",
+          "description": "The branches add constants to the one enum `Color`: branch 1 adds BLUE, branch 2 adds YELLOW. Merged the union in base order, then branch 1, then branch 2 (both branches appended), keeping branch 1's list style (one constant per line) and leaving the terminator after the last constant untouched. The candidate is a suggestion because constant order can carry ordinal meaning.",
+          "shape": "CONFLICT",
+          "region": {
+            "startLine": 1,
+            "endLine": 5
+          },
+          "signature": "merge-syntax-example-v1:enum-constants-java",
+          "sides": {
+            "base": "enum Color {\n  RED,\n  GREEN;\n}\n",
+            "branch1": "enum Color {\n  RED,\n  GREEN,\n  BLUE;\n}\n",
+            "branch2": "enum Color {\n  RED,\n  GREEN,\n  YELLOW;\n}\n"
+          },
+          "handling": "CONFLICT"
+        }
+      ],
+      "resolutions": [
+        {
+          "conflictIndex": 0,
+          "conflictSignature": "merge-syntax-example-v1:enum-constants-java",
+          "type": "ENUM_CONSTANT_UNION",
+          "kind": "SUGGESTION",
+          "strategy": "ENUM_CONSTANT_UNION",
+          "language": "java",
+          "analysisLevel": "SYNTAX_TREE",
+          "region": {
+            "startLine": 1,
+            "endLine": 5
+          },
+          "independentlyApplicable": false,
+          "sticky": false,
+          "explanation": "The branches add constants to the one enum `Color`: branch 1 adds BLUE, branch 2 adds YELLOW. Merged the union in base order, then branch 1, then branch 2 (both branches appended), keeping branch 1's list style (one constant per line) and leaving the terminator after the last constant untouched. The candidate is a suggestion because constant order can carry ordinal meaning.",
+          "warnings": [],
+          "resolvedCode": "",
+          "signature": "merge-syntax-example-v1:enum-constants-java",
+          "sides": {
+            "base": "enum Color {\n  RED,\n  GREEN;\n}\n",
+            "branch1": "enum Color {\n  RED,\n  GREEN,\n  BLUE;\n}\n",
+            "branch2": "enum Color {\n  RED,\n  GREEN,\n  YELLOW;\n}\n"
+          },
+          "whitespacePolicy": "PRESERVE",
+          "suggestion": {
+            "code": "enum Color {\n  RED,\n  GREEN,\n  BLUE,\n  YELLOW;\n}\n",
+            "explanation": "The branches add constants to the one enum `Color`: branch 1 adds BLUE, branch 2 adds YELLOW. Merged the union in base order, then branch 1, then branch 2 (both branches appended), keeping branch 1's list style (one constant per line) and leaving the terminator after the last constant untouched. The candidate is a suggestion because constant order can carry ordinal meaning.",
+            "provenance": "merge-syntax",
+            "confidence": "PLAUSIBLE",
+            "analysisLevel": "SYNTAX_TREE",
+            "verification": "NOT_RUN",
+            "verificationDetail": "merge-syntax is compiler-free; its kind is SUGGESTION"
+          },
+          "suggestions": [],
+          "fixPaths": [],
+          "evidence": [
+            "one enum per side: Color",
+            "base constants in order: RED, GREEN",
+            "branch 1 adds BLUE",
+            "branch 2 adds YELLOW",
+            "merged order: base order, then branch 1, then branch 2 (both branches appended)",
+            "list style from branch 1: one constant per line",
+            "every constant is a bare identifier; a valued or argument-carrying constant declines",
+            "the terminator after the last constant is untouched where it sits"
+          ],
+          "diagnostics": []
+        }
+      ]
+    },
+    {
+      "filePath": "examples/mcc0034/jsharp/example.jsl",
+      "docsAnchor": "enum-constants-jsharp",
+      "mergeCode": "mcc0034",
+      "mergeTags": [
+        "mct003"
+      ],
+      "branchName": "merge-syntax-examples",
+      "clean": false,
+      "leftoverBlocks": [],
+      "whitespacePolicy": "PRESERVE",
+      "summary": "examples/mcc0034/jsharp/example.jsl: SUGGESTION / ENUM_CONSTANT_UNION",
+      "sources": {
+        "base": "enum Color {\n  RED,\n  GREEN;\n}\n",
+        "ours": "enum Color {\n  RED,\n  GREEN,\n  BLUE;\n}\n",
+        "theirs": "enum Color {\n  RED,\n  GREEN,\n  YELLOW;\n}\n"
+      },
+      "changes": [],
+      "autoMergeGuard": {
+        "checked": false,
+        "violations": []
+      },
+      "conflicts": [
+        {
+          "type": "ENUM_CONSTANT_UNION",
+          "description": "The branches add constants to the one enum `Color`: branch 1 adds BLUE, branch 2 adds YELLOW. Merged the union in base order, then branch 1, then branch 2 (both branches appended), keeping branch 1's list style (one constant per line) and leaving the terminator after the last constant untouched. The candidate is a suggestion because constant order can carry ordinal meaning.",
+          "shape": "CONFLICT",
+          "region": {
+            "startLine": 1,
+            "endLine": 5
+          },
+          "signature": "merge-syntax-example-v1:enum-constants-jsharp",
+          "sides": {
+            "base": "enum Color {\n  RED,\n  GREEN;\n}\n",
+            "branch1": "enum Color {\n  RED,\n  GREEN,\n  BLUE;\n}\n",
+            "branch2": "enum Color {\n  RED,\n  GREEN,\n  YELLOW;\n}\n"
+          },
+          "handling": "CONFLICT"
+        }
+      ],
+      "resolutions": [
+        {
+          "conflictIndex": 0,
+          "conflictSignature": "merge-syntax-example-v1:enum-constants-jsharp",
+          "type": "ENUM_CONSTANT_UNION",
+          "kind": "SUGGESTION",
+          "strategy": "ENUM_CONSTANT_UNION",
+          "language": "jsharp",
+          "analysisLevel": "SYNTAX_TREE",
+          "region": {
+            "startLine": 1,
+            "endLine": 5
+          },
+          "independentlyApplicable": false,
+          "sticky": false,
+          "explanation": "The branches add constants to the one enum `Color`: branch 1 adds BLUE, branch 2 adds YELLOW. Merged the union in base order, then branch 1, then branch 2 (both branches appended), keeping branch 1's list style (one constant per line) and leaving the terminator after the last constant untouched. The candidate is a suggestion because constant order can carry ordinal meaning.",
+          "warnings": [],
+          "resolvedCode": "",
+          "signature": "merge-syntax-example-v1:enum-constants-jsharp",
+          "sides": {
+            "base": "enum Color {\n  RED,\n  GREEN;\n}\n",
+            "branch1": "enum Color {\n  RED,\n  GREEN,\n  BLUE;\n}\n",
+            "branch2": "enum Color {\n  RED,\n  GREEN,\n  YELLOW;\n}\n"
+          },
+          "whitespacePolicy": "PRESERVE",
+          "suggestion": {
+            "code": "enum Color {\n  RED,\n  GREEN,\n  BLUE,\n  YELLOW;\n}\n",
+            "explanation": "The branches add constants to the one enum `Color`: branch 1 adds BLUE, branch 2 adds YELLOW. Merged the union in base order, then branch 1, then branch 2 (both branches appended), keeping branch 1's list style (one constant per line) and leaving the terminator after the last constant untouched. The candidate is a suggestion because constant order can carry ordinal meaning.",
+            "provenance": "merge-syntax",
+            "confidence": "PLAUSIBLE",
+            "analysisLevel": "SYNTAX_TREE",
+            "verification": "NOT_RUN",
+            "verificationDetail": "merge-syntax is compiler-free; its kind is SUGGESTION"
+          },
+          "suggestions": [],
+          "fixPaths": [],
+          "evidence": [
+            "one enum per side: Color",
+            "base constants in order: RED, GREEN",
+            "branch 1 adds BLUE",
+            "branch 2 adds YELLOW",
+            "merged order: base order, then branch 1, then branch 2 (both branches appended)",
+            "list style from branch 1: one constant per line",
+            "every constant is a bare identifier; a valued or argument-carrying constant declines",
+            "the terminator after the last constant is untouched where it sits"
+          ],
+          "diagnostics": []
+        }
+      ]
+    },
+    {
+      "filePath": "examples/mcc0034/typescript/example.ts",
+      "docsAnchor": "enum-constants-typescript",
+      "mergeCode": "mcc0034",
+      "mergeTags": [
+        "mct003"
+      ],
+      "branchName": "merge-syntax-examples",
+      "clean": false,
+      "leftoverBlocks": [],
+      "whitespacePolicy": "PRESERVE",
+      "summary": "examples/mcc0034/typescript/example.ts: SUGGESTION / ENUM_CONSTANT_UNION",
+      "sources": {
+        "base": "enum Color { RED, GREEN }\n",
+        "ours": "enum Color { RED, GREEN, BLUE }\n",
+        "theirs": "enum Color { RED, GREEN, YELLOW }\n"
+      },
+      "changes": [],
+      "autoMergeGuard": {
+        "checked": false,
+        "violations": []
+      },
+      "conflicts": [
+        {
+          "type": "ENUM_CONSTANT_UNION",
+          "description": "The branches add constants to the one enum `Color`: branch 1 adds BLUE, branch 2 adds YELLOW. Merged the union in base order, then branch 1, then branch 2 (both branches appended), keeping branch 1's list style (single line) and leaving the terminator after the last constant untouched. The candidate is a suggestion because constant order can carry ordinal meaning.",
+          "shape": "CONFLICT",
+          "region": {
+            "startLine": 1,
+            "endLine": 1
+          },
+          "signature": "merge-syntax-example-v1:enum-constants-typescript",
+          "sides": {
+            "base": "enum Color { RED, GREEN }\n",
+            "branch1": "enum Color { RED, GREEN, BLUE }\n",
+            "branch2": "enum Color { RED, GREEN, YELLOW }\n"
+          },
+          "handling": "CONFLICT"
+        }
+      ],
+      "resolutions": [
+        {
+          "conflictIndex": 0,
+          "conflictSignature": "merge-syntax-example-v1:enum-constants-typescript",
+          "type": "ENUM_CONSTANT_UNION",
+          "kind": "SUGGESTION",
+          "strategy": "ENUM_CONSTANT_UNION",
+          "language": "typescript",
+          "analysisLevel": "SYNTAX_TREE",
+          "region": {
+            "startLine": 1,
+            "endLine": 1
+          },
+          "independentlyApplicable": false,
+          "sticky": false,
+          "explanation": "The branches add constants to the one enum `Color`: branch 1 adds BLUE, branch 2 adds YELLOW. Merged the union in base order, then branch 1, then branch 2 (both branches appended), keeping branch 1's list style (single line) and leaving the terminator after the last constant untouched. The candidate is a suggestion because constant order can carry ordinal meaning.",
+          "warnings": [],
+          "resolvedCode": "",
+          "signature": "merge-syntax-example-v1:enum-constants-typescript",
+          "sides": {
+            "base": "enum Color { RED, GREEN }\n",
+            "branch1": "enum Color { RED, GREEN, BLUE }\n",
+            "branch2": "enum Color { RED, GREEN, YELLOW }\n"
+          },
+          "whitespacePolicy": "PRESERVE",
+          "suggestion": {
+            "code": "enum Color { RED, GREEN, BLUE, YELLOW }\n",
+            "explanation": "The branches add constants to the one enum `Color`: branch 1 adds BLUE, branch 2 adds YELLOW. Merged the union in base order, then branch 1, then branch 2 (both branches appended), keeping branch 1's list style (single line) and leaving the terminator after the last constant untouched. The candidate is a suggestion because constant order can carry ordinal meaning.",
+            "provenance": "merge-syntax",
+            "confidence": "PLAUSIBLE",
+            "analysisLevel": "SYNTAX_TREE",
+            "verification": "NOT_RUN",
+            "verificationDetail": "merge-syntax is compiler-free; its kind is SUGGESTION"
+          },
+          "suggestions": [],
+          "fixPaths": [],
+          "evidence": [
+            "one enum per side: Color",
+            "base constants in order: RED, GREEN",
+            "branch 1 adds BLUE",
+            "branch 2 adds YELLOW",
+            "merged order: base order, then branch 1, then branch 2 (both branches appended)",
+            "list style from branch 1: single line",
+            "every constant is a bare identifier; a valued or argument-carrying constant declines",
+            "the terminator after the last constant is untouched where it sits"
+          ],
+          "diagnostics": []
+        }
+      ]
+    },
+    {
+      "filePath": "examples/mcc0034/csharp/example.cs",
+      "docsAnchor": "enum-constants-csharp",
+      "mergeCode": "mcc0034",
+      "mergeTags": [
+        "mct003"
+      ],
+      "branchName": "merge-syntax-examples",
+      "clean": false,
+      "leftoverBlocks": [],
+      "whitespacePolicy": "PRESERVE",
+      "summary": "examples/mcc0034/csharp/example.cs: SUGGESTION / ENUM_CONSTANT_UNION",
+      "sources": {
+        "base": "enum Color { RED, GREEN }\n",
+        "ours": "enum Color { RED, GREEN, BLUE }\n",
+        "theirs": "enum Color { RED, GREEN, YELLOW }\n"
+      },
+      "changes": [],
+      "autoMergeGuard": {
+        "checked": false,
+        "violations": []
+      },
+      "conflicts": [
+        {
+          "type": "ENUM_CONSTANT_UNION",
+          "description": "The branches add constants to the one enum `Color`: branch 1 adds BLUE, branch 2 adds YELLOW. Merged the union in base order, then branch 1, then branch 2 (both branches appended), keeping branch 1's list style (single line) and leaving the terminator after the last constant untouched. The candidate is a suggestion because constant order can carry ordinal meaning.",
+          "shape": "CONFLICT",
+          "region": {
+            "startLine": 1,
+            "endLine": 1
+          },
+          "signature": "merge-syntax-example-v1:enum-constants-csharp",
+          "sides": {
+            "base": "enum Color { RED, GREEN }\n",
+            "branch1": "enum Color { RED, GREEN, BLUE }\n",
+            "branch2": "enum Color { RED, GREEN, YELLOW }\n"
+          },
+          "handling": "CONFLICT"
+        }
+      ],
+      "resolutions": [
+        {
+          "conflictIndex": 0,
+          "conflictSignature": "merge-syntax-example-v1:enum-constants-csharp",
+          "type": "ENUM_CONSTANT_UNION",
+          "kind": "SUGGESTION",
+          "strategy": "ENUM_CONSTANT_UNION",
+          "language": "csharp",
+          "analysisLevel": "SYNTAX_TREE",
+          "region": {
+            "startLine": 1,
+            "endLine": 1
+          },
+          "independentlyApplicable": false,
+          "sticky": false,
+          "explanation": "The branches add constants to the one enum `Color`: branch 1 adds BLUE, branch 2 adds YELLOW. Merged the union in base order, then branch 1, then branch 2 (both branches appended), keeping branch 1's list style (single line) and leaving the terminator after the last constant untouched. The candidate is a suggestion because constant order can carry ordinal meaning.",
+          "warnings": [],
+          "resolvedCode": "",
+          "signature": "merge-syntax-example-v1:enum-constants-csharp",
+          "sides": {
+            "base": "enum Color { RED, GREEN }\n",
+            "branch1": "enum Color { RED, GREEN, BLUE }\n",
+            "branch2": "enum Color { RED, GREEN, YELLOW }\n"
+          },
+          "whitespacePolicy": "PRESERVE",
+          "suggestion": {
+            "code": "enum Color { RED, GREEN, BLUE, YELLOW }\n",
+            "explanation": "The branches add constants to the one enum `Color`: branch 1 adds BLUE, branch 2 adds YELLOW. Merged the union in base order, then branch 1, then branch 2 (both branches appended), keeping branch 1's list style (single line) and leaving the terminator after the last constant untouched. The candidate is a suggestion because constant order can carry ordinal meaning.",
+            "provenance": "merge-syntax",
+            "confidence": "PLAUSIBLE",
+            "analysisLevel": "SYNTAX_TREE",
+            "verification": "NOT_RUN",
+            "verificationDetail": "merge-syntax is compiler-free; its kind is SUGGESTION"
+          },
+          "suggestions": [],
+          "fixPaths": [],
+          "evidence": [
+            "one enum per side: Color",
+            "base constants in order: RED, GREEN",
+            "branch 1 adds BLUE",
+            "branch 2 adds YELLOW",
+            "merged order: base order, then branch 1, then branch 2 (both branches appended)",
+            "list style from branch 1: single line",
+            "every constant is a bare identifier; a valued or argument-carrying constant declines",
+            "the terminator after the last constant is untouched where it sits"
+          ],
+          "diagnostics": []
+        }
+      ]
+    },
+    {
+      "filePath": "examples/mcc0034/zig/example.zig",
+      "docsAnchor": "enum-constants-zig",
+      "mergeCode": "mcc0034",
+      "mergeTags": [
+        "mct003"
+      ],
+      "branchName": "merge-syntax-examples",
+      "clean": false,
+      "leftoverBlocks": [],
+      "whitespacePolicy": "PRESERVE",
+      "summary": "examples/mcc0034/zig/example.zig: SUGGESTION / ENUM_CONSTANT_UNION",
+      "sources": {
+        "base": "const Color = enum { red, green };\n",
+        "ours": "const Color = enum { red, green, blue };\n",
+        "theirs": "const Color = enum { red, green, yellow };\n"
+      },
+      "changes": [],
+      "autoMergeGuard": {
+        "checked": false,
+        "violations": []
+      },
+      "conflicts": [
+        {
+          "type": "ENUM_CONSTANT_UNION",
+          "description": "The branches add constants to the one enum `Color`: branch 1 adds blue, branch 2 adds yellow. Merged the union in base order, then branch 1, then branch 2 (both branches appended), keeping branch 1's list style (single line) and leaving the terminator after the last constant untouched. The candidate is a suggestion because constant order can carry ordinal meaning.",
+          "shape": "CONFLICT",
+          "region": {
+            "startLine": 1,
+            "endLine": 1
+          },
+          "signature": "merge-syntax-example-v1:enum-constants-zig",
+          "sides": {
+            "base": "const Color = enum { red, green };\n",
+            "branch1": "const Color = enum { red, green, blue };\n",
+            "branch2": "const Color = enum { red, green, yellow };\n"
+          },
+          "handling": "CONFLICT"
+        }
+      ],
+      "resolutions": [
+        {
+          "conflictIndex": 0,
+          "conflictSignature": "merge-syntax-example-v1:enum-constants-zig",
+          "type": "ENUM_CONSTANT_UNION",
+          "kind": "SUGGESTION",
+          "strategy": "ENUM_CONSTANT_UNION",
+          "language": "zig",
+          "analysisLevel": "SYNTAX_TREE",
+          "region": {
+            "startLine": 1,
+            "endLine": 1
+          },
+          "independentlyApplicable": false,
+          "sticky": false,
+          "explanation": "The branches add constants to the one enum `Color`: branch 1 adds blue, branch 2 adds yellow. Merged the union in base order, then branch 1, then branch 2 (both branches appended), keeping branch 1's list style (single line) and leaving the terminator after the last constant untouched. The candidate is a suggestion because constant order can carry ordinal meaning.",
+          "warnings": [],
+          "resolvedCode": "",
+          "signature": "merge-syntax-example-v1:enum-constants-zig",
+          "sides": {
+            "base": "const Color = enum { red, green };\n",
+            "branch1": "const Color = enum { red, green, blue };\n",
+            "branch2": "const Color = enum { red, green, yellow };\n"
+          },
+          "whitespacePolicy": "PRESERVE",
+          "suggestion": {
+            "code": "const Color = enum { red, green, blue, yellow };\n",
+            "explanation": "The branches add constants to the one enum `Color`: branch 1 adds blue, branch 2 adds yellow. Merged the union in base order, then branch 1, then branch 2 (both branches appended), keeping branch 1's list style (single line) and leaving the terminator after the last constant untouched. The candidate is a suggestion because constant order can carry ordinal meaning.",
+            "provenance": "merge-syntax",
+            "confidence": "PLAUSIBLE",
+            "analysisLevel": "SYNTAX_TREE",
+            "verification": "NOT_RUN",
+            "verificationDetail": "merge-syntax is compiler-free; its kind is SUGGESTION"
+          },
+          "suggestions": [],
+          "fixPaths": [],
+          "evidence": [
+            "one enum per side: Color",
+            "base constants in order: red, green",
+            "branch 1 adds blue",
+            "branch 2 adds yellow",
+            "merged order: base order, then branch 1, then branch 2 (both branches appended)",
+            "list style from branch 1: single line",
+            "every constant is a bare identifier; a valued or argument-carrying constant declines",
+            "the terminator after the last constant is untouched where it sits"
+          ],
+          "diagnostics": []
+        }
+      ]
+    },
+    {
+      "filePath": "examples/mcc0034/c3/example.c3",
+      "docsAnchor": "enum-constants-c3",
+      "mergeCode": "mcc0034",
+      "mergeTags": [
+        "mct003"
+      ],
+      "branchName": "merge-syntax-examples",
+      "clean": false,
+      "leftoverBlocks": [],
+      "whitespacePolicy": "PRESERVE",
+      "summary": "examples/mcc0034/c3/example.c3: SUGGESTION / ENUM_CONSTANT_UNION",
+      "sources": {
+        "base": "module demo;\nenum Color { RED, GREEN }\n",
+        "ours": "module demo;\nenum Color { RED, GREEN, BLUE }\n",
+        "theirs": "module demo;\nenum Color { RED, GREEN, YELLOW }\n"
+      },
+      "changes": [],
+      "autoMergeGuard": {
+        "checked": false,
+        "violations": []
+      },
+      "conflicts": [
+        {
+          "type": "ENUM_CONSTANT_UNION",
+          "description": "The branches add constants to the one enum `Color`: branch 1 adds BLUE, branch 2 adds YELLOW. Merged the union in base order, then branch 1, then branch 2 (both branches appended), keeping branch 1's list style (single line) and leaving the terminator after the last constant untouched. The candidate is a suggestion because constant order can carry ordinal meaning.",
+          "shape": "CONFLICT",
+          "region": {
+            "startLine": 1,
+            "endLine": 2
+          },
+          "signature": "merge-syntax-example-v1:enum-constants-c3",
+          "sides": {
+            "base": "module demo;\nenum Color { RED, GREEN }\n",
+            "branch1": "module demo;\nenum Color { RED, GREEN, BLUE }\n",
+            "branch2": "module demo;\nenum Color { RED, GREEN, YELLOW }\n"
+          },
+          "handling": "CONFLICT"
+        }
+      ],
+      "resolutions": [
+        {
+          "conflictIndex": 0,
+          "conflictSignature": "merge-syntax-example-v1:enum-constants-c3",
+          "type": "ENUM_CONSTANT_UNION",
+          "kind": "SUGGESTION",
+          "strategy": "ENUM_CONSTANT_UNION",
+          "language": "c3",
+          "analysisLevel": "SYNTAX_TREE",
+          "region": {
+            "startLine": 1,
+            "endLine": 2
+          },
+          "independentlyApplicable": false,
+          "sticky": false,
+          "explanation": "The branches add constants to the one enum `Color`: branch 1 adds BLUE, branch 2 adds YELLOW. Merged the union in base order, then branch 1, then branch 2 (both branches appended), keeping branch 1's list style (single line) and leaving the terminator after the last constant untouched. The candidate is a suggestion because constant order can carry ordinal meaning.",
+          "warnings": [],
+          "resolvedCode": "",
+          "signature": "merge-syntax-example-v1:enum-constants-c3",
+          "sides": {
+            "base": "module demo;\nenum Color { RED, GREEN }\n",
+            "branch1": "module demo;\nenum Color { RED, GREEN, BLUE }\n",
+            "branch2": "module demo;\nenum Color { RED, GREEN, YELLOW }\n"
+          },
+          "whitespacePolicy": "PRESERVE",
+          "suggestion": {
+            "code": "module demo;\nenum Color { RED, GREEN, BLUE, YELLOW }\n",
+            "explanation": "The branches add constants to the one enum `Color`: branch 1 adds BLUE, branch 2 adds YELLOW. Merged the union in base order, then branch 1, then branch 2 (both branches appended), keeping branch 1's list style (single line) and leaving the terminator after the last constant untouched. The candidate is a suggestion because constant order can carry ordinal meaning.",
+            "provenance": "merge-syntax",
+            "confidence": "PLAUSIBLE",
+            "analysisLevel": "SYNTAX_TREE",
+            "verification": "NOT_RUN",
+            "verificationDetail": "merge-syntax is compiler-free; its kind is SUGGESTION"
+          },
+          "suggestions": [],
+          "fixPaths": [],
+          "evidence": [
+            "one enum per side: Color",
+            "base constants in order: RED, GREEN",
+            "branch 1 adds BLUE",
+            "branch 2 adds YELLOW",
+            "merged order: base order, then branch 1, then branch 2 (both branches appended)",
+            "list style from branch 1: single line",
+            "every constant is a bare identifier; a valued or argument-carrying constant declines",
+            "the terminator after the last constant is untouched where it sits"
           ],
           "diagnostics": []
         }

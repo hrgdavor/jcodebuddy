@@ -125,6 +125,35 @@ function methodFieldGroups(root) {
 }
 
 /**
+ * One enum constant list per C# `enum_declaration`: the declaration's name and its members as
+ * plain names and spans. A member carrying a value (`NORTH = 1`) or attributes is not a bare
+ * name, and a list carrying one is not emitted, so the enum-constant rule declines.
+ */
+function enumLists(root) {
+  const lists = []
+  for (const node of collectNodes(root, (candidate) => candidate.type === 'enum_declaration')) {
+    const name = node.childForFieldName('name')?.text
+    const body = node.childForFieldName('body')
+    if (!name || !body) continue
+    const constants = body.namedChildren.filter((child) => child.type === 'enum_member_declaration')
+    if (!constants.length) continue
+    if (!constants.every((child) => child.namedChildren.length === 1
+      && child.namedChildren[0].type === 'identifier')) continue
+    lists.push({
+      kind: 'enum',
+      name,
+      ...span(node),
+      bodyRange: span(body),
+      constants: constants.map((child) => ({
+        name: child.namedChildren[0].text,
+        ...span(child),
+      })),
+    })
+  }
+  return lists
+}
+
+/**
  * Named-entry lists C# can spell: anonymous object creations (`new { theme = 1, density = 2 }`)
  * and object/collection initializers whose entries are plain `name = value` assignments. Keys
  * must be simple identifiers and unique, mirroring the JavaScript object-literal extraction.
@@ -210,6 +239,10 @@ export const csharpAdapter = {
 
   extractFieldGroups(root) {
     return methodFieldGroups(root)
+  },
+
+  extractEnumLists(root, text) {
+    return enumLists(root)
   },
 
   docText(unit) {

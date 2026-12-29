@@ -440,19 +440,26 @@ button { cursor: pointer; }
 .scenario-section { margin: 30px 0 42px; }
 .family-header { border-top: 2px solid var(--ink); padding-top: 16px; }
 .family-header h2 { margin: 0; font-size: clamp(1.5rem, 2.6vw, 2rem); letter-spacing: -.02em; }
+/* The tab row and the content box are ONE folder, not two floating pieces: the row carries the
+   shelf rule the tabs sit on, and the selected tab drops a white bottom edge 1px over that rule
+   (margin-bottom: -1px, drawn above it) so its white runs straight into the card's white below.
+   Unselected tabs keep the grey ground and the line on all four sides. */
 .language-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 14px;
-  border-bottom: 1px solid var(--line); }
+  border-bottom: 1px solid var(--line); position: relative; z-index: 1; }
 .language-tab { border-radius: 8px 8px 0 0; border-color: var(--line); background: #f3f4f6;
   padding: 6px 12px; color: var(--muted); font-size: 14px; font-weight: 600; }
 .language-tab[aria-selected="true"] { background: var(--panel); color: var(--accent);
-  border-color: var(--accent); box-shadow: inset 0 2px 0 var(--accent); }
+  border-color: var(--line) var(--line) var(--panel); box-shadow: inset 0 2px 0 var(--accent);
+  margin-bottom: -1px; }
 .language-tab:focus-visible { outline: 2px solid #fde68a; outline-offset: 2px; }
 .language-panel[hidden] { display: none; }
-/* The reference's card language: white, generously rounded, lifted by a soft shadow rather than
-   a hard outline, so the light ground reads through between cards. */
-.example { background: var(--panel); border: 1px solid rgba(17, 24, 39, .05); border-radius: 16px;
+/* The reference's card language: white, lifted by a soft shadow rather than a hard outline. The
+   top corners are square and the top margin zero so the box hangs from the tab row instead of
+   floating under it — the tabs' shelf rule is the box's top edge, and the selected tab merges
+   into it. */
+.example { background: var(--panel); border: 1px solid rgba(17, 24, 39, .05); border-radius: 0 0 16px 16px;
   box-shadow: var(--card-shadow);
-  margin: 16px 0; padding: clamp(16px, 3vw, 28px); scroll-margin-top: 24px; }
+  margin: 0 0 16px; padding: clamp(16px, 3vw, 28px); scroll-margin-top: 24px; }
 .example-header { display: flex; justify-content: space-between; gap: 18px; align-items: flex-start; }
 /* The reference's uppercase eyebrows are the amber accent, not gray. */
 .eyebrow { margin: 0 0 5px; color: var(--accent); text-transform: uppercase;
@@ -566,6 +573,10 @@ button { cursor: pointer; }
   margin-bottom: 6px; border-bottom: 1px solid var(--line); border-radius: 0 0 8px 8px; }
 .menu-top:hover { background: #f3f4f6; }
 .menu-top.active { background: var(--accent-tint); color: var(--accent); }
+/* The hamburger and its backdrop exist only on small screens: on desktop the rail is always
+   in the grid, so both stay display:none there. */
+.menu-burger { display: none; }
+.menu-backdrop { display: none; }
 .content { min-width: 0; padding: 0 clamp(20px, 4vw, 48px) 48px; }
 .menu-group { margin-bottom: 4px; }
 /* The outcome group head: a LABEL, not a button. The groups describe what the resolver decided
@@ -574,31 +585,32 @@ button { cursor: pointer; }
   font-size: 13px; color: var(--accent); }
 .menu-group.active .menu-outcome { background: var(--accent-tint); }
 .menu-examples { list-style: none; margin: 2px 0 8px; padding: 0 0 0 4px; }
-/* One row per scenario: the case name on top, its mcc code muted and smaller UNDER it, the
-   language badge at the row's right edge. The row of the scenario currently shown carries the
-   active tint — clicking a menu row highlights the page it opens, not only the group. */
-.menu-example { display: block; width: 100%; text-align: left; border: none; background: none;
-  padding: 5px 8px; border-radius: 7px; font-size: 12.5px; color: var(--ink); }
+/* One row per scenario: the case name wraps across the row, its mcc code floating in the
+   row's bottom-right corner. The row of the scenario currently shown carries the active tint —
+   clicking a menu row highlights the page it opens, not only the group. */
+.menu-example { position: relative; display: block; width: 100%; text-align: left; border: none; background: none;
+  padding: 5px 8px 19px; border-radius: 7px; font-size: 12.5px; color: var(--ink); }
 .menu-example:hover { background: #f3f4f6; }
 .menu-example.active { background: var(--accent-tint); }
 .menu-example.active .menu-title { color: var(--accent); font-weight: 600; }
-.menu-row-top { display: flex; align-items: baseline; gap: 8px; }
 /* The title is the row's content: near-black and semi-bold when the row is NOT selected, so the
-   eye lands on names first; the active row swaps it to the accent. The mcc code is metadata and
-   recedes further — a lighter grey than the page's muted text — so it never competes. */
-.menu-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  color: #030712; font-weight: 600; }
-.menu-code { display: block; margin-top: 1px; font: 500 10.5px/1.5 ui-monospace, monospace;
+   eye lands on names first; the active row swaps it to the accent. It wraps across as many lines
+   as the name needs — nothing truncates it. */
+.menu-title { color: #030712; font-weight: 600; }
+/* The mcc code is metadata and recedes further — a lighter grey than the page's muted text — so
+   it never competes: it floats in the row's bottom-right corner, clear of the text by the row's
+   deeper bottom padding. */
+.menu-code { position: absolute; right: 8px; bottom: 3px; font: 500 10.5px/1.5 ui-monospace, monospace;
   color: #9ca3af; }
-/* The language badge on a menu row whose merge is a single-language case: pushed to the row's
-   right edge, a quiet pill so the language reads without shouting over the title. */
-.menu-lang { flex: none; margin-left: auto; border: 1px solid var(--line); border-radius: 999px;
-  padding: 0 7px; background: #f3f4f6; color: var(--muted);
-  font: 600 10px/1.7 ui-monospace, monospace; }
 .detail { min-width: 0; }
 .scenario-section[hidden], .intro-page[hidden] { display: none; }
 .intro-page { background: var(--panel); border: 1px solid var(--line); border-radius: 16px;
   box-shadow: var(--card-shadow); padding: clamp(16px, 3vw, 28px); margin: 16px 0; }
+/* The two columns under the intro title: the origin story beside the mission statement. They
+   reuse the cards' two-column language (explanation-grid/col), so the pairing reads the same way
+   and stacks on narrow viewports via the shared media rule. */
+.intro-col-text { margin: 0; color: var(--muted); }
+.intro-col-text + .intro-col-text { margin-top: 8px; }
 /* The floating default-language icon and its popover, shown on every page but the intro. */
 .float-menu { position: fixed; top: 14px; right: 18px; z-index: 40; width: 38px; height: 38px;
   border-radius: 999px; background: var(--panel); box-shadow: var(--card-shadow);
@@ -666,7 +678,23 @@ button { cursor: pointer; }
   .example-header { flex-direction: column; }
   .result-badges { justify-content: flex-start; }
   .shell { grid-template-columns: 1fr; }
-  .sidebar { position: static; height: auto; border-right: none; border-bottom: 1px solid var(--line); }
+  /* The rail leaves the grid and rides a hamburger: a left drawer over a dimmed backdrop, so
+     the page starts at the content instead of a screen of menu. The burger keeps its own strip
+     above the content; the drawer slides in and the backdrop closes it. */
+  .content { padding-top: 52px; }
+  .menu-burger { display: inline-flex; align-items: center; gap: 6px; position: fixed;
+    top: 10px; left: 10px; z-index: 30; border: 1px solid var(--line); border-radius: 8px;
+    background: var(--panel); color: var(--ink); font: 600 13px/1 ui-sans-serif, sans-serif;
+    padding: 9px 12px; box-shadow: var(--card-shadow); cursor: pointer; }
+  .sidebar { position: fixed; top: 0; left: 0; bottom: 0; height: auto; width: min(350px, 86vw);
+    z-index: 25; border-right: 1px solid var(--line); border-bottom: none;
+    transform: translateX(-105%); transition: transform .18s ease;
+    box-shadow: 0 10px 30px rgba(17, 24, 39, .18); }
+  .sidebar.open { transform: none; }
+  .menu-backdrop.open { display: block; position: fixed; inset: 0; z-index: 20;
+    background: rgba(17, 24, 39, .35); }
+  /* The live review UI is a desktop affordance: its button leaves the card on small screens. */
+  .live-link { display: none; }
   .float-popover { left: 18px; width: auto; }
 }
 `
@@ -800,6 +828,7 @@ function viewFromHash() {
   return location.hash === '#intro' ? { kind: 'intro' } : null
 }
 function followHash() {
+  setMenuOpen(false)
   const scenario = scenarioFromHash()
   if (scenario) return selectScenario(scenario.code, { language: scenario.language, hash: false })
   if (viewFromHash()) return showIntroPage({ hash: false })
@@ -808,20 +837,43 @@ function followHash() {
 window.addEventListener('hashchange', followHash)
 window.addEventListener('popstate', followHash)
 
+// The mobile menu: on small screens the rail rides a hamburger — a drawer over a dimmed
+// backdrop — and closes itself once the reader has picked, so a phone lands on the card it
+// chose. On desktop the same calls are no-ops: the drawer classes mean nothing there.
+const burger = document.getElementById('menu-burger')
+const menuBackdrop = document.getElementById('menu-backdrop')
+const menuRail = document.getElementById('site-menu')
+function setMenuOpen(open) {
+  menuRail.classList.toggle('open', open)
+  menuBackdrop.classList.toggle('open', open)
+  burger.setAttribute('aria-expanded', String(open))
+}
+burger.addEventListener('click', () => setMenuOpen(!menuRail.classList.contains('open')))
+menuBackdrop.addEventListener('click', () => setMenuOpen(false))
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') setMenuOpen(false)
+})
+
 // The left menu wires to the scenario selection: one row per mcc code picks its scenario and
-// scrolls to its card. The outcome group heads are labels, not links — a scenario has exactly
-// one menu link on the page, so no merge is reachable through two places.
+// scrolls to its card, and closes the mobile drawer on the way. The outcome group heads are
+// labels, not links — a scenario has exactly one menu link on the page, so no merge is
+// reachable through two places.
 for (const group of menuGroups) {
   for (const row of group.querySelectorAll('.menu-example')) {
-    row.addEventListener('click', () =>
-      selectScenario(row.dataset.code, { scrollTo: row.dataset.target }))
+    row.addEventListener('click', () => {
+      selectScenario(row.dataset.code, { scrollTo: row.dataset.target })
+      setMenuOpen(false)
+    })
   }
 }
 
 // The top-level intro item and the floating default-language icon: the icon opens its popover
 // with the chooser — the same home on every page, the intro included — and any selection
 // closes it.
-menuIntroPage.addEventListener('click', () => showIntroPage())
+menuIntroPage.addEventListener('click', () => {
+  showIntroPage()
+  setMenuOpen(false)
+})
 floatMenu.addEventListener('click', () => {
   const open = floatPopover.hidden
   floatPopover.hidden = !open
@@ -1006,6 +1058,13 @@ const GIT_FAILS = {
     + 'each adding a name: the clause differs on both sides, git flags the declaration, and '
     + 'picking one side silently drops the other\'s names. The union keeps branch 1\'s order and '
     + 'adds only what branch 2 contributes.',
+  ENUM_CONSTANT_UNION: 'Both branches add constants to the same enum: the list\'s tail is one '
+    + 'region on both sides, so git flags it, and keeping one side\'s list silently drops the '
+    + 'other side\'s constants. The Java and J# shape sharpens it - the `;` terminator rides the '
+    + 'last entry, so every addition rewrites the line carrying it, and a single-line definition '
+    + 'puts every addition on that same line. The added names are disjoint, so the union is '
+    + 'unambiguous; a line-based reader cannot see disjointness, and the structural one composes '
+    + 'them - branch 1\'s order, then branch 2\'s additions, each name once.',
   KEYED_ENTRY_MERGE: 'Two entries added to the same map at the same position: git sees differing '
     + 'lines on both sides and flags the region — position, not key, is what it compares. The '
     + 'entries\' keys are disjoint, so they compose; the rule merges by key rather than by line '
@@ -1079,19 +1138,13 @@ export function renderDocsPage(examples, results) {
       && example.gitMerge?.conflicted && heroResultFor(example)?.text)
   const hero = heroExample ? renderHero(heroExample, heroResultFor(heroExample)) : ''
   // The left menu rail: one group per outcome — a label head and ONE row per mcc code: the case
-  // name on top, its code muted and smaller UNDER it. No family heads, no why links: every
-  // scenario has exactly one menu link on the page.
+  // name wraps across the row, its code floating in the bottom-right corner. No family heads, no
+  // why links, no language badges: every scenario has exactly one menu link on the page.
   const menu = OUTCOME_GROUPS.map((group) => {
     const rows = (scenariosByOutcome.get(group.key) ?? []).map(([scenario, entry]) => {
-      const example = entry.variants[0]
-      const singleLanguage = entry.variants.length === 1
       return `<li><button type="button" class="menu-example" data-code="${escapeHtml(entry.code)}"
-            data-outcome="${escapeHtml(group.key)}" data-target="${escapeHtml(example.id)}">
-            <span class="menu-row-top">
-              <span class="menu-title">${escapeHtml(rowLabel(entry))}</span>${
-              singleLanguage
-                ? `<span class="menu-lang" title="This merge exists in ${escapeHtml(example.language)} only">${escapeHtml(LANGUAGE_NAMES[example.language] ?? example.language)}</span>`
-                : ''}</span>
+            data-outcome="${escapeHtml(group.key)}" data-target="${escapeHtml(entry.variants[0].id)}">
+            <span class="menu-title">${escapeHtml(rowLabel(entry))}</span>
             <span class="menu-code">${escapeHtml(entry.code)}</span></button></li>`
     })
     return `<div class="menu-group" data-outcome="${escapeHtml(group.key)}">
@@ -1145,8 +1198,10 @@ ${card}
   <style>${STYLE}</style>
 </head>
 <body>
+<button type="button" class="menu-burger" id="menu-burger" aria-controls="site-menu" aria-expanded="false">☰ menu</button>
+<div class="menu-backdrop" id="menu-backdrop"></div>
 <div class="shell">
-  <nav class="sidebar" aria-label="Merge outcomes and examples">
+  <nav class="sidebar" id="site-menu" aria-label="Merge outcomes and examples">
     <p class="sidebar-title">merge-syntax examples</p>
     <button type="button" class="menu-top" id="menu-intro-page">intro</button>
 ${menu}
@@ -1157,17 +1212,34 @@ ${sections}
 <section class="intro-page" hidden id="intro-page-view">
   <p class="eyebrow">merge-syntax / generated documentation</p>
   <h1>Going beyond git merge and simple text: <span class="accent">structure</span> resolves more.</h1>
-  <p>This tool started out of frustration. Adding imports on both sides of a merge made git
-  conflict, even though the Java answer is trivial: just use both imports, and when both sides
-  added the same import, keep it once. Classic git merges simple text, line by line, and stops
-  at the first disagreement; going beyond git merge and simple text, this resolver reads the
-  syntax tree, so changes that do not actually touch each other compose instead of colliding.</p>
+  <div class="explanation-grid intro-cols">
+    <div class="explanation-col">
+      <p class="col-label">Why this exists</p>
+      <p class="intro-col-text">This tool started out of frustration. Adding imports on both sides of a merge made git
+      conflict, even though the Java answer is trivial: just use both imports, and when both sides
+      added the same import, keep it once. Classic git merges simple text, line by line, and stops
+      at the first disagreement; going beyond git merge and simple text, this resolver reads the
+      syntax tree, so changes that do not actually touch each other compose instead of colliding.</p>
+    </div>
+    <div class="explanation-col">
+      <p class="col-label">Where the effort goes</p>
+      <p class="intro-col-text">The main effort pushes structural resolution to its limit, using only the syntax
+      parser: no compiler and no type model, just the tree of the code. Only after that limit is
+      reached does the work step further and consult a compiler too, and that step exists today
+      for Java alone, in the compiler-backed add-on module.</p>
+      <p class="intro-col-text">AI assistance for the resolution is only last resort, as goal is to expand number
+      of cases where git merge fails, but this tool resolves or helps resolve. AI can be used to produce synthetic 
+      script-resolvable conflicts based on real code from this tool itself if example is seen as solvable but not 
+      handled yet, so such shared example can serve testing and discussion without giving out private code.</p>
+    </div>
+  </div>
   ${hero}
   <p>Each card is generated by running the current compiler-free resolver against the
   same input fixture used by its contract test. The outcome badge, strategy, explanation,
   evidence, and candidate text below are actual result fields, not hand-written claims.</p>
-  <p>The left menu lists one entry per merge scenario, its mcc code beside the title, grouped by
-  what the resolver decided: Auto-merged where the merge is proven, Suggested merge where a
+  <p>The left menu lists one entry per merge scenario, its mcc code floating in the row's
+  bottom-right corner, grouped by what the resolver decided: Auto-merged where the merge is
+  proven, Suggested merge where a
   candidate awaits a human, and Left to a human where no rule claims it. Picking an entry shows
   only that merge on the right, with a tab per language it exists in. The default-language
   setting lives behind the floating ⚙ icon on every page, saved in this browser with

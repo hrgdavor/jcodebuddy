@@ -7927,6 +7927,258 @@
         "edits": [],
         "diagnostics": []
       }
+    },
+    {
+      "id": "enum-constants-java",
+      "code": "mcc0034",
+      "tags": [
+        "mct003"
+      ],
+      "family": "enum-constants",
+      "gitMerge": {
+        "text": "enum Color {\n  RED,\n  GREEN,\n<<<<<<< ours (branch 1)\n  BLUE;\n=======\n  YELLOW;\n>>>>>>> theirs (branch 2)\n}\n",
+        "exitCode": 1,
+        "conflicted": true,
+        "conflicts": 1,
+        "matchesExpected": false
+      },
+      "title": "Both branches add distinct enum constants",
+      "language": "java",
+      "liveFile": "examples/mcc0034/java/example.java",
+      "testFile": "test/mcc0034/java.test.js",
+      "testName": "ENUM_CONSTANT_UNION per language: java",
+      "base": "enum Color {\n  RED,\n  GREEN;\n}\n",
+      "ours": "enum Color {\n  RED,\n  GREEN,\n  BLUE;\n}\n",
+      "theirs": "enum Color {\n  RED,\n  GREEN,\n  YELLOW;\n}\n",
+      "result": {
+        "language": "java",
+        "kind": "SUGGESTION",
+        "strategy": "ENUM_CONSTANT_UNION",
+        "explanation": "The branches add constants to the one enum `Color`: branch 1 adds BLUE, branch 2 adds YELLOW. Merged the union in base order, then branch 1, then branch 2 (both branches appended), keeping branch 1's list style (one constant per line) and leaving the terminator after the last constant untouched. The candidate is a suggestion because constant order can carry ordinal meaning.",
+        "evidence": [
+          "one enum per side: Color",
+          "base constants in order: RED, GREEN",
+          "branch 1 adds BLUE",
+          "branch 2 adds YELLOW",
+          "merged order: base order, then branch 1, then branch 2 (both branches appended)",
+          "list style from branch 1: one constant per line",
+          "every constant is a bare identifier; a valued or argument-carrying constant declines",
+          "the terminator after the last constant is untouched where it sits"
+        ],
+        "text": "enum Color {\n  RED,\n  GREEN,\n  BLUE,\n  YELLOW;\n}\n",
+        "edits": [],
+        "diagnostics": []
+      }
+    },
+    {
+      "id": "enum-constants-jsharp",
+      "code": "mcc0034",
+      "tags": [
+        "mct003"
+      ],
+      "family": "enum-constants",
+      "gitMerge": {
+        "text": "enum Color {\n  RED,\n  GREEN,\n<<<<<<< ours (branch 1)\n  BLUE;\n=======\n  YELLOW;\n>>>>>>> theirs (branch 2)\n}\n",
+        "exitCode": 1,
+        "conflicted": true,
+        "conflicts": 1,
+        "matchesExpected": false
+      },
+      "title": "Both branches add distinct enum constants",
+      "language": "jsharp",
+      "liveFile": "examples/mcc0034/jsharp/example.jsl",
+      "testFile": "test/mcc0034/jsharp.test.js",
+      "testName": "ENUM_CONSTANT_UNION per language: jsharp",
+      "base": "enum Color {\n  RED,\n  GREEN;\n}\n",
+      "ours": "enum Color {\n  RED,\n  GREEN,\n  BLUE;\n}\n",
+      "theirs": "enum Color {\n  RED,\n  GREEN,\n  YELLOW;\n}\n",
+      "result": {
+        "language": "jsharp",
+        "kind": "SUGGESTION",
+        "strategy": "ENUM_CONSTANT_UNION",
+        "explanation": "The branches add constants to the one enum `Color`: branch 1 adds BLUE, branch 2 adds YELLOW. Merged the union in base order, then branch 1, then branch 2 (both branches appended), keeping branch 1's list style (one constant per line) and leaving the terminator after the last constant untouched. The candidate is a suggestion because constant order can carry ordinal meaning.",
+        "evidence": [
+          "one enum per side: Color",
+          "base constants in order: RED, GREEN",
+          "branch 1 adds BLUE",
+          "branch 2 adds YELLOW",
+          "merged order: base order, then branch 1, then branch 2 (both branches appended)",
+          "list style from branch 1: one constant per line",
+          "every constant is a bare identifier; a valued or argument-carrying constant declines",
+          "the terminator after the last constant is untouched where it sits"
+        ],
+        "text": "enum Color {\n  RED,\n  GREEN,\n  BLUE,\n  YELLOW;\n}\n",
+        "edits": [],
+        "diagnostics": []
+      }
+    },
+    {
+      "id": "enum-constants-typescript",
+      "code": "mcc0034",
+      "tags": [
+        "mct003"
+      ],
+      "family": "enum-constants",
+      "gitMerge": {
+        "text": "<<<<<<< ours (branch 1)\nenum Color { RED, GREEN, BLUE }\n=======\nenum Color { RED, GREEN, YELLOW }\n>>>>>>> theirs (branch 2)\n",
+        "exitCode": 1,
+        "conflicted": true,
+        "conflicts": 1,
+        "matchesExpected": false
+      },
+      "title": "Both branches add distinct enum constants",
+      "language": "typescript",
+      "liveFile": "examples/mcc0034/typescript/example.ts",
+      "testFile": "test/mcc0034/typescript.test.js",
+      "testName": "ENUM_CONSTANT_UNION per language: typescript",
+      "base": "enum Color { RED, GREEN }\n",
+      "ours": "enum Color { RED, GREEN, BLUE }\n",
+      "theirs": "enum Color { RED, GREEN, YELLOW }\n",
+      "result": {
+        "language": "typescript",
+        "kind": "SUGGESTION",
+        "strategy": "ENUM_CONSTANT_UNION",
+        "explanation": "The branches add constants to the one enum `Color`: branch 1 adds BLUE, branch 2 adds YELLOW. Merged the union in base order, then branch 1, then branch 2 (both branches appended), keeping branch 1's list style (single line) and leaving the terminator after the last constant untouched. The candidate is a suggestion because constant order can carry ordinal meaning.",
+        "evidence": [
+          "one enum per side: Color",
+          "base constants in order: RED, GREEN",
+          "branch 1 adds BLUE",
+          "branch 2 adds YELLOW",
+          "merged order: base order, then branch 1, then branch 2 (both branches appended)",
+          "list style from branch 1: single line",
+          "every constant is a bare identifier; a valued or argument-carrying constant declines",
+          "the terminator after the last constant is untouched where it sits"
+        ],
+        "text": "enum Color { RED, GREEN, BLUE, YELLOW }\n",
+        "edits": [],
+        "diagnostics": []
+      }
+    },
+    {
+      "id": "enum-constants-csharp",
+      "code": "mcc0034",
+      "tags": [
+        "mct003"
+      ],
+      "family": "enum-constants",
+      "gitMerge": {
+        "text": "<<<<<<< ours (branch 1)\nenum Color { RED, GREEN, BLUE }\n=======\nenum Color { RED, GREEN, YELLOW }\n>>>>>>> theirs (branch 2)\n",
+        "exitCode": 1,
+        "conflicted": true,
+        "conflicts": 1,
+        "matchesExpected": false
+      },
+      "title": "Both branches add distinct enum constants",
+      "language": "csharp",
+      "liveFile": "examples/mcc0034/csharp/example.cs",
+      "testFile": "test/mcc0034/csharp.test.js",
+      "testName": "ENUM_CONSTANT_UNION per language: csharp",
+      "base": "enum Color { RED, GREEN }\n",
+      "ours": "enum Color { RED, GREEN, BLUE }\n",
+      "theirs": "enum Color { RED, GREEN, YELLOW }\n",
+      "result": {
+        "language": "csharp",
+        "kind": "SUGGESTION",
+        "strategy": "ENUM_CONSTANT_UNION",
+        "explanation": "The branches add constants to the one enum `Color`: branch 1 adds BLUE, branch 2 adds YELLOW. Merged the union in base order, then branch 1, then branch 2 (both branches appended), keeping branch 1's list style (single line) and leaving the terminator after the last constant untouched. The candidate is a suggestion because constant order can carry ordinal meaning.",
+        "evidence": [
+          "one enum per side: Color",
+          "base constants in order: RED, GREEN",
+          "branch 1 adds BLUE",
+          "branch 2 adds YELLOW",
+          "merged order: base order, then branch 1, then branch 2 (both branches appended)",
+          "list style from branch 1: single line",
+          "every constant is a bare identifier; a valued or argument-carrying constant declines",
+          "the terminator after the last constant is untouched where it sits"
+        ],
+        "text": "enum Color { RED, GREEN, BLUE, YELLOW }\n",
+        "edits": [],
+        "diagnostics": []
+      }
+    },
+    {
+      "id": "enum-constants-zig",
+      "code": "mcc0034",
+      "tags": [
+        "mct003"
+      ],
+      "family": "enum-constants",
+      "gitMerge": {
+        "text": "<<<<<<< ours (branch 1)\nconst Color = enum { red, green, blue };\n=======\nconst Color = enum { red, green, yellow };\n>>>>>>> theirs (branch 2)\n",
+        "exitCode": 1,
+        "conflicted": true,
+        "conflicts": 1,
+        "matchesExpected": false
+      },
+      "title": "Both branches add distinct enum constants",
+      "language": "zig",
+      "liveFile": "examples/mcc0034/zig/example.zig",
+      "testFile": "test/mcc0034/zig.test.js",
+      "testName": "ENUM_CONSTANT_UNION per language: zig",
+      "base": "const Color = enum { red, green };\n",
+      "ours": "const Color = enum { red, green, blue };\n",
+      "theirs": "const Color = enum { red, green, yellow };\n",
+      "result": {
+        "language": "zig",
+        "kind": "SUGGESTION",
+        "strategy": "ENUM_CONSTANT_UNION",
+        "explanation": "The branches add constants to the one enum `Color`: branch 1 adds blue, branch 2 adds yellow. Merged the union in base order, then branch 1, then branch 2 (both branches appended), keeping branch 1's list style (single line) and leaving the terminator after the last constant untouched. The candidate is a suggestion because constant order can carry ordinal meaning.",
+        "evidence": [
+          "one enum per side: Color",
+          "base constants in order: red, green",
+          "branch 1 adds blue",
+          "branch 2 adds yellow",
+          "merged order: base order, then branch 1, then branch 2 (both branches appended)",
+          "list style from branch 1: single line",
+          "every constant is a bare identifier; a valued or argument-carrying constant declines",
+          "the terminator after the last constant is untouched where it sits"
+        ],
+        "text": "const Color = enum { red, green, blue, yellow };\n",
+        "edits": [],
+        "diagnostics": []
+      }
+    },
+    {
+      "id": "enum-constants-c3",
+      "code": "mcc0034",
+      "tags": [
+        "mct003"
+      ],
+      "family": "enum-constants",
+      "gitMerge": {
+        "text": "module demo;\n<<<<<<< ours (branch 1)\nenum Color { RED, GREEN, BLUE }\n=======\nenum Color { RED, GREEN, YELLOW }\n>>>>>>> theirs (branch 2)\n",
+        "exitCode": 1,
+        "conflicted": true,
+        "conflicts": 1,
+        "matchesExpected": false
+      },
+      "title": "Both branches add distinct enum constants",
+      "language": "c3",
+      "liveFile": "examples/mcc0034/c3/example.c3",
+      "testFile": "test/mcc0034/c3.test.js",
+      "testName": "ENUM_CONSTANT_UNION per language: c3",
+      "base": "module demo;\nenum Color { RED, GREEN }\n",
+      "ours": "module demo;\nenum Color { RED, GREEN, BLUE }\n",
+      "theirs": "module demo;\nenum Color { RED, GREEN, YELLOW }\n",
+      "result": {
+        "language": "c3",
+        "kind": "SUGGESTION",
+        "strategy": "ENUM_CONSTANT_UNION",
+        "explanation": "The branches add constants to the one enum `Color`: branch 1 adds BLUE, branch 2 adds YELLOW. Merged the union in base order, then branch 1, then branch 2 (both branches appended), keeping branch 1's list style (single line) and leaving the terminator after the last constant untouched. The candidate is a suggestion because constant order can carry ordinal meaning.",
+        "evidence": [
+          "one enum per side: Color",
+          "base constants in order: RED, GREEN",
+          "branch 1 adds BLUE",
+          "branch 2 adds YELLOW",
+          "merged order: base order, then branch 1, then branch 2 (both branches appended)",
+          "list style from branch 1: single line",
+          "every constant is a bare identifier; a valued or argument-carrying constant declines",
+          "the terminator after the last constant is untouched where it sits"
+        ],
+        "text": "module demo;\nenum Color { RED, GREEN, BLUE, YELLOW }\n",
+        "edits": [],
+        "diagnostics": []
+      }
     }
   ]
 }

@@ -84,6 +84,14 @@ test('the menu carries one entry per mcc code and the detail shows one scenario 
   // One tab per language variant, so one per example.
   assert.equal((html.match(/class="language-tab"/g) ?? []).length, EXAMPLES.length)
   assert.equal((html.match(/class="language-panel"/g) ?? []).length, EXAMPLES.length)
+  // The tab row and the content box are ONE folder, not two floating pieces: the row carries the
+  // shelf rule the tabs sit on, the selected tab drops a white bottom edge 1px over that rule so
+  // its white runs into the card's white, and the card hangs from the row — square top corners,
+  // no top margin — instead of floating under it with a gap.
+  assert.match(html, /\.language-tab\[aria-selected="true"\] \{[^}]*border-color: var\(--line\) var\(--line\) var\(--panel\);[^}]*margin-bottom: -1px;/,
+    'the selected tab merges into the card over the shelf rule')
+  assert.match(html, /\.example \{[^}]*border-radius: 0 0 16px 16px;[^}]*margin: 0 0 16px;/,
+    'the card hangs from the tab row: square top corners, no top gap')
   assert.doesNotMatch(html, /class="family-section"/)
   assert.doesNotMatch(html, /data-family-filter=/)
   assert.doesNotMatch(html, /id="language-filter"/)
@@ -126,6 +134,20 @@ test('the intro page shows a genuine merge where git fails and the resolver fixe
   assert.ok(html.includes('started out of frustration'), 'the intro tells why the tool exists')
   assert.ok(html.includes('use both imports'), 'the trivial Java answer is stated')
   assert.ok(html.includes('Going beyond git merge and simple text'), 'the h1 sets the direction')
+  // The second column under the title states the mission: the main effort pushes structural
+  // resolution to its limit with the syntax parser alone, and only past that limit consults a
+  // compiler, a step that exists today for Java alone.
+  assert.ok(html.includes('Where the effort goes'), 'the intro carries the mission column')
+  assert.ok(html.includes('using only the syntax'), 'the mission is syntax-parser-first')
+  assert.ok(html.includes('for Java alone, in the compiler-backed add-on module'),
+    'the compiler step is stated as Java-only today')
+  // The mission's AI stance: assistance is a last resort (the goal is to expand what the tool
+  // resolves), and AI generates synthetic script-resolvable examples from real code so the shared
+  // test examples read like real conflicts without giving out private code.
+  assert.ok(html.includes('AI assistance for the resolution'),
+    'the mission places AI assistance in the resolution story')
+  assert.ok(html.includes('without giving out private code'),
+    'the mission explains generated examples keep private code out')
   assert.ok(hero.includes('one of them the same import'), 'the hero lede tells the import story')
   assert.ok(!hero.includes('data-git-mode'), 'no diff-mode buttons inside the hero')
   assert.ok(!hero.includes('data-language'), 'no language-tagged panels inside the hero')
@@ -239,35 +261,21 @@ test('the live UI back link hash-navigates home to the example, and the gallery 
   assert.ok(html.includes('card.scrollIntoView'), 'and scrolls the revealed card into view')
 })
 
-test('the menu badges single-language cases with their language', () => {
-  // A merge scenario with a single language variant is a language-specific case: its menu row
-  // carries a menu-lang badge naming that language. Multi-language scenarios' rows carry none
-  // (the family's tabs already show the language), so the badge count equals the number of
-  // single-language examples, exactly.
-  const scenarioLangs = new Map()
-  for (const example of EXAMPLES) {
-    const scenario = mergeScenarioKey(example)
-    if (!scenarioLangs.has(scenario)) scenarioLangs.set(scenario, new Set())
-    scenarioLangs.get(scenario).add(example.language)
-  }
-  const singleLanguage = EXAMPLES.filter((example) => scenarioLangs.get(mergeScenarioKey(example)).size === 1)
-  // Counted inside the sidebar: the row badges live there (the family views that reused the
-  // same classes are gone).
+test('the menu row wraps its title and floats the mcc code in the bottom-right corner', () => {
+  // No language badge rides the menu rows: the card's language tabs already show it, and a
+  // single-language case names the language in its title. The row is the wrapping title plus the
+  // mcc code, which floats in the row's bottom-right corner — smaller and in a lighter grey than
+  // the page's muted text, clear of the text by the row's deeper bottom padding.
   const menuHtml = html.slice(0, html.indexOf('</nav>'))
-  const badges = (menuHtml.match(/class="menu-lang"/g) ?? []).length
-  assert.equal(badges, singleLanguage.length, 'one badge per single-language example, none per multi-language')
-  assert.ok(badges > 0, 'the catalog does carry single-language cases')
-  // A known single-language row names its language; a multi-language row does not badge. Both
-  // checks are scoped to the row itself, not a character window into its neighbour.
-  const rowOf = (target) => menuHtml.match(new RegExp(`data-target="${target}"[\\s\\S]*?<\\/button>`))[0]
-  assert.match(rowOf('refusal-python-indent'), /class="menu-lang"[^>]*>Python</)
-  assert.doesNotMatch(rowOf('formatting-java'), /class="menu-lang"/)
-  // The mcc code sits UNDER the case name, smaller and in a lighter grey than the page's muted
-  // text; the title is near-black and semi-bold when the row is not selected.
+  assert.equal((menuHtml.match(/class="menu-lang"/g) ?? []).length, 0,
+    'the language badge is gone from the menu rows')
   for (const row of menuHtml.match(/class="menu-example"[\s\S]*?<\/button>/g) ?? []) {
-    assert.ok(row.indexOf('menu-title') < row.indexOf('menu-code'), 'the code follows the name')
+    assert.ok(row.indexOf('menu-title') < row.indexOf('menu-code'), 'the code badge follows the name')
   }
-  assert.match(html, /\.menu-code \{ display: block;[^}]*color: #9ca3af;/, 'the code recedes into a light grey')
+  assert.match(html, /\.menu-code \{ position: absolute; right: 8px; bottom: 3px;[^}]*color: #9ca3af;/,
+    'the code floats in the bottom-right corner and recedes into a light grey')
+  assert.doesNotMatch(html, /\.menu-title \{[^}]*white-space/, 'the title wraps across lines')
+  assert.doesNotMatch(html, /\.menu-title \{[^}]*text-overflow/, 'the title is never truncated')
   assert.match(html, /\.menu-title \{[^}]*color: #030712; font-weight: 600; \}/,
     'the unselected title is dark and semi-bold')
 })
@@ -284,6 +292,34 @@ test('clicking a menu row highlights the page it opens, not only the group', () 
   assert.match(html, /\.menu-example\.active \{ background: var\(--accent-tint\); \}/, 'the active row is tinted')
   assert.match(html, /\.menu-example\.active \.menu-title \{ color: var\(--accent\); font-weight: 600; \}/,
     'and its title takes the accent')
+})
+
+test('the menu rides a hamburger on mobile and the live link leaves the card there', () => {
+  // On small screens the rail is a drawer behind a hamburger (fixed top-left) over a dimmed
+  // backdrop; picking a row, the intro item, the backdrop or Escape closes it, so a phone lands
+  // on the card it chose. On desktop the burger and the backdrop are display:none — the rail is
+  // always in the grid there. The live review UI button is a desktop affordance: the mobile
+  // media block hides it, nothing more.
+  assert.ok(html.includes('id="menu-burger"'), 'the hamburger exists')
+  assert.ok(html.includes('aria-controls="site-menu"'), 'it names the rail it toggles')
+  assert.ok(html.includes('id="site-menu"'), 'the rail carries the id the hamburger names')
+  assert.ok(html.includes('function setMenuOpen'), 'one function owns the drawer state')
+  assert.ok(html.includes("burger.addEventListener('click', () => setMenuOpen(!menuRail.classList.contains('open')))"),
+    'the hamburger toggles the drawer')
+  assert.ok(html.includes("menuBackdrop.addEventListener('click', () => setMenuOpen(false))"),
+    'the backdrop closes the drawer')
+  assert.ok(html.includes("if (event.key === 'Escape') setMenuOpen(false)"), 'Escape closes the drawer')
+  // The handler's own close is the `})` at its line indent — the selectScenario call inside
+  // ends with `})` mid-line, which must not end the capture early.
+  const rowHandler = html.match(/row\.addEventListener\('click', \(\) => \{[\s\S]*?\n    \}\)/)[0]
+  assert.ok(rowHandler.includes('setMenuOpen(false)'), 'picking a row closes the drawer on the way')
+  assert.match(html, /\.menu-burger \{ display: none; \}/, 'desktop hides the hamburger')
+  assert.match(html, /@media \(max-width: 820px\) \{[\s\S]*?\.menu-burger \{ display: inline-flex;/,
+    'mobile shows the hamburger')
+  assert.ok(html.includes('.sidebar.open { transform: none; }'), 'the drawer slides in when open')
+  assert.ok(html.includes('.menu-backdrop.open { display: block;'), 'the backdrop dims the page when open')
+  assert.match(html, /@media \(max-width: 820px\) \{[\s\S]*?\.live-link \{ display: none; \}/,
+    'mobile hides the live UI button')
 })
 
 test('the live page is the self-contained review app in read-only example mode', () => {

@@ -77,12 +77,14 @@ test('the live report carries the actual outcome counts', () => {
   // pass then closed the three adapter gaps: eight SUGGESTIONs (the TypeScript implements union,
   // C#/Zig keyed-entry merges, five grammar-field merges) and seven REVIEW refusals (C#/Zig
   // keyed-entry conflicts, five grammar-field conflicts). JavaScript has no type annotations and
-  // C3's grammar cannot parse structs or designated initializers, so those stay out.
+  // C3's grammar cannot parse structs or designated initializers, so those stay out. The
+  // enum-constant scenario (mcc0034) then added six SUGGESTION unions — Java, J#, TypeScript,
+  // C#, Zig and C3 each merging distinct branch additions into one enum list.
   assert.equal(report.summary.autoResolutions, 74)
-  assert.equal(report.summary.suggestionResolutions, 41)
+  assert.equal(report.summary.suggestionResolutions, 47)
   assert.equal(report.summary.reviewResolutions, 27)
   assert.equal(report.summary.manualResolutions, 57)
   assert.equal(report.summary.unsupportedResolutions, 8)
-  assert.equal(report.summary.files, 207)
+  assert.equal(report.summary.files, 213)
   assert.equal(report.docsHref, '../index.html')
 })

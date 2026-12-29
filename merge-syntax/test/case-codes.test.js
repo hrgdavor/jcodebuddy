@@ -13,7 +13,8 @@ import assert from 'node:assert/strict'
 import { EXAMPLES, mergeScenarioKey } from '../examples/cases.js'
 
 /** The frozen scenario -> code mapping, first pinned 2026-12-29 (31 scenarios), extended
- *  2026-12-29 with the classic-git motivation family (2 scenarios, appended at the end). */
+ *  2026-12-29 with the classic-git motivation family (2 scenarios, appended at the end), then
+ *  with the enum-constant union scenario (1 scenario, appended at the end). */
 const FROZEN = {
   formatting: 'mcc0001',
   'formatting-disjoint': 'mcc0002',
@@ -48,6 +49,7 @@ const FROZEN = {
   'research-gap-add-next-to-modify': 'mcc0031',
   'classic-git-both-add-imports': 'mcc0032',
   'classic-git-formatting-vs-change': 'mcc0033',
+  'enum-constants': 'mcc0034',
 }
 
 test("every example carries its scenario's frozen code", () => {

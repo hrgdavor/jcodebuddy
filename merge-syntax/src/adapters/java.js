@@ -124,6 +124,36 @@ function methodFieldGroups(root) {
   return groups
 }
 
+/**
+ * One enum constant list per `enum_declaration`: the declaration's name and its constants as
+ * plain names and spans. Only bare constants qualify — a constant carrying constructor arguments
+ * (`NORTH(1)`) or a doc comment is not a bare name, and a list carrying one is not emitted, so
+ * the enum-constant rule declines rather than guessing at argument text. J# reuses this list.
+ */
+function enumLists(root) {
+  const lists = []
+  for (const node of collectNodes(root, (candidate) => candidate.type === 'enum_declaration')) {
+    const name = node.childForFieldName('name')?.text
+    const body = node.childForFieldName('body')
+    if (!name || !body) continue
+    const constants = body.namedChildren.filter((child) => child.type === 'enum_constant')
+    if (!constants.length) continue
+    if (!constants.every((child) => child.namedChildren.length === 1
+      && child.namedChildren[0].type === 'identifier')) continue
+    lists.push({
+      kind: 'enum',
+      name,
+      ...span(node),
+      bodyRange: span(body),
+      constants: constants.map((child) => ({
+        name: child.namedChildren[0].text,
+        ...span(child),
+      })),
+    })
+  }
+  return lists
+}
+
 /** Java adapter: imports are declaration statements, Javadoc is a leading block comment. */
 export const javaAdapter = {
   id: 'java',
@@ -156,6 +186,10 @@ export const javaAdapter = {
 
   extractFieldGroups(root) {
     return methodFieldGroups(root)
+  },
+
+  extractEnumLists(root, text) {
+    return enumLists(root)
   },
 
   docText(unit) {

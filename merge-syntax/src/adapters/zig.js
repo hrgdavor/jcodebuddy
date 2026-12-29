@@ -112,6 +112,36 @@ function functionFieldGroups(root) {
 }
 
 /**
+ * One enum constant list per Zig `enum_declaration`. Zig enum declarations are anonymous members
+ * of a `const Name = enum { ... }` variable, so the list takes the owner variable's identifier
+ * as its name; a field carrying a value (`red = 1`) is not a bare name and declines the list.
+ */
+function enumLists(root) {
+  const lists = []
+  for (const node of collectNodes(root, (candidate) => candidate.type === 'enum_declaration')) {
+    const owner = node.parent?.type === 'variable_declaration' ? node.parent : null
+    const name = owner?.namedChildren.find((child) => child.type === 'identifier')?.text
+      ?? node.childForFieldName('name')?.text
+    if (!name) continue
+    const constants = node.namedChildren.filter((child) => child.type === 'container_field')
+    if (!constants.length) continue
+    if (!constants.every((child) => child.namedChildren.length === 1
+      && child.namedChildren[0].type === 'identifier')) continue
+    lists.push({
+      kind: 'enum',
+      name,
+      ...span(node),
+      bodyRange: span(node),
+      constants: constants.map((child) => ({
+        name: child.namedChildren[0].text,
+        ...span(child),
+      })),
+    })
+  }
+  return lists
+}
+
+/**
  * Named-entry lists Zig can spell: struct initializers (`Options{ .theme = 1 }`) and anonymous
  * struct initializers (`.{ .theme = 1 }`). Each entry is a `.field = value` assignment; the key
  * is the field identifier and must be unique, mirroring the JavaScript object-literal rule.
@@ -177,6 +207,10 @@ export const zigAdapter = {
 
   extractFieldGroups(root) {
     return functionFieldGroups(root)
+  },
+
+  extractEnumLists(root, text) {
+    return enumLists(root)
   },
 
   docText(unit) {

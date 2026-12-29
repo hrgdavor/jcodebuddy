@@ -1,0 +1,2 @@
+module demo;
+enum Color { RED, GREEN, YELLOW }
