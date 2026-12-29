@@ -1,0 +1,11 @@
+{
+  "id": "new-container-implements-typescript",
+  "title": "Both branches add a different implements interface (TypeScript)",
+  "expectedKind": "SUGGESTION",
+  "expectedStrategy": "NEW_CONTAINER_UNION",
+  "testName": "NEW_CONTAINER_UNION per language: typescript",
+  "expectedText": "class SomeClass implements Foo, Bar { doTheWork(): void { } }\n",
+  "checks": {
+    "parseResult": true
+  }
+}

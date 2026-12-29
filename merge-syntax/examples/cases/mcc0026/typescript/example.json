@@ -1,0 +1,7 @@
+{
+  "id": "refusal-unhandled-code-typescript",
+  "title": "Ordinary code changes with no claimed rule (TypeScript)",
+  "expectedKind": "MANUAL",
+  "expectedStrategy": "NO_COMPILER_FREE_RULE",
+  "testName": "ordinary code changes with no claimed rule refuse to produce a candidate (TypeScript)"
+}

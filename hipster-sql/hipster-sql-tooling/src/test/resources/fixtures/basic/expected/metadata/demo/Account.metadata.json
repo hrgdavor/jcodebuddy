@@ -1,0 +1,23 @@
+{
+  "format": 1,
+  "entity": "demo.Account",
+  "package": "demo",
+  "kind": "interface",
+  "jsonTypeInfo": false,
+  "source": "demo/Account.java",
+  "sourceHash": { "algo": "wyhash64", "normalize": "lf", "value": "c9d8d78b9940e022" },
+  "table": "Account",
+  "primary": null,
+  "location": { "file": "demo/Account.java", "line": 6, "column": 18 },
+  "options": { "genVisitor": false, "genUpdate": false, "genBuilder": false, "genMeta": true, "genJson": false, "genMongo": false, "genAnnotations": false, "genSql": false, "inspectChange": false, "mongoSkipNull": false, "mongoUseFieldName": false, "columnMetaClass": "hr.hrg.hipster.entity.ColumnMeta" },
+  "supertypes": ["Auditable"],
+  "inputs": ["demo.Account", "Auditable"],
+  "properties": [
+    { "name": "email", "ordinal": 0, "column": "email_col", "type": "String", "getter": "getEmail", "transient": false, "keepRest": false, "primary": false, "required": false, "jsonIgnore": false, "sql": "", "customType": "", "customTypeKey": "", "initial": "", "declaredIn": "demo/Account.java", "location": { "file": "demo/Account.java", "line": 9, "column": 12 }, "annotations": [{ "name": "javax.persistence.Column", "arguments": ["name = \"email_col\""] }] }
+  ],
+  "skippedAccessors": [],
+  "artifacts": [
+    { "name": "AccountImmutable", "kind": "class", "file": "demo/AccountImmutable.java", "generated": true },
+    { "name": "AccountMeta", "kind": "class", "file": "demo/AccountMeta.java", "generated": true }
+  ]
+}

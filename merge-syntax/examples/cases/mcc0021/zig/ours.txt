@@ -1,0 +1,2 @@
+const Widget = @import("a");
+const Base = struct { x: i32, };

@@ -1,0 +1,4 @@
+const std = @import("std");
+const shared = @import("shared");
+const bar = @import("bar");
+pub fn main() void {}

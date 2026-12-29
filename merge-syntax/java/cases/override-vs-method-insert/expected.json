@@ -1,0 +1,51 @@
+{
+  "slug": "override-vs-method-insert",
+  "source": "Synthesized in the shape of a real both-sides-inserted block at a member boundary; it carries no proprietary code. One side (HEAD) added a lone @Override above a declaration; the other (DEV) added one complete method at the same point. The direction is settled by the shape, not by reading: the merge base carries no annotation and no method, both sides inserted at the same point, and the shape is provable — an annotation-only insertion and a member insertion that do not overlap.",
+  "narrative": {
+    "howGitBreaks": "Both branches inserted at the same member boundary: HEAD added a lone @Override above checkPending, DEV added a whole method (refreshSettings) at the same point. Git's line merge marks the region because both sides changed the same spot, and a line-based reader cannot tell that the two changes touch different lines - it only says 'both sides changed', and pure-text resolution has nothing to splice because neither side is a modification of the other.",
+    "howWeSolve": "The provable subset of STRUCTURAL_CHANGE applies: the two insertions touch different lines, so both are kept as an ORDERED union - the method first, then the annotation directly above the declaration that follows the block, so @Override stays attached to checkPending. The resolution is AUTO/KEEP_BOTH at STRUCTURE level, applied because it discards nothing, with the fix paths still offered and the union recommended so the page prefills the editor with the answer it applies.",
+    "whyItIsSafe": "The union discards nothing: both insertions are kept verbatim. The ordering is the part a naive union gets wrong - a branch-order union would put the annotation before refreshSettings, which compiles but attaches it to the wrong member - so the ordering rule lives in the resolver, not in the union helper. Auto-applied does not mean unreviewable: the reviewer's refuse is kept, and every shape that is not provable (both sides inserting members, an annotation beside a statement, a side that drops a base line) still refuses and goes to a human."
+  },
+  "summary": {
+    "conflicts": 1,
+    "autoResolutions": 1,
+    "applicableResolutions": 1,
+    "manualResolutions": 0,
+    "leftoverBlocks": 0,
+    "exitCode": 0
+  },
+  "conflicts": [
+    {
+      "type": "STRUCTURAL_CHANGE",
+      "shape": "UNKNOWN",
+      "state": "RESOLVED",
+      "region": [9, 24],
+      "sides": {
+        "base": "",
+        "branch1": "\t@Override",
+        "branch2": "\tprivate void refreshSettings(CallRecord call) {\n\t\tLong instanceId = call.getData().getInstanceId();\n\t\tint maxDuration = infoManager.maxDuration(call.getData().getOrgId(), instanceId);\n\t\tint extraTime = infoManager.extraTime(call.getData().getOrgId(), instanceId);\n\t\tcall.getConversation().setMaxDuration(maxDuration);\n\t\tcall.getConversation().setExtraTime(extraTime);\n\t\tcall.getConversation().logStatus(call.getUuid(), \"SETTINGS_RELOADED\",\n\t\t\t\t\"instanceId\", instanceId,\n\t\t\t\t\"maxDuration\", maxDuration,\n\t\t\t\t\"extraTime\", extraTime);\n\t}\n"
+      },
+      "resolution": {
+        "kind": "AUTO",
+        "strategy": "KEEP_BOTH",
+        "verification": "PASSED",
+        "analysisLevel": "STRUCTURE",
+        "resolvedCode": "\tprivate void refreshSettings(CallRecord call) {\n\t\tLong instanceId = call.getData().getInstanceId();\n\t\tint maxDuration = infoManager.maxDuration(call.getData().getOrgId(), instanceId);\n\t\tint extraTime = infoManager.extraTime(call.getData().getOrgId(), instanceId);\n\t\tcall.getConversation().setMaxDuration(maxDuration);\n\t\tcall.getConversation().setExtraTime(extraTime);\n\t\tcall.getConversation().logStatus(call.getUuid(), \"SETTINGS_RELOADED\",\n\t\t\t\t\"instanceId\", instanceId,\n\t\t\t\t\"maxDuration\", maxDuration,\n\t\t\t\t\"extraTime\", extraTime);\n\t}\n\n\t@Override",
+        "fixPaths": [
+          {
+            "options": ["Apply branch 1", "Apply branch 2"],
+            "recommended": null
+          },
+          {
+            "options": ["Merge member by member", "Keep the union of members"],
+            "recommended": "Keep the union of members"
+          },
+          {
+            "options": ["Apply branch 1", "Apply branch 2", "Merge both", "Rewrite"],
+            "recommended": null
+          }
+        ]
+      }
+    }
+  ]
+}

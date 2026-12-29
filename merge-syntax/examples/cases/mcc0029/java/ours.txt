@@ -1,0 +1,6 @@
+class DirectoryUploader {
+  void uploadForClientTests() {
+    new DirectoryUploader().uploadForClientTests();
+    int status = 0;
+  }
+}

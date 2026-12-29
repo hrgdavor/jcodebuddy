@@ -1,0 +1,22 @@
+package com.example.roles;
+
+/**
+ * Role checks. The class body is identical in base and ours; this fixture is
+ * only about the one-sided method insertion on theirs.
+ */
+public class SampleService {
+
+    private final java.util.Set<String> roles;
+
+    public SampleService(java.util.Set<String> roles) {
+        this.roles = roles;
+    }
+
+    public boolean canPing() {
+        return roles.contains("PING");
+    }
+
+    public boolean canPong() {
+        return roles.contains("PONG");
+    }
+}

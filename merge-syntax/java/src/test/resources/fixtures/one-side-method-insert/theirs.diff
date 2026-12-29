@@ -1,0 +1,12 @@
+--- base/SampleService.java
++++ theirs/SampleService.java
+@@ -14,5 +14,9 @@
+
+     public boolean canPing() {
+         return roles.contains("PING");
+     }
++
++    public boolean canPong() {
++        return roles.contains("PONG");
++    }
+ }

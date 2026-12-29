@@ -1,0 +1,13 @@
+{
+  "code": "mcc0022",
+  "scenario": "refusal-keyed-entry-conflict",
+  "family": "refusal",
+  "familyLabel": "Refusal boundary",
+  "languages": [
+    "javascript",
+    "typescript",
+    "python",
+    "csharp",
+    "zig"
+  ]
+}

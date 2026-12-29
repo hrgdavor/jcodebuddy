@@ -1,0 +1,17 @@
+{
+  "id": "documentation-zig",
+  "title": "Two declarations get their own docs — Zig",
+  "expectedKind": "AUTO",
+  "expectedStrategy": "DOCUMENTATION_ATTACHMENT",
+  "testName": "DOCUMENTATION_ATTACHMENT per language: zig",
+  "expectedDocs": [
+    {
+      "unit": "Foo",
+      "text": "/// type docs"
+    },
+    {
+      "unit": "x",
+      "text": "/// field docs"
+    }
+  ]
+}

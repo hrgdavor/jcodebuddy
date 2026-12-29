@@ -1,0 +1,289 @@
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>hr.hrg.jcodebuddy</groupId>
+        <artifactId>jcodebuddy-parent</artifactId>
+        <version>1.0-SNAPSHOT</version>
+        <relativePath>../../pom.xml</relativePath>
+    </parent>
+
+    <artifactId>hipster-entity-tooling</artifactId>
+    <packaging>jar</packaging>
+
+    <name>hipster-entity-tooling</name>
+    <description>Entity tooling: reads Java through OpenRewrite and generates committed, navigable source
+        (metadata, field enums, builders, records, validators) plus the module's class index.</description>
+
+    <dependencies>
+        <!-- The generated-code marker vocabulary and its parser, in a leaf module with no dependencies of
+             its own, so that a consumer which only needs to know where generated code stops does not have
+             to resolve OpenRewrite, Jackson and this module's whole model. The direction matters: the
+             generator depends on the vocabulary it emits, and the parser never depends on the generator,
+             which is what lets a project that does not use this generator's parser still use its files.
+             This comment described `jcodebuddy-core` until step 3.0l extracted the leaf — the dependency it
+             was written for is the one directly below it now. -->
+        <dependency>
+            <groupId>hr.hrg.jcodebuddy</groupId>
+            <artifactId>jcodebuddy-generated</artifactId>
+        </dependency>
+        <!-- The engine: the one parse path, the metadata model, the class index with its relations, and the
+             queries over them (DEC-037). This module is a consumer of all of it, and since step 3.0f the
+             representation and the parse path are the engine's rather than this module's own. -->
+        <dependency>
+            <groupId>hr.hrg.jcodebuddy</groupId>
+            <artifactId>jcodebuddy-core</artifactId>
+        </dependency>
+        <!--
+            The one lister (P0 of the central-source-access plan): the metadata walk and the validation
+            CLI's tree reads go through SourceLister instead of their own Files.walk — the fsmeta daemon
+            first, the fs-meta library's scan as the warned fallback, gitignore-format rules over either.
+            Compile scope like the watch client below: `java -jar hipster-entity-tooling.jar` must carry
+            it in the shaded jar.
+        -->
+        <dependency>
+            <groupId>hr.hrg.jcodebuddy</groupId>
+            <artifactId>jcodebuddy-generator-core</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>hr.hrg.jcodebuddy</groupId>
+            <artifactId>hipster-entity-api</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>hr.hrg.jcodebuddy</groupId>
+            <artifactId>hipster-entity-core</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- The fs-meta daemon client (discovery, the binary protocol, the server-side SUBSCRIBE filter).
+             The incremental flag is a daemon-generation marker: the daemon is the watcher and the only trio
+             writer, and this module only discovers it, replays its batches and records the generation the
+             last pass left behind. Compile scope because the command line is `java -jar
+             hipster-entity-tooling.jar`, so the shaded jar must carry the client. -->
+        <dependency>
+            <groupId>hr.hrg.jcodebuddy</groupId>
+            <artifactId>jcodebuddy-watch</artifactId>
+        </dependency>
+        <!-- The one-shot build state behind the incremental flag (plans/hipster-entity-mvp.md E2) no longer
+             publishes a trio; it reads no fs-meta state at all. The artifact stays because the state
+             directory's trio-era files are deleted by their format's own names
+             (`FsMetaFormat.META_FILE`/`TXT_FILE`/`JSON_FILE`), never by a second spelling, and because the
+             test-index run state still publishes through `hr.hrg.fsmeta` (test scope uses it heavily).
+             Compile scope, not `provided`: `java -jar hipster-entity-tooling.jar` is the documented
+             one-command path. -->
+        <dependency>
+            <groupId>hr.hrg</groupId>
+            <artifactId>fs-meta</artifactId>
+            <version>0.3.16</version>
+        </dependency>
+        <!-- OpenRewrite, arriving as JavaParser leaves (Phase 6 of the
+             rewrite-migration plan). `rewrite-java` is a facade: it needs exactly
+             one version-specific parser implementation on the classpath, and this
+             is the only OpenRewrite artifact the parent does not manage, so it is
+             pinned here. -25 is the newest 8.90.4 provides and matches the root
+             POM's `maven.compiler.release=25`, which is the same reason
+             SourceReader pins the JavaParser language level to JAVA_25: a parser
+             below the project's level cannot read the generator's own output
+             (notes F-23/F-34). -->
+        <dependency>
+            <groupId>org.openrewrite</groupId>
+            <artifactId>rewrite-core</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.openrewrite</groupId>
+            <artifactId>rewrite-java</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.openrewrite</groupId>
+            <artifactId>rewrite-java-25</artifactId>
+            <version>${openrewrite.version}</version>
+        </dependency>
+
+        <!-- `javaparser-core` was removed here on 2026-09-22, at the end of Phase 6 of the
+             rewrite-migration plan: every source in this module — main and test — now reads and writes
+             Java through OpenRewrite, and the module's gate (`clean test`, 434 tests) is green without
+             it. `DependencyBoundaryTest`, which asserted that this POM declared the dependency without
+             pinning a version, was retired in the same change: the single-sourcing property becomes
+             vacuous when there is no dependency to single-source, which is what its own javadoc said
+             the retirement condition was. -->
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter-api</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter-engine</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter-params</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- JMH, at test scope and outside the `jmh` profile, exactly as hipster-entity-core has it: the
+             profile adds the annotation processor and `-proc:full`, but the benchmark sources themselves
+             must compile in a plain `clean test` too, or a broken benchmark would only be noticed by
+             whoever happens to run the profile. -->
+        <dependency>
+            <groupId>org.openjdk.jmh</groupId>
+            <artifactId>jmh-core</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>tools.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+        </dependency>
+        <!-- § 12.3/7.10: `provided`, deliberately. The generator only needs the annotation TYPES to
+             recognise a constraint and carry it through; it never validates anything, and a
+             consuming library must not gain a hard validation dependency from using the toolchain.
+             A project that wants Bean Validation adds this itself, at the version it already uses.
+             Pinned to 3.0.2 because the local repository holds it, so `mvn -o` keeps working. -->
+        <dependency>
+            <groupId>jakarta.validation</groupId>
+            <artifactId>jakarta.validation-api</artifactId>
+            <version>3.0.2</version>
+            <scope>provided</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <!-- The JMH annotation processor emits `*_jmhTest` classes into the test output, and
+                         that name matches surefire's default `**/*Test` include. Excluded here, exactly as
+                         in hipster-entity-core, so a plain `clean test` never tries to run a benchmark
+                         harness as a test. -->
+                    <excludes>
+                        <exclude>**/jmh_generated/**</exclude>
+                        <exclude>**/*_jmhTest.class</exclude>
+                    </excludes>
+                </configuration>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-shade-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>shade</goal>
+                        </goals>
+                        <configuration>
+                            <createDependencyReducedPom>false</createDependencyReducedPom>
+                            <!-- Signature files never survive shading: janino/commons-compiler 3.1.12 carry
+                                 META-INF/DUMMY.SF + DUMMY.DSA, and a shaded jar that keeps them fails
+                                 signature verification for every consumer that loads a class from it — the
+                                 gate saw exactly that on 2026-12-13 when hipster-ioc-tooling's javac
+                                 ServiceLoader scanned this jar (it carries lombok's processor entry) and
+                                 hit the broken digest. Stripping them is the shade plugin's documented
+                                 hygiene for signed inputs; the classes themselves are unaffected. -->
+                            <filters>
+                                <filter>
+                                    <artifact>*:*</artifact>
+                                    <excludes>
+                                        <exclude>META-INF/*.SF</exclude>
+                                        <exclude>META-INF/*.DSA</exclude>
+                                        <exclude>META-INF/*.RSA</exclude>
+                                    </excludes>
+                                </filter>
+                            </filters>
+                            <transformers>
+                                <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
+                                    <mainClass>hr.hrg.hipster.entity.tooling.EntityMetadataGenerator</mainClass>
+                                    <!-- The identity banner and the run record name the revision; without
+                                         a version entry a packaged jar can report only its timestamp, and
+                                         "which tooling ran?" is the first question a mis-generated build
+                                         raises (hipster-entity/hipster-entity-example/codebuddy.md section 6.1). -->
+                                    <manifestEntries>
+                                        <Implementation-Title>${project.artifactId}</Implementation-Title>
+                                        <Implementation-Version>${project.version}</Implementation-Version>
+                                    </manifestEntries>
+                                </transformer>
+                            </transformers>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+
+    <profiles>
+        <profile>
+            <id>jmh</id>
+            <properties>
+                <jmh.version>1.37</jmh.version>
+            </properties>
+            <dependencies>
+                <dependency>
+                    <groupId>org.openjdk.jmh</groupId>
+                    <artifactId>jmh-core</artifactId>
+                    <version>${jmh.version}</version>
+                    <scope>test</scope>
+                </dependency>
+                <dependency>
+                    <groupId>org.openjdk.jmh</groupId>
+                    <artifactId>jmh-generator-annprocess</artifactId>
+                    <version>${jmh.version}</version>
+                    <scope>test</scope>
+                </dependency>
+            </dependencies>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-compiler-plugin</artifactId>
+                        <configuration>
+                            <!-- Copied from hipster-entity-core's `jmh` profile, including the reason:
+                                  JDK 23+ does not run annotation processors discovered on the classpath
+                                  unless processing is asked for explicitly, so without `-proc:full` the
+                                  benchmark sources compile, the build stays green, and the harness the
+                                  benchmark needs silently does not exist (note F-49). Profile-scoped for
+                                  the same reason - a processor-free compile is the right default for
+                                  every other build of this module. -->
+                            <compilerArgs>
+                                <arg>-proc:full</arg>
+                            </compilerArgs>
+                        </configuration>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.codehaus.mojo</groupId>
+                        <artifactId>exec-maven-plugin</artifactId>
+                        <version>${exec.maven.plugin.version}</version>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+        <profile>
+            <id>junit5</id>
+            <activation>
+                <activeByDefault>true</activeByDefault>
+            </activation>
+        </profile>
+        <!--
+            The opt-in parallel test lane from plans/faster-java-tests.md F4. Surefire's default is
+            one fork; two forks isolate the generator's process-global static configuration per JVM
+            while spreading independent test classes. It is a profile rather than the default so a
+            machine with little memory can keep the serial run.
+        -->
+        <profile>
+            <id>parallel-tests</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-surefire-plugin</artifactId>
+                        <configuration>
+                            <forkCount>4</forkCount>
+                            <reuseForks>true</reuseForks>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
+</project>

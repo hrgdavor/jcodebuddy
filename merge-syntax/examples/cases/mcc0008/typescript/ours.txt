@@ -1,0 +1,6 @@
+class A {
+  run(): number {
+    let x = 1;
+    return x;
+  }
+}

@@ -1,0 +1,9 @@
+# This repository's root .jcodebuddy/ follows the module policy (DEC-026): derived and machine-local
+# output is ignored, and only this file, README.md and the reserved conf/ are tracked.
+*
+!.gitignore
+!README.md
+
+# The one reserved subtree: shared configuration that must survive a clone and a commit.
+!conf/
+!conf/**

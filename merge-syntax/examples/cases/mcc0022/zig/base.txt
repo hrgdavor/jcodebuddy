@@ -1,0 +1,2 @@
+const Options = struct { theme: i32, density: i32, };
+const options = Options{ .theme = 1, .density = 2 };

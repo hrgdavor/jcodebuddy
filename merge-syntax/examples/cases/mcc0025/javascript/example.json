@@ -1,0 +1,7 @@
+{
+  "id": "refusal-parse-error-javascript",
+  "title": "A parse error blocks every resolver (JavaScript)",
+  "expectedKind": "UNSUPPORTED",
+  "expectedStrategy": "PARSE_ERROR",
+  "testName": "parse errors and unhandled code changes refuse to produce a candidate (JavaScript)"
+}

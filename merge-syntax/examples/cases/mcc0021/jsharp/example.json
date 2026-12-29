@@ -1,0 +1,7 @@
+{
+  "id": "refusal-import-collision-jsharp",
+  "title": "Two imports claim the same simple name (J#)",
+  "expectedKind": "MANUAL",
+  "expectedStrategy": "IMPORT_SET_RECONCILIATION",
+  "testName": "a binding-name collision stops import reconciliation instead of guessing (J#)"
+}

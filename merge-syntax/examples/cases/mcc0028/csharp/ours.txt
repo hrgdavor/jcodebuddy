@@ -1,0 +1,1 @@
+class A { void Bar(string newname) { System.Console.WriteLine(newname); } }

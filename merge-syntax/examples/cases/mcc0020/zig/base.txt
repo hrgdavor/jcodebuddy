@@ -1,0 +1,4 @@
+/// old
+const Foo = struct {
+  x: i32,
+};

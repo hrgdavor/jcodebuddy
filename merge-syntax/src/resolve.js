@@ -1,0 +1,408 @@
+import { applyEdits } from './edits.js'
+import { adapterFor } from './adapters/index.js'
+import { parseDocument } from './parser.js'
+import { codeTokenTexts, sameArray, tokenTexts } from './resolvers/common.js'
+import { resolveDocumentation } from './resolvers/documentation.js'
+import { resolveFormatting } from './resolvers/formatting.js'
+import {
+  resolveAdditiveDeclarations,
+  resolveFormattingPreservingAddition,
+  resolveIncomingOnFormattingOnly,
+  resolveOneSidedInsertion,
+  resolveStatementInsertion,
+} from './resolvers/formatting-additions.js'
+import { resolveImports } from './resolvers/imports.js'
+import { resolveKeyedEntries } from './resolvers/keyed.js'
+import { resolveGrammarFields } from './resolvers/fields.js'
+
+const COMPILER_FREE_SCOPE_NOTE = ' NO_COMPILER_FREE_RULE is scoped to this compiler-free engine: '
+  + 'it does not mean no solver exists. The Java add-on module (merge-syntax/java) has '
+  + 'compiler-backed type-aware resolvers for some conflicts (javac via OpenRewrite, with a '
+  + 'classpath); it was not consulted here.'
+
+function failure(kind, strategy, explanation, evidence = [], diagnostics = []) {
+  return {
+    language: null,
+    kind,
+    strategy,
+    text: null,
+    edits: [],
+    explanation,
+    evidence,
+    diagnostics,
+  }
+}
+
+function parseDiagnostics(documents) {
+  const lines = []
+  for (const [name, document] of Object.entries(documents)) {
+    for (const error of document.errors) {
+      lines.push(`${name} ${error.type} at ${error.startIndex}: ${JSON.stringify(error.text)}`)
+    }
+  }
+  return lines
+}
+
+function docTextArrays(document) {
+  return document.units.map((unit) => unit.docs.map((doc) => doc.text))
+}
+
+async function verifyCandidate(context, claims, text) {
+  const parsed = await parseDocument(context.language, text)
+  const diagnostics = []
+  if (!parsed.ok) {
+    diagnostics.push(...parsed.errors.map((error) => `${error.type} at ${error.startIndex}`))
+    return diagnostics
+  }
+  if (!sameArray(codeTokenTexts(parsed), codeTokenTexts(context.ours))) {
+    diagnostics.push('verification: code outside imports and attached documentation changed')
+  }
+  for (const claim of claims) {
+    if (claim.expectedStructure !== undefined && parsed.structure !== claim.expectedStructure) {
+      diagnostics.push('verification: merged formatting changed the agreed syntax-tree shape')
+    }
+    if (claim.expectedImportKeys) {
+      const actual = parsed.imports.map((entry) => entry.key).sort()
+      if (!sameArray(actual, [...claim.expectedImportKeys].sort())) {
+        diagnostics.push('verification: merged import set does not equal the claimed set')
+      }
+    }
+    if (claim.expectedDocs) {
+      const actual = docTextArrays(parsed)
+      if (JSON.stringify(actual) !== JSON.stringify(claim.expectedDocs)) {
+        diagnostics.push('verification: documentation is not attached to the claimed declarations')
+      }
+    }
+  }
+  return diagnostics
+}
+
+/**
+ * Compiler-free three-way resolution.
+ *
+ * Every rule must return an explicit claim. AUTO/Suggestion claims carry range edits on branch 1;
+ * blocking claims stop the result. A candidate is parsed again and checked before it is returned.
+ *
+ * @returns a plain result object; `text` is present only for an AUTO or SUGGESTION candidate.
+ */
+export async function resolveMerge({ language, base, ours, theirs }) {
+  const adapter = adapterFor(language)
+  let documents
+  try {
+    documents = {
+      base: await parseDocument(language, base),
+      ours: await parseDocument(language, ours),
+      theirs: await parseDocument(language, theirs),
+    }
+  } catch (error) {
+    return { ...failure('UNSUPPORTED', 'PARSE_ERROR', String(error?.message ?? error)), language }
+  }
+  if (!documents.base.ok || !documents.ours.ok || !documents.theirs.ok) {
+    return {
+      ...failure('UNSUPPORTED', 'PARSE_ERROR',
+        'At least one side has a tree-sitter parse error or missing token. '
+          + 'A permissive parse is not evidence for an automatic merge.',
+        [],
+        parseDiagnostics(documents)),
+      language,
+    }
+  }
+
+  const context = { language, adapter, ...documents }
+  const formatting = resolveFormatting(context)
+  if (formatting) {
+    if (formatting.kind === 'AUTO' && typeof formatting.text === 'string') {
+      const diagnostics = await verifyCandidate(
+        context,
+        [{ expectedStructure: documents.ours.structure }],
+        formatting.text,
+      )
+      if (diagnostics.length) {
+        return {
+          language,
+          ...failure(
+            'REVIEW',
+            'VERIFICATION_FAILED',
+            'A formatting merge candidate was produced, then rejected by the syntax re-parse verification.',
+            formatting.evidence,
+            diagnostics,
+          ),
+        }
+      }
+    }
+    return { language, ...formatting }
+  }
+
+  const addition = resolveFormattingPreservingAddition(context)
+  if (addition) {
+    const parsed = await parseDocument(language, addition.text)
+    const diagnostics = []
+    if (!parsed.ok) {
+      diagnostics.push(...parsed.errors.map((error) => `${error.type} at ${error.startIndex}`))
+    }
+    if (!sameArray(tokenTexts(parsed.tokens), tokenTexts(documents.theirs.tokens))) {
+      diagnostics.push('verification: the addition does not preserve branch 2 tokens in order')
+    }
+    if (parsed.structure !== documents.theirs.structure) {
+      diagnostics.push('verification: the added declaration does not match branch 2 syntax tree')
+    }
+    if (diagnostics.length) {
+      return {
+        language,
+        ...failure(
+          'REVIEW',
+          'VERIFICATION_FAILED',
+          'A formatting-preserving addition candidate was produced, then rejected by the syntax re-parse verification.',
+          addition.evidence,
+          diagnostics,
+        ),
+      }
+    }
+    return { language, ...addition }
+  }
+
+  const incoming = resolveIncomingOnFormattingOnly(context)
+  if (incoming) return { language, ...incoming }
+
+  const additive = resolveAdditiveDeclarations(context)
+  if (additive) {
+    if (!['AUTO', 'SUGGESTION'].includes(additive.result.kind) || additive.expectedTokens === null) {
+      return { language, ...additive.result }
+    }
+    const parsed = await parseDocument(language, additive.result.text)
+    const diagnostics = []
+    if (!parsed.ok) {
+      diagnostics.push(...parsed.errors.map((error) => `${error.type} at ${error.startIndex}`))
+    }
+    if (!sameArray(tokenTexts(parsed.tokens), additive.expectedTokens)) {
+      diagnostics.push('verification: additive declarations do not preserve the expected token sequence')
+    }
+    if (diagnostics.length) {
+      return {
+        language,
+        ...failure(
+          'REVIEW',
+          'VERIFICATION_FAILED',
+          'An additive declaration candidate was produced, then rejected by the syntax re-parse verification.',
+          additive.result.evidence,
+          diagnostics,
+        ),
+      }
+    }
+    return { language, ...additive.result }
+  }
+
+  const oneSided = resolveOneSidedInsertion(context)
+  if (oneSided) {
+    if (oneSided.expectedTokens === null) {
+      return { language, ...oneSided.result }
+    }
+    const parsed = await parseDocument(language, oneSided.result.text)
+    const diagnostics = []
+    if (!parsed.ok) {
+      diagnostics.push(...parsed.errors.map((error) => `${error.type} at ${error.startIndex}`))
+    }
+    if (!sameArray(tokenTexts(parsed.tokens), oneSided.expectedTokens)) {
+      diagnostics.push('verification: the one-sided insertion does not preserve the expected token sequence')
+    }
+    if (diagnostics.length) {
+      return {
+        language,
+        ...failure(
+          'REVIEW',
+          'VERIFICATION_FAILED',
+          'A one-sided insertion candidate was produced, then rejected by the syntax re-parse verification.',
+          oneSided.result.evidence,
+          diagnostics,
+        ),
+      }
+    }
+    return { language, ...oneSided.result }
+  }
+
+  const statement = resolveStatementInsertion(context)
+  if (statement) {
+    if (statement.expectedTokens === null) {
+      return { language, ...statement.result }
+    }
+    const parsed = await parseDocument(language, statement.result.text)
+    const diagnostics = []
+    if (!parsed.ok) {
+      diagnostics.push(...parsed.errors.map((error) => `${error.type} at ${error.startIndex}`))
+    }
+    if (!sameArray(tokenTexts(parsed.tokens), statement.expectedTokens)) {
+      diagnostics.push('verification: the statement insertion does not preserve the expected token sequence')
+    }
+    if (diagnostics.length) {
+      return {
+        language,
+        ...failure(
+          'REVIEW',
+          'VERIFICATION_FAILED',
+          'A statement insertion candidate was produced, then rejected by the syntax re-parse verification.',
+          statement.result.evidence,
+          diagnostics,
+        ),
+      }
+    }
+    return { language, ...statement.result }
+  }
+
+  const keyed = resolveKeyedEntries(context)
+  if (keyed) {
+    if (!['AUTO', 'SUGGESTION'].includes(keyed.result.kind) || keyed.expectedTokens === null) {
+      return { language, ...keyed.result }
+    }
+    const parsed = await parseDocument(language, keyed.result.text)
+    const diagnostics = []
+    if (!parsed.ok) {
+      diagnostics.push(...parsed.errors.map((error) => `${error.type} at ${error.startIndex}`))
+    }
+    if (!sameArray(tokenTexts(parsed.tokens), keyed.expectedTokens)) {
+      diagnostics.push('verification: named-entry merge does not preserve the expected token sequence')
+    }
+    if (diagnostics.length) {
+      return {
+        language,
+        ...failure(
+          'REVIEW',
+          'VERIFICATION_FAILED',
+          'A named-entry merge candidate was produced, then rejected by the syntax re-parse verification.',
+          keyed.result.evidence,
+          diagnostics,
+        ),
+      }
+    }
+    return { language, ...keyed.result }
+  }
+
+  const fields = resolveGrammarFields(context)
+  if (fields) {
+    if (!['AUTO', 'SUGGESTION'].includes(fields.result.kind) || fields.expectedTokens === null) {
+      return { language, ...fields.result }
+    }
+    const parsed = await parseDocument(language, fields.result.text)
+    const diagnostics = []
+    if (!parsed.ok) {
+      diagnostics.push(...parsed.errors.map((error) => `${error.type} at ${error.startIndex}`))
+    }
+    if (!sameArray(tokenTexts(parsed.tokens), fields.expectedTokens)) {
+      diagnostics.push('verification: grammar-field merge does not preserve the expected token sequence')
+    }
+    if (diagnostics.length) {
+      return {
+        language,
+        ...failure(
+          'REVIEW',
+          'VERIFICATION_FAILED',
+          'A grammar-field merge candidate was produced, then rejected by the syntax re-parse verification.',
+          fields.result.evidence,
+          diagnostics,
+        ),
+      }
+    }
+    return { language, ...fields.result }
+  }
+
+  const coreEqual = sameArray(codeTokenTexts(documents.base), codeTokenTexts(documents.ours))
+    && sameArray(codeTokenTexts(documents.base), codeTokenTexts(documents.theirs))
+  if (!coreEqual) {
+    return {
+      language,
+      kind: 'MANUAL',
+      strategy: 'NO_COMPILER_FREE_RULE',
+      text: null,
+      edits: [],
+      explanation: 'Code outside imports and attached documentation differs across the three '
+        + 'sides. No structural rule in this engine claimed that change.'
+        + COMPILER_FREE_SCOPE_NOTE,
+      evidence: ['core token streams differ'],
+      diagnostics: [],
+    }
+  }
+
+  const claims = [
+    resolveDocumentation(context),
+    resolveImports(context),
+  ].filter(Boolean)
+  if (!claims.length) {
+    return {
+      language,
+      kind: 'MANUAL',
+      strategy: 'NO_COMPILER_FREE_RULE',
+      text: null,
+      edits: [],
+      explanation: 'No safe compiler-free resolver claimed this difference. It may be unsupported '
+        + 'syntax, an unattached comment, or a semantic decision.'
+        + COMPILER_FREE_SCOPE_NOTE,
+      evidence: ['all syntax trees parsed; no resolver returned a candidate'],
+      diagnostics: [],
+    }
+  }
+
+  const blocking = claims.filter((claim) => claim.kind === 'REVIEW' || claim.kind === 'MANUAL')
+  if (blocking.length) {
+    const kind = blocking.some((claim) => claim.kind === 'MANUAL') ? 'MANUAL' : 'REVIEW'
+    return {
+      language,
+      kind,
+      strategy: blocking.map((claim) => claim.strategy).join('+'),
+      text: null,
+      edits: [],
+      explanation: blocking.map((claim) => claim.explanation).join(' '),
+      evidence: blocking.flatMap((claim) => claim.evidence),
+      diagnostics: blocking.flatMap((claim) => claim.diagnostics),
+    }
+  }
+
+  const edits = claims.flatMap((claim) => claim.edits)
+  let text
+  try {
+    text = applyEdits(ours, edits)
+  } catch (error) {
+    return {
+      language,
+      kind: 'REVIEW',
+      strategy: 'EDIT_COMPOSITION_FAILED',
+      text: null,
+      edits: [],
+      explanation: `Resolver edits overlap or are invalid: ${error.message}`,
+      evidence: claims.map((claim) => claim.strategy),
+      diagnostics: [],
+    }
+  }
+
+  const diagnostics = await verifyCandidate(context, claims, text)
+  if (diagnostics.length) {
+    return {
+      language,
+      kind: 'REVIEW',
+      strategy: 'VERIFICATION_FAILED',
+      text: null,
+      edits: [],
+      explanation: 'A candidate was produced, then rejected by the syntax re-parse verification.',
+      evidence: claims.map((claim) => claim.strategy),
+      diagnostics,
+    }
+  }
+
+  const kind = claims.some((claim) => claim.kind === 'SUGGESTION') ? 'SUGGESTION' : 'AUTO'
+  return {
+    language,
+    kind,
+    strategy: claims.map((claim) => claim.strategy).join('+'),
+    text,
+    edits,
+    explanation: claims.map((claim) => claim.explanation).join(' '),
+    evidence: claims.flatMap((claim) => claim.evidence),
+    diagnostics: [],
+  }
+}
+
+/** The narrowest declaration unit containing a string offset (UTF-16 code units). */
+export function enclosingUnit(document, offset) {
+  const containing = document.units
+    .filter((unit) => offset >= unit.ownedStartIndex && offset <= unit.endIndex)
+    .sort((left, right) => (left.endIndex - left.ownedStartIndex) - (right.endIndex - right.ownedStartIndex))
+  return containing[0] ?? null
+}

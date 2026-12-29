@@ -1,0 +1,47 @@
+{
+  "slug": "one-side-method-insert",
+  "source": "Synthesized in the shape of a real one-sided-insertion merge; it carries no proprietary code. The HEAD side is EMPTY (that branch changed no structure here) and the inserting branch added one complete method (canPong) at the same point, before canPing(). base.java is the merge base's version without the method - the stage-1 entry the case repository stages, the base evidence the additive types read.",
+  "narrative": {
+    "howGitBreaks": "Git's line merge has no notion of members. DEV inserted one complete method at a point the other branch also touched, so the insertion fused with that touch into one marked region even though HEAD contributed nothing to it. A line-based reader sees 'the sides differ here' and stops: the block is flagged, and this module's own residual used to stop too ('both sides must have changed something' - HEAD changed nothing), landing the block unclassified: no answer, no explanation.",
+    "howWeSolve": "The shape is structural, without a compiler: strip the lines the two sides share (prefix and suffix) and exactly one side's remainder must survive - the insertion - and that remainder must parse as complete content (a whole member in a class body, or whole statements in a method body; a fragment declines, and OpenRewrite's recovered Erroneous nodes decline too). The insertion here is one whole method, so the answer is the inserting side verbatim: HEAD's empty side kept, DEV's method kept.",
+    "whyItIsSafe": "The one ambiguity left is resurrection in its other clothes: an empty side reading as 'the other branch removed content this side kept'. The base evidence answers it - the merge base's file (base.java, staged as the index's stage-1 entry) shows the inserted lines never existed, so nothing was removed and nothing resurrected, and the union (the inserting side verbatim) is applied rather than suggested. Without base evidence the same proven union stays a suggestion: the proof is of the lines, not of their history."
+  },
+  "summary": {
+    "conflicts": 1,
+    "autoResolutions": 1,
+    "applicableResolutions": 1,
+    "manualResolutions": 0,
+    "leftoverBlocks": 0,
+    "exitCode": 0
+  },
+  "conflicts": [
+    {
+      "type": "ONE_SIDE_ADD",
+      "shape": "UNKNOWN",
+      "state": "RESOLVED",
+      "region": [11, 17],
+      "sides": {
+        "base": "",
+        "branch1": "",
+        "branch2": "\t\tpublic boolean canPong() {\n\t\t\treturn roles.has(RIGHT_PONG_ORDINAL);\n\t\t}\n\t\t"
+      },
+      "resolution": {
+        "kind": "AUTO",
+        "strategy": "KEEP_BOTH",
+        "verification": "PASSED",
+        "analysisLevel": "STRUCTURE",
+        "resolvedCode": "\t\tpublic boolean canPong() {\n\t\t\treturn roles.has(RIGHT_PONG_ORDINAL);\n\t\t}\n\t\t",
+        "fixPaths": [
+          {
+            "options": ["Keep the insertion", "Keep branch 1's side", "Keep branch 2's side"],
+            "recommended": "Keep the insertion"
+          },
+          {
+            "options": ["Apply branch 1", "Apply branch 2", "Merge both", "Rewrite"],
+            "recommended": null
+          }
+        ]
+      }
+    }
+  ]
+}

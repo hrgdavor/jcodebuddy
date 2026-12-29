@@ -1,0 +1,9 @@
+{
+  "code": "mcc0024",
+  "scenario": "refusal-python-indent",
+  "family": "refusal",
+  "familyLabel": "Refusal boundary",
+  "languages": [
+    "python"
+  ]
+}

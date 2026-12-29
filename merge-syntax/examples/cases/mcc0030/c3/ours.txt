@@ -1,0 +1,3 @@
+module demo;
+fn void frobnitz() {}
+fn void old_caller() { frobnitz(); }

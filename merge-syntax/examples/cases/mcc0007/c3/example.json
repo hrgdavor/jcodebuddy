@@ -1,0 +1,12 @@
+{
+  "id": "one-sided-insertion-c3",
+  "title": "One branch adds functions; the other changes nothing",
+  "expectedKind": "AUTO",
+  "expectedStrategy": "ONE_SIDED_INSERTION",
+  "testName": "ONE_SIDED_INSERTION per language: c3",
+  "expectedText": "module demo;\nfn int canPing() {\n  return 1;\n}\nfn int canPong() {\n  return 2;\n}\n",
+  "checks": {
+    "parseResult": true,
+    "oursEqualsBase": true
+  }
+}

@@ -1,0 +1,4 @@
+const Foo = struct {
+  x: i32,
+  pub fn run() void {}
+};

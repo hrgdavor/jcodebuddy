@@ -1,0 +1,7 @@
+{
+  "id": "refusal-import-collision-typescript",
+  "title": "Two imports claim the same simple name (TypeScript)",
+  "expectedKind": "MANUAL",
+  "expectedStrategy": "IMPORT_SET_RECONCILIATION",
+  "testName": "a binding-name collision stops import reconciliation instead of guessing (TypeScript)"
+}

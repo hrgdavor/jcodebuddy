@@ -1,0 +1,8 @@
+{
+  "id": "formatting-incoming-javascript",
+  "title": "Incoming change after local reformat",
+  "expectedKind": "AUTO",
+  "expectedStrategy": "INCOMING_ON_FORMATTING_ONLY",
+  "testName": "INCOMING_ON_FORMATTING_ONLY per language: javascript",
+  "expectedText": "class A { x=2; }\n"
+}

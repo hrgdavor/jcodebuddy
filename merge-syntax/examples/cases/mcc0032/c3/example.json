@@ -1,0 +1,9 @@
+{
+  "id": "classic-git-both-add-imports-c3",
+  "title": "Both branches add a different import — git stops with markers (C3)",
+  "expectedKind": "SUGGESTION",
+  "expectedStrategy": "IMPORT_SET_RECONCILIATION",
+  "testName": "classic git leaves markers where the resolver reconciles the import set (C3)",
+  "expectedText": "module demo;\nimport std::io;\nimport std::math;\nimport std::mem;\nfn void main() {}\n",
+  "gitNote": "the same textual failure in C3: git leaves markers between the two different import declarations. The resolver unions them; import order is observable, so it stays a suggestion."
+}

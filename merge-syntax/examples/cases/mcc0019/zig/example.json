@@ -1,0 +1,13 @@
+{
+  "id": "first-import-zig",
+  "title": "Branch 1 has no import block — Zig",
+  "expectedKind": "SUGGESTION",
+  "expectedStrategy": "IMPORT_SET_RECONCILIATION",
+  "testName": "first import block inserted: zig",
+  "expectedText": "const std = @import(\"std\");\nconst Foo = struct { x: i32, };\n",
+  "checks": {
+    "imports": {
+      "count": 1
+    }
+  }
+}

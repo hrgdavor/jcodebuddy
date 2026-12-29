@@ -1,0 +1,2 @@
+def callback(status: int) -> str:
+    pass

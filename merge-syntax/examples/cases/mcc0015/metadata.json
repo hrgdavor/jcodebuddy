@@ -1,0 +1,9 @@
+{
+  "code": "mcc0015",
+  "scenario": "documentation-python-attributes",
+  "family": "documentation",
+  "familyLabel": "Documentation",
+  "languages": [
+    "python"
+  ]
+}

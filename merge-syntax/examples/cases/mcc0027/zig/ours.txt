@@ -1,0 +1,6 @@
+const std = @import("std");
+const foo = @import("foo");
+
+const Foo = struct { x: i32, };
+
+const Bar = struct { x: i32, };

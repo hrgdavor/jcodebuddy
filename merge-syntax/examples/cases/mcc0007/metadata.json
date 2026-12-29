@@ -1,0 +1,16 @@
+{
+  "code": "mcc0007",
+  "scenario": "one-sided-insertion",
+  "family": "one-sided-insertion",
+  "familyLabel": "One-sided insertion",
+  "languages": [
+    "java",
+    "jsharp",
+    "javascript",
+    "typescript",
+    "python",
+    "csharp",
+    "c3",
+    "zig"
+  ]
+}

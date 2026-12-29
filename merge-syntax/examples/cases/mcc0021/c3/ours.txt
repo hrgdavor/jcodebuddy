@@ -1,0 +1,3 @@
+module demo;
+import a::foo;
+fn void main() {}

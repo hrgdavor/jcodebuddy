@@ -1,0 +1,12 @@
+{
+  "id": "one-sided-insertion-jsharp",
+  "title": "One branch adds methods; the other changes nothing",
+  "expectedKind": "AUTO",
+  "expectedStrategy": "ONE_SIDED_INSERTION",
+  "testName": "ONE_SIDED_INSERTION per language: jsharp",
+  "expectedText": "class A {\n  int canPing() {\n    return 1;\n  }\n  int canPong() {\n    return 2;\n  }\n}\n",
+  "checks": {
+    "parseResult": true,
+    "oursEqualsBase": true
+  }
+}

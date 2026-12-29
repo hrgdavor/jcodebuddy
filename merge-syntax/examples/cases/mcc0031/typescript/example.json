@@ -1,0 +1,11 @@
+{
+  "id": "research-gap-add-next-to-modify-typescript",
+  "title": "Not claimed: one branch adds a field, the other changes an existing field (TypeScript)",
+  "expectedKind": "MANUAL",
+  "expectedStrategy": "NO_COMPILER_FREE_RULE",
+  "testName": "research gap: add next to modify stays MANUAL (TypeScript)",
+  "checks": {
+    "parseInputs": true,
+    "textNull": true
+  }
+}

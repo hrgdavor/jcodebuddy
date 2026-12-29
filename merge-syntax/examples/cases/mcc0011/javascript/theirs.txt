@@ -1,0 +1,1 @@
+const options = { theme: 'dark', density: 2 };

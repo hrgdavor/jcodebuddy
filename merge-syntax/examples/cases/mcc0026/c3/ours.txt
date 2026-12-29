@@ -1,0 +1,5 @@
+module demo;
+fn void main() {
+  int x = 9;
+  int y = 2;
+}

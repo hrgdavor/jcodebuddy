@@ -1,0 +1,8 @@
+{
+  "id": "formatting-incoming-java",
+  "title": "Incoming change after local reformat",
+  "expectedKind": "AUTO",
+  "expectedStrategy": "INCOMING_ON_FORMATTING_ONLY",
+  "testName": "INCOMING_ON_FORMATTING_ONLY per language: java",
+  "expectedText": "class A { int x=2; }\n"
+}

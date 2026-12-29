@@ -1,0 +1,17 @@
+{
+  "id": "documentation-jsharp",
+  "title": "Two declarations get their own docs — J#",
+  "expectedKind": "AUTO",
+  "expectedStrategy": "DOCUMENTATION_ATTACHMENT",
+  "testName": "DOCUMENTATION_ATTACHMENT per language: jsharp",
+  "expectedDocs": [
+    {
+      "unit": "x",
+      "text": "/** x docs */"
+    },
+    {
+      "unit": "y",
+      "text": "/** y docs */"
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "id": "documentation-javascript",
+  "title": "Two declarations get their own docs — JavaScript",
+  "expectedKind": "AUTO",
+  "expectedStrategy": "DOCUMENTATION_ATTACHMENT",
+  "testName": "DOCUMENTATION_ATTACHMENT per language: javascript",
+  "expectedDocs": [
+    {
+      "unit": "x",
+      "text": "/** x docs */"
+    },
+    {
+      "unit": "y",
+      "text": "/** y docs */"
+    }
+  ]
+}

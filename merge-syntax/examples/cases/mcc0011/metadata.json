@@ -1,0 +1,13 @@
+{
+  "code": "mcc0011",
+  "scenario": "keyed-entry",
+  "family": "keyed-entries",
+  "familyLabel": "Named entries",
+  "languages": [
+    "javascript",
+    "typescript",
+    "python",
+    "csharp",
+    "zig"
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "code": "mcc0004",
+  "scenario": "formatting-incoming",
+  "family": "formatting",
+  "familyLabel": "Formatting",
+  "languages": [
+    "java",
+    "javascript",
+    "typescript",
+    "python",
+    "csharp",
+    "c3",
+    "zig",
+    "jsharp"
+  ]
+}

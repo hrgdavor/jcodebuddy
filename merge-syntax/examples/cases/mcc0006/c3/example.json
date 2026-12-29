@@ -1,0 +1,11 @@
+{
+  "id": "additive-declarations-c3",
+  "title": "Both branches add distinct functions",
+  "expectedKind": "SUGGESTION",
+  "expectedStrategy": "ADDITIVE_DECLARATIONS",
+  "testName": "ADDITIVE_DECLARATIONS per language: c3",
+  "expectedText": "module demo;\nfn void main() {\n  int x = 1;\n}\nfn void extra() {\n  int y = 2;\n}\nfn void helper() {\n  int z = 3;\n}\n",
+  "checks": {
+    "parseResult": true
+  }
+}

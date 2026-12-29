@@ -1,0 +1,5 @@
+import { a } from './a';
+
+function m() {
+  return 1;
+}

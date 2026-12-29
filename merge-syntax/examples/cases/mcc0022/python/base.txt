@@ -1,0 +1,1 @@
+configure(theme='dark', density=1)

@@ -1,0 +1,6 @@
+def frobnitz():
+    pass
+
+
+def old_caller():
+    frobnitz()

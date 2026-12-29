@@ -1,0 +1,8 @@
+{
+  "id": "keyed-entry-typescript",
+  "title": "Each branch edits a different typed object property",
+  "expectedKind": "SUGGESTION",
+  "expectedStrategy": "KEYED_ENTRY_MERGE",
+  "testName": "KEYED_ENTRY_MERGE per language: typescript",
+  "expectedText": "const options: Options = { theme: 'blue', density: 2 };\n"
+}

@@ -1,0 +1,13 @@
+{
+  "id": "first-import-jsharp",
+  "title": "Branch 1 has no import block — J#",
+  "expectedKind": "AUTO",
+  "expectedStrategy": "IMPORT_SET_RECONCILIATION",
+  "testName": "first import block inserted: jsharp",
+  "expectedText": "import java.util.List;\nclass A {}\n",
+  "checks": {
+    "imports": {
+      "count": 1
+    }
+  }
+}

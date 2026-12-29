@@ -1,0 +1,13 @@
+{
+  "id": "imports-javascript",
+  "title": "Both branches add imports, one of them the same. JavaScript",
+  "expectedKind": "SUGGESTION",
+  "expectedStrategy": "IMPORT_SET_RECONCILIATION",
+  "testName": "IMPORT_SET_RECONCILIATION per language: javascript",
+  "expectedText": "import {x} from './a';\nimport {y} from './b';\nimport {z} from './c';\nimport {w} from './d';\nconst value = 1;\n",
+  "checks": {
+    "imports": {
+      "count": 4
+    }
+  }
+}

@@ -1,0 +1,2 @@
+def bar(newname):
+    return newname

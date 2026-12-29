@@ -1,0 +1,12 @@
+{
+  "id": "one-sided-insertion-zig",
+  "title": "One branch adds fields; the other changes nothing",
+  "expectedKind": "AUTO",
+  "expectedStrategy": "ONE_SIDED_INSERTION",
+  "testName": "ONE_SIDED_INSERTION per language: zig",
+  "expectedText": "const Foo = struct {\n  x: i32,\n  ready: bool,\n};\n",
+  "checks": {
+    "parseResult": true,
+    "oursEqualsBase": true
+  }
+}

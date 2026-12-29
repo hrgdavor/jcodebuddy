@@ -1,0 +1,4 @@
+class Service {
+  void frobnitz() {}
+  void oldCaller() { frobnitz(); }
+}

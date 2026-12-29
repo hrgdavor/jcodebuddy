@@ -1,0 +1,10 @@
+{
+  "code": "mcc0018",
+  "scenario": "import-specifiers",
+  "family": "imports",
+  "familyLabel": "Imports",
+  "languages": [
+    "typescript",
+    "javascript"
+  ]
+}

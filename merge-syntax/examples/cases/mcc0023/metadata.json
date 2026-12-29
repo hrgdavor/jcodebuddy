@@ -1,0 +1,14 @@
+{
+  "code": "mcc0023",
+  "scenario": "refusal-grammar-field-conflict",
+  "family": "refusal",
+  "familyLabel": "Refusal boundary",
+  "languages": [
+    "java",
+    "typescript",
+    "python",
+    "csharp",
+    "c3",
+    "zig"
+  ]
+}

@@ -1,0 +1,2 @@
+/// branch one
+fn void main() {}

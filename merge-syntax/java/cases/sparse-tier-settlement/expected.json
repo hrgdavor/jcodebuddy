@@ -1,0 +1,73 @@
+{
+  "slug": "sparse-tier-settlement",
+  "source": "Synthetic regression: two members inserted at an empty base; a stronger member-add claim settles both conflicts and the weaker API-shape conflict is never asked.",
+  "narrative": {
+    "howGitBreaks": "Two branches inserted a different member at the same spot of an empty base - charge() against refund(). Git's line merge marks one region for both insertions, and two readers see the same region: an API-shape reading and a member-addition reading. Left to themselves they produce two answers for one region, competing rather than settling.",
+    "howWeSolve": "Tiered settlement: the stronger member-add claim settles the region - AUTO/KEEP_BOTH, the union of both members, applied - and the weaker API-shape conflict is never asked. One region, one answer: the report binds the resolution to the MEMBER_ADD conflict and leaves the API_INCOMPATIBILITY conflict without one of its own.",
+    "whyItIsSafe": "The two members are independent - no shared name, no interaction - so keeping both is the union git could not produce, and the member-addition reading is the stronger one because it names what was added rather than only that the shapes differ. The tiering is what keeps one region from answering itself twice; a weaker claim is silenced by a stronger one, not by averaging the two."
+  },
+  "summary": {
+    "conflicts": 2,
+    "autoResolutions": 1,
+    "applicableResolutions": 1,
+    "manualResolutions": 0,
+    "leftoverBlocks": 0,
+    "exitCode": 0
+  },
+  "conflicts": [
+    {
+      "type": "API_INCOMPATIBILITY",
+      "shape": "CONFLICT",
+      "state": "RESOLVED",
+      "region": [
+        4,
+        13
+      ],
+      "sides": {
+        "base": "",
+        "branch1": "    public int charge() {\n        return 1;\n    }",
+        "branch2": "    public int refund() {\n        return 2;\n    }"
+      }
+    },
+    {
+      "type": "MEMBER_ADD",
+      "shape": "CONFLICT",
+      "state": "RESOLVED",
+      "region": [
+        4,
+        13
+      ],
+      "sides": {
+        "base": "",
+        "branch1": "    public int charge() {\n        return 1;\n    }",
+        "branch2": "    public int refund() {\n        return 2;\n    }"
+      },
+      "resolution": {
+        "kind": "AUTO",
+        "strategy": "KEEP_BOTH",
+        "verification": "PASSED",
+        "analysisLevel": "PLATFORM_TYPES",
+        "resolvedCode": "    public int charge() {\n        return 1;\n    }\n    public int refund() {\n        return 2;\n    }",
+        "fixPaths": [
+          {
+            "options": [
+              "Keep both",
+              "Keep branch 1's member",
+              "Keep branch 2's member"
+            ],
+            "recommended": "Keep both"
+          },
+          {
+            "options": [
+              "Apply branch 1",
+              "Apply branch 2",
+              "Merge both",
+              "Rewrite"
+            ],
+            "recommended": null
+          }
+        ]
+      }
+    }
+  ]
+}

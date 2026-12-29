@@ -1,0 +1,9 @@
+class A {
+  int CanAlarm() {
+    return 1;
+  }
+
+  int CanDeleteTasks() {
+    return 2;
+  }
+}

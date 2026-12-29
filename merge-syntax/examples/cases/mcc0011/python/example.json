@@ -1,0 +1,8 @@
+{
+  "id": "keyed-entry-python",
+  "title": "Each branch edits a different keyword argument",
+  "expectedKind": "SUGGESTION",
+  "expectedStrategy": "KEYED_ENTRY_MERGE",
+  "testName": "KEYED_ENTRY_MERGE per language: python",
+  "expectedText": "build(theme='blue', density=2)\n"
+}

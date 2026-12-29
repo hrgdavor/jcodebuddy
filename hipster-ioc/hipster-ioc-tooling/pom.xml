@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>hr.hrg.jcodebuddy</groupId>
+        <artifactId>jcodebuddy-parent</artifactId>
+        <version>1.0-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>hipster-ioc-tooling</artifactId>
+    <name>hipster-ioc-tooling</name>
+    <description>Code generator and dependency graph computation for hipster-ioc</description>
+
+    <dependencies>
+        <dependency>
+            <groupId>hr.hrg.jcodebuddy</groupId>
+            <artifactId>hipster-ioc-api</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <!--
+            `devrig` was declared here and is deliberately absent.
+
+            It is a project's strictly private dev-time assistant: another module must never depend on
+            it, and it must never be installed or deployed (AGENTS.md § 1). No source in this module —
+            main or test — referenced any type from it, so the dependency was never anything but an
+            invitation to break that rule, and it was pulling a private module into this one's compile
+            classpath. The compile is unchanged without it.
+        -->
+        <dependency>
+            <groupId>hr.hrg.jcodebuddy</groupId>
+            <artifactId>hipster-entity-tooling</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+
+        <!--
+            The engine: the metadata model and, since 2026-10-03, the generator SPI. `IocContextGenerator`
+            is a `CodeGenerator` from that SPI, so the dev-time pass can offer it to every file without
+            knowing what it is for, and this module implements it without depending on a project's private
+            assistant (AGENTS.md § 1/§ 1.1). Step 3.0i merged the SPI's own module into the engine itself;
+            step 3.0l moved the marker vocabulary — the other thing this comment used to name — out to the
+            leaf below.
+        -->
+        <dependency>
+            <groupId>hr.hrg.jcodebuddy</groupId>
+            <artifactId>jcodebuddy-core</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+
+        <!-- DEC-035's file marker, which `ContextSource` writes into the generated class header. A leaf
+             with no dependencies of its own, so emitting a marker does not mean resolving the engine's
+             parser for it. -->
+        <dependency>
+            <groupId>hr.hrg.jcodebuddy</groupId>
+            <artifactId>jcodebuddy-generated</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+
+        <!--
+            The one lister (P0 of the central-source-access plan): IocGeneration takes its file list
+            from SourceLister instead of its own Files.walk with a substring skip test — the fsmeta
+            daemon first, the fs-meta library's scan as the warned fallback, gitignore-format rules
+            over either. The version is explicit like every other dependency in this POM: this POM's
+            parent carries no <relativePath>, so it resolves against the installed snapshot rather
+            than the reactor root's dependencyManagement.
+        -->
+        <dependency>
+            <groupId>hr.hrg.jcodebuddy</groupId>
+            <artifactId>jcodebuddy-generator-core</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter-api</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter-engine</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <profiles>
+        <profile>
+            <id>junit5</id>
+            <activation>
+                <activeByDefault>true</activeByDefault>
+            </activation>
+        </profile>
+    </profiles>
+</project>

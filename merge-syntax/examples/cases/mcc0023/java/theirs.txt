@@ -1,0 +1,1 @@
+class A { long callback(int status) { } }

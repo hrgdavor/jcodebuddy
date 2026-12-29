@@ -1,0 +1,5 @@
+const Foo = struct {
+  x: i32,
+
+  ready: bool,
+};

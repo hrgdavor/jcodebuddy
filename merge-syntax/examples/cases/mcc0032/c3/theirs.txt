@@ -1,0 +1,4 @@
+module demo;
+import std::io;
+import std::mem;
+fn void main() {}

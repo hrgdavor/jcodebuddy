@@ -1,0 +1,11 @@
+{
+  "id": "additive-declarations-zig",
+  "title": "Both branches add distinct fields",
+  "expectedKind": "SUGGESTION",
+  "expectedStrategy": "ADDITIVE_DECLARATIONS",
+  "testName": "ADDITIVE_DECLARATIONS per language: zig",
+  "expectedText": "const Foo = struct {\n  x: i32,\n  y: i32,\n  z: i32,\n};\n",
+  "checks": {
+    "parseResult": true
+  }
+}

@@ -1,0 +1,1 @@
+fn bar(newname: i32) void { _ = newname; }

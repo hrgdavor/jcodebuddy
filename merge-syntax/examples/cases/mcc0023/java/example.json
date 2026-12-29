@@ -1,0 +1,7 @@
+{
+  "id": "refusal-grammar-field-conflict",
+  "title": "Both branches change the same return type differently",
+  "expectedKind": "REVIEW",
+  "expectedStrategy": "GRAMMAR_FIELD_MERGE",
+  "testName": "two different edits to the same grammar field are a review"
+}

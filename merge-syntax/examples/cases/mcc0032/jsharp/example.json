@@ -1,0 +1,9 @@
+{
+  "id": "classic-git-both-add-imports-jsharp",
+  "title": "Both branches add a different import — git stops with markers (J#)",
+  "expectedKind": "AUTO",
+  "expectedStrategy": "IMPORT_SET_RECONCILIATION",
+  "testName": "classic git leaves markers where the resolver reconciles the import set (J#)",
+  "expectedText": "import java.util.List;\nimport java.util.Map;\nimport java.util.Set;\n\nclass A {\n  int x;\n}\n",
+  "gitNote": "the same textual failure in J#: git leaves markers between the two different import lines. J# reuses the Java grammar, and import order has no compile-time meaning, so the union applies automatically."
+}

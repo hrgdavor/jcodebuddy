@@ -1,0 +1,11 @@
+{
+  "id": "additive-declarations-typescript",
+  "title": "Both branches add distinct fields",
+  "expectedKind": "SUGGESTION",
+  "expectedStrategy": "ADDITIVE_DECLARATIONS",
+  "testName": "ADDITIVE_DECLARATIONS per language: typescript",
+  "expectedText": "class A {\n  x = 1;\n  y = 2;\n  z = 3;\n}\n",
+  "checks": {
+    "parseResult": true
+  }
+}

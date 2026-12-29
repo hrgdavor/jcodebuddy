@@ -1,0 +1,17 @@
+{
+  "name": "jcodebuddy-doc-tools",
+  "private": true,
+  "description": "Documentation tooling for the jcodebuddy repository. The Java modules build with Maven (see merge-syntax/java/, hipster-entity/hipster-entity-example/); this manifest exists only so the repository can depend on the published @hrg/inject-examples CLI and drive it from the root npm scripts.",
+  "scripts": {
+    "inject:examples": "npx --yes @hrg/inject-examples merge-syntax/java/docs/resolvers doc-hipster-entity/architecture/materialization-levels.md merge-syntax/java/review/doc/canvas-view-scrolling.md",
+    "check:examples": "npx --yes @hrg/inject-examples --check merge-syntax/java/docs/resolvers doc-hipster-entity/architecture/materialization-levels.md merge-syntax/java/review/doc/canvas-view-scrolling.md",
+    "check:resolver-docs": "bun scripts/check-resolver-docs.js",
+    "entity-browser": "bun devrig/entity-browser/src_build/build.js"
+  },
+  "dependencies": {
+    "@hrg/inject-examples": "^1.2.2",
+    "@hrg/md-fix-tables": "^1.2.0",
+    "wyhash": "link:wyhash"
+  },
+  "comment": "`wyhash` is a LINK to the hash project's own checkout (github.com/hrgdavor/wyhash), not a copy. The link is a development convenience, never the state of record: it exists only while modules here are actively developed and tested against wyhash changes that are not yet published (one-time setup on a machine or a fresh clone: run `bun link` once inside the wyhash checkout, then `bun install` here). The Java half consumes the same project as the published artifact `hr.hrg:wyhash` on Maven Central; installing it from the checkout is the same temporary pattern — for testing changes before publication. Both ports are published (`@hrg/wyhash` on npm, `hr.hrg:wyhash` on Central), so the end goal of each such work is to finalize with properly published artifacts: a consumer names the published version, and the link or the local install comes out."
+}

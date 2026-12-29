@@ -1,0 +1,10 @@
+def foo():
+    pass
+
+
+def old_caller():
+    foo()
+
+
+def new_caller():
+    foo()

@@ -1,0 +1,4 @@
+/** ours note */
+class A {
+  int x;
+}

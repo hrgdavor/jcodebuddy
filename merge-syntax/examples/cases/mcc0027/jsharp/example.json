@@ -1,0 +1,11 @@
+{
+  "id": "research-gap-add-imports-and-classes-jsharp",
+  "title": "Not claimed: both branches add an import and a class (J#)",
+  "expectedKind": "MANUAL",
+  "expectedStrategy": "NO_COMPILER_FREE_RULE",
+  "testName": "research gap: add_imports_and_classes stays MANUAL (J#)",
+  "checks": {
+    "parseInputs": true,
+    "textNull": true
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "id": "formatting-incoming-python",
+  "title": "Incoming change after local reformat",
+  "expectedKind": "AUTO",
+  "expectedStrategy": "INCOMING_ON_FORMATTING_ONLY",
+  "testName": "INCOMING_ON_FORMATTING_ONLY per language: python",
+  "expectedText": "def m():\n  return 2\n"
+}

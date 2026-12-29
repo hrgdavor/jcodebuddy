@@ -1,0 +1,698 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <groupId>hr.hrg.jcodebuddy</groupId>
+    <artifactId>jcodebuddy-parent</artifactId>
+    <version>1.0-SNAPSHOT</version>
+    <packaging>pom</packaging>
+
+    <name>JCodeBuddy Parent</name>
+    <description>Unified parent POM for JCodeBuddy multi-module project</description>
+
+    <properties>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <maven.compiler.source>25</maven.compiler.source>
+        <maven.compiler.target>25</maven.compiler.target>
+        <maven.compiler.release>25</maven.compiler.release>
+
+        <jackson.version>3.2.1</jackson.version>
+        <slf4j.version>2.0.9</slf4j.version>
+        <directory-watcher.version>0.18.0</directory-watcher.version>
+        <jsch.version>0.1.55</jsch.version>
+        <jsch.agentproxy.version>0.0.9</jsch.agentproxy.version>
+        <ecj.version>3.46.100</ecj.version>
+        <lsp4j.version>0.21.1</lsp4j.version>
+        <wyhash.version>1.2.0</wyhash.version>
+        <!-- The ecosystem's wildmatch/.gitignore implementation (DEC-051): every wildcard filter
+             consumes this artifact rather than carrying a matcher or the JDK's glob engine. -->
+        <gitignore.version>0.3.3</gitignore.version>
+        <graal.version>25.0.2</graal.version>
+        <fory.version>1.3.0</fory.version>
+        <mcp.version>2.0.0</mcp.version>
+        <openrewrite.version>8.90.4</openrewrite.version>
+
+        <!-- The webview hosts parse the bridge payload with Gson: webview-core does it in Java, and
+             the JetBrains plugin already had Gson on its classpath from the platform. Pinned rather
+             than left to the platform, because webview-core is also consumed outside an IDE (the
+             jwa-sidecar) where nothing else supplies it. -->
+        <gson.version>2.10.1</gson.version>
+
+        <junit.version>4.13.2</junit.version>
+        <junit5.version>5.10.2</junit5.version>
+        <junit.platform.version>1.10.2</junit.platform.version>
+
+        <maven.compiler.plugin.version>3.11.0</maven.compiler.plugin.version>
+        <maven.shade.plugin.version>3.5.1</maven.shade.plugin.version>
+        <maven.surefire.plugin.version>3.2.5</maven.surefire.plugin.version>
+        <exec.maven.plugin.version>3.3.0</exec.maven.plugin.version>
+        <maven.dependency.plugin.version>3.6.1</maven.dependency.plugin.version>
+        <native.maven.plugin.version>0.10.1</native.maven.plugin.version>
+        <maven.install.plugin.version>3.1.4</maven.install.plugin.version>
+        <maven.deploy.plugin.version>3.1.2</maven.deploy.plugin.version>
+    </properties>
+
+    <modules>
+        <module>watch/java-watch-app</module>
+        <module>watch/java-watch-core</module>
+        <module>watch/java-watch-scp</module>
+        <module>watch/java-watch-run</module>
+        <module>watch/java-watch-run-sample</module>
+        <!-- The webview product: the host-neutral core, the standalone host, the LSP sidecar, and the
+              Eclipse IDE host. The other two editor hosts are not Maven modules (webview-jetbrains is a
+              Gradle IntelliJ Platform build, webview-vscode is a Node package). -->
+        <module>webview/core/webview-core</module>
+        <!-- webviewd is the reference host of that contract and the only one that needs no editor
+             (webview/PLAN-webview-suite.md, Phase 2). -->
+        <module>webview/core/webviewd</module>
+        <module>jcodebuddy/jcodebuddy-builder-api</module>
+        <module>jcodebuddy/jcodebuddy-builder</module>
+        <module>jcodebuddy/jcodebuddy-watch</module>
+        <!-- The live-tool endpoint contract (DEC-053): a Unix socket per tool under .jcodebuddy/ipc/, the
+             descriptor a host discovers, and newline-delimited JSON-RPC 2.0. No port and no token, because the
+             socket is a file the operating system scopes to the user. The incremental-compiler plugin
+             (webview/webview-intellij-incremental) is its first endpoint. -->
+        <module>jcodebuddy/jcodebuddy-ipc</module>
+        <module>jcodebuddy/jcodebuddy-tool-api</module>
+        <module>jcodebuddy/jcodebuddy-tool-builder</module>
+        <module>jcodebuddy/jcodebuddy-tool-java</module>
+        <module>jcodebuddy/jcodebuddy-tool-hipster-ioc</module>
+        <module>jcodebuddy/jcodebuddy-tool-hipster-entity</module>
+        <module>jcodebuddy/jcodebuddy-tool-hipster-sql</module>
+        <!-- The standalone ECJ incremental compiler, rebuilt from the frozen watch group (step that gave
+             jcodebuddy its own compile helper): a benchmark/dev-time compiler, with no watcher, no relaunch
+             and no java-watch dependency. The change source is fs-meta, and the caller passes the files. -->
+        <module>jcodebuddy/jcodebuddy-compile</module>
+        <!-- The planner's headless half: index a project into the engine's class index so a
+             dependency-aware compile plan can be computed from resolved type references. Separate from
+             jcodebuddy-compile because that module is bundled into the IntelliJ plugin and must stay
+             ECJ-only (`plans/ecj-parallel-compile.md` § R2). -->
+        <module>jcodebuddy/jcodebuddy-compile-plan</module>
+        <module>benchmarks/fsmeta-auto-build</module>
+        <!-- A runnable example, not a tested library: an fs-meta daemon batch recompiles the project sources with
+             jcodebuddy-compile and reloads them in a fresh project-only classloader (examples/fsmeta-reload). It is
+             deliberately absent from GATE_MODULES in scripts/lib/gate.js — the gate builds and tests what this
+             repository ships, and the example is a demo of two shipped libraries. -->
+        <module>examples/fsmeta-reload</module>
+        <!-- The LSP sidecar lives with the webview product, not at the repository root: it is the same
+             product (pages, navigation, edits), reached over LSP instead of over a webview. See
+             webview/PLAN-webview-suite.md, decision D9. -->
+        <module>webview/jwa-sidecar</module>
+        <!-- The Eclipse IDE host (Phase 1 of webview/PLAN-eclipse-host.md): an SWT Browser view with
+              the injected bridge, packaged as a dropins bundle. -->
+        <module>webview/eclipse/webview-eclipse</module>
+        <module>jcodebuddy/jcodebuddy-agent</module>
+        <module>hipster-entity/hipster-entity-api</module>
+        <module>hipster-entity/hipster-entity-core</module>
+        <module>hipster-entity/hipster-entity-example</module>
+        <module>hipster-entity/hipster-entity-jackson</module>
+        <module>hipster-entity/hipster-entity-test</module>
+        <module>hipster-entity/hipster-entity-tooling</module>
+        <!-- The hipster-sql generator: dev-time, reads @HipsterEntity interfaces through the engine
+             and writes committed source. The hipster-sql runtime is an external, fixed dependency;
+             this module does not modify it. -->
+        <module>hipster-sql/hipster-sql-tooling</module>
+        <!-- The Dagger port generator: reads @Component/@Module/@Inject sources through the engine
+             and writes the Dagger-compatible generated code that replaces dagger-compiler for the
+             feature subset actually used. The com.google.dagger:dagger runtime stays the consuming
+             project's fixed dependency; this module does not modify it. -->
+        <module>dagger-port/dagger-port-tooling</module>
+        <!-- The engine, and since 2026-10-03 also the home of the generator SPI (step 3.0i,
+             DEC-037 decision 2): what a code generator is, the context it is handed, and how it
+             resolves a type. The reason it is a library rather than a project's own is a rule, not a
+             feature — a tool that generates code must not depend on anybody's `devrig`. -->
+        <module>jcodebuddy/jcodebuddy-core</module>
+        <!-- The generator core utils (DEC-054, 2026-12-12): the coordination shape promoted out of
+             `devrig` — the runner facade, the transformation engine, the batch processor, the policy
+             walker, the watch coordination and the in-memory metadata cache utilities. Published so
+             every project's devrig can depend on it; the devrig modules stay private (§ 1.1). -->
+        <module>jcodebuddy/jcodebuddy-generator-core</module>
+        <!-- The marker vocabulary and its parser, as a leaf: DEC-035's readers are not generators, and
+             the engine they used to sit in carries OpenRewrite and Jackson (step 3.0l). -->
+        <module>jcodebuddy/jcodebuddy-generated</module>
+        <module>devrig</module>
+        <module>hipster-ioc/hipster-ioc-api</module>
+        <module>hipster-ioc/hipster-ioc-tooling</module>
+        <module>hipster-ioc/hipster-ioc-test</module>
+        <module>jcodebuddy/jcodebuddy-meta</module>
+        <module>jcodebuddy/jcodebuddy-meta-mcp</module>
+        <module>jcodebuddy/metadata-arena</module>
+        <!-- The merge-syntax toolbox's Java add-on (2026-12-28): the compiler-backed half of
+             merge resolution moved here from the repository root, where it was the separate
+             `merge-java` project. The directory is `merge-syntax/java`, the artifact is
+             `merge-syntax-java`. -->
+        <module>merge-syntax/java</module>
+     <!-- fs-meta was a reactor module until 2026-10-23; it now lives at github.com/hrgdavor/fs-meta and is
+          consumed as a project of its own, the way wyhash is. Its conformance vectors and its Java and Bun
+          implementations moved with it. -->
+        <!-- `wyhash` was a module here until 2026-10-16. It has its own repository
+             (github.com/hrgdavor/wyhash) and is consumed as the artifact `hr.hrg:wyhash`; it is deliberately
+             NOT in this list, because the reactor and the gate build what this repository owns (DEC-050). -->
+    </modules>
+
+    <dependencyManagement>
+        <dependencies>
+            <!-- `com.github.javaparser:javaparser-core` was managed here, with the single
+                 `<javaparser.version>` property, and both were removed on 2026-09-22 at the end of
+                 Phase 6 of the rewrite-migration plan: no module in this reactor declares the
+                 dependency any more, so a managed version would only invite one back without the
+                 version property that made F-23's failure (eleven versions in the local repository,
+                 one of them silently too old) impossible to reach. -->
+
+            <!-- OpenRewrite Core (Phase 1-4 migration) -->
+            <dependency>
+                <groupId>org.openrewrite</groupId>
+                <artifactId>rewrite-core</artifactId>
+                <version>${openrewrite.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.openrewrite</groupId>
+                <artifactId>rewrite-java</artifactId>
+                <version>${openrewrite.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.openrewrite</groupId>
+                <artifactId>rewrite-maven</artifactId>
+                <version>${openrewrite.version}</version>
+                <scope>test</scope>
+            </dependency>
+
+            <dependency>
+                <groupId>io.methvin</groupId>
+                <artifactId>directory-watcher</artifactId>
+                <version>${directory-watcher.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>com.google.code.gson</groupId>
+                <artifactId>gson</artifactId>
+                <version>${gson.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>org.slf4j</groupId>
+                <artifactId>slf4j-api</artifactId>
+                <version>${slf4j.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.slf4j</groupId>
+                <artifactId>slf4j-simple</artifactId>
+                <version>${slf4j.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>junit</groupId>
+                <artifactId>junit</artifactId>
+                <version>${junit.version}</version>
+                <scope>test</scope>
+            </dependency>
+            <dependency>
+                <groupId>org.junit.jupiter</groupId>
+                <artifactId>junit-jupiter-api</artifactId>
+                <version>${junit5.version}</version>
+                <scope>test</scope>
+            </dependency>
+            <!-- Parameterized tests: the generator's level matrix asserts one row per GenLevel, so
+                 a newly added level is covered by construction rather than by remembering to add a
+                 test case. Not part of the junit-jupiter aggregate below, hence its own entry. -->
+            <dependency>
+                <groupId>org.junit.jupiter</groupId>
+                <artifactId>junit-jupiter-params</artifactId>
+                <version>${junit5.version}</version>
+                <scope>test</scope>
+            </dependency>
+            <dependency>
+                <groupId>org.junit.jupiter</groupId>
+                <artifactId>junit-jupiter</artifactId>
+                <version>${junit5.version}</version>
+                <scope>test</scope>
+            </dependency>
+            <dependency>
+                <groupId>org.junit.jupiter</groupId>
+                <artifactId>junit-jupiter-engine</artifactId>
+                <version>${junit5.version}</version>
+                <scope>test</scope>
+            </dependency>
+            <!-- Needed by any module that has BOTH JUnit 4 and JUnit 5 tests, which is the state
+                 webview-core is in after the bridge classes moved there from the JetBrains plugin:
+                 surefire 3.2.5 auto-selects its JUnitPlatformProvider as soon as an engine is on the
+                 test classpath, and that provider silently ignores JUnit 4 tests - the run reports
+                 "Tests run: 0" and BUILD SUCCESS, which is worse than a failure. The vintage engine
+                 makes the JUnit 4 half visible to the Platform. It was added on 2026-09-25 and is
+                 used by webview-core only. -->
+            <dependency>
+                <groupId>org.junit.vintage</groupId>
+                <artifactId>junit-vintage-engine</artifactId>
+                <version>${junit5.version}</version>
+                <scope>test</scope>
+            </dependency>
+            <dependency>
+                <groupId>org.junit.platform</groupId>
+                <artifactId>junit-platform-engine</artifactId>
+                <version>${junit.platform.version}</version>
+                <scope>test</scope>
+            </dependency>
+            <dependency>
+                <groupId>org.openjdk.jmh</groupId>
+                <artifactId>jmh-core</artifactId>
+                <version>1.37</version>
+                <scope>test</scope>
+            </dependency>
+            <dependency>
+                <groupId>org.openjdk.jmh</groupId>
+                <artifactId>jmh-generator-annprocess</artifactId>
+                <version>1.37</version>
+                <scope>test</scope>
+            </dependency>
+
+            <dependency>
+                <groupId>com.jcraft</groupId>
+                <artifactId>jsch</artifactId>
+                <version>${jsch.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.jcraft</groupId>
+                <artifactId>jsch.agentproxy.connector-factory</artifactId>
+                <version>${jsch.agentproxy.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.jcraft</groupId>
+                <artifactId>jsch.agentproxy.jsch</artifactId>
+                <version>${jsch.agentproxy.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.jcraft</groupId>
+                <artifactId>jsch.agentproxy.sshagent</artifactId>
+                <version>${jsch.agentproxy.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.jcraft</groupId>
+                <artifactId>jsch.agentproxy.pageant</artifactId>
+                <version>${jsch.agentproxy.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.jcraft</groupId>
+                <artifactId>jsch.agentproxy.usocket-jna</artifactId>
+                <version>${jsch.agentproxy.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>tools.jackson.core</groupId>
+                <artifactId>jackson-databind</artifactId>
+                <version>${jackson.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>tools.jackson.core</groupId>
+                <artifactId>jackson-core</artifactId>
+                <version>${jackson.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.fasterxml.jackson.core</groupId>
+                <artifactId>jackson-annotations</artifactId>
+                <version>2.22</version>
+            </dependency>
+
+            <dependency>
+                <groupId>org.eclipse.jdt</groupId>
+                <artifactId>ecj</artifactId>
+                <version>${ecj.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>org.eclipse.lsp4j</groupId>
+                <artifactId>org.eclipse.lsp4j</artifactId>
+                <version>${lsp4j.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>hr.hrg</groupId>
+                <artifactId>wyhash</artifactId>
+                <version>${wyhash.version}</version>
+            </dependency>
+
+            <!-- DEC-051: `glob` is abandoned; git's `wildmatch` (the `gitignore` project) is the only
+                 wildcard syntax. A module that filters files by pattern depends on this artifact and
+                 carries no matcher of its own. -->
+            <dependency>
+                <groupId>hr.hrg</groupId>
+                <artifactId>gitignore</artifactId>
+                <version>${gitignore.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>org.graalvm.polyglot</groupId>
+                <artifactId>polyglot</artifactId>
+                <version>${graal.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.graalvm.polyglot</groupId>
+                <artifactId>java</artifactId>
+                <version>${graal.version}</version>
+                <type>pom</type>
+            </dependency>
+
+            <dependency>
+                <groupId>hr.hrg.jcodebuddy</groupId>
+                <artifactId>watch</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>hr.hrg.jcodebuddy</groupId>
+                <artifactId>java-watch-core</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>hr.hrg.jcodebuddy</groupId>
+                <artifactId>java-watch-scp</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>hr.hrg.jcodebuddy</groupId>
+                <artifactId>java-watch-run</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>hr.hrg.jcodebuddy</groupId>
+                <artifactId>jcodebuddy-builder-api</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>hr.hrg.jcodebuddy</groupId>
+                <artifactId>jcodebuddy-builder</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>hr.hrg.jcodebuddy</groupId>
+                <artifactId>jcodebuddy-watch</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <!-- DEC-053's live-tool endpoint contract: a Unix socket per tool under .jcodebuddy/ipc/, its
+                 descriptor and the JSON-RPC framing. `webviewd` proxies it; the incremental-compiler plugin
+                 is the first tool that publishes one. -->
+            <dependency>
+                <groupId>hr.hrg.jcodebuddy</groupId>
+                <artifactId>jcodebuddy-ipc</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>hr.hrg.jcodebuddy</groupId>
+                <artifactId>jcodebuddy-tool-api</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>hr.hrg.jcodebuddy</groupId>
+                <artifactId>jcodebuddy-tool-builder</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>hr.hrg.jcodebuddy</groupId>
+                <artifactId>jcodebuddy-tool-java</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>hr.hrg.jcodebuddy</groupId>
+                <artifactId>jcodebuddy-tool-hipster-ioc</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>hr.hrg.jcodebuddy</groupId>
+                <artifactId>jcodebuddy-tool-hipster-entity</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>hr.hrg.jcodebuddy</groupId>
+                <artifactId>jcodebuddy-tool-hipster-sql</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>hr.hrg.jcodebuddy</groupId>
+                <artifactId>hipster-sql-tooling</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>hr.hrg.jcodebuddy</groupId>
+                <artifactId>dagger-port-tooling</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>hr.hrg.jcodebuddy</groupId>
+                <artifactId>jwa-sidecar</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <!-- The webview product's shared core: `webviewd` and `jwa-sidecar` depend on it without a version,
+                 like every other internal dependency in this reactor. This entry was missing while the modules
+                 were added (the module list got them, the management list did not), and the omission was
+                 invisible under Maven 4, which infers a same-reactor version: the recorded gate, which runs
+                 Apache Maven 3.9, could not read the reactor at all ('dependencies.dependency.version' for
+                 hr.hrg.jcodebuddy:webview-core:jar is missing). Found by converting the gate launcher to Bun. -->
+            <dependency>
+                <groupId>hr.hrg.jcodebuddy</groupId>
+                <artifactId>webview-core</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <!-- The section matcher, one of the two artifacts that ship from the inject-examples repository
+                 (`@hrg/inject-examples` for JavaScript, this one for the JVM). `webview-core`'s
+                 LocationResolver asks it where a link's fragment lands, so a host keeps no second grammar.
+                 It is NOT on Maven Central yet: the version is managed here so the pin exists in one place,
+                 and the artifact resolves from the local repository after `mvn install` in that project's
+                 `java/section` (see webview-jetbrains/build.gradle.kts, which cannot read this management
+                 block and therefore pins the same version itself). -->
+            <dependency>
+                <groupId>hr.hrg.inject</groupId>
+                <artifactId>inject-examples</artifactId>
+                <version>0.1.0</version>
+            </dependency>
+            <dependency>
+                <groupId>hr.hrg.jcodebuddy</groupId>
+                <artifactId>jcodebuddy-agent</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>hr.hrg.jcodebuddy</groupId>
+                <artifactId>hipster-entity-api</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>hr.hrg.jcodebuddy</groupId>
+                <artifactId>hipster-entity-core</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>hr.hrg.jcodebuddy</groupId>
+                <artifactId>hipster-entity-jackson</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>hr.hrg.jcodebuddy</groupId>
+                <artifactId>hipster-entity-test</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>hr.hrg.jcodebuddy</groupId>
+                <artifactId>hipster-entity-tooling</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>hr.hrg.jcodebuddy</groupId>
+                <artifactId>jcodebuddy-core</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <!-- The generator core utils (DEC-054): the coordination shape promoted out of `devrig`.
+                 Managed so every project's devrig declares it without a version — the inverse of the
+                 `devrig` entry below, which is deliberately not managed. -->
+            <dependency>
+                <groupId>hr.hrg.jcodebuddy</groupId>
+                <artifactId>jcodebuddy-generator-core</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>hr.hrg.jcodebuddy</groupId>
+                <artifactId>jcodebuddy-generated</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <!--
+                `devrig` is deliberately NOT managed here, for the same reason nothing may
+                depend on it (AGENTS.md § 1.1): it is a project's private dev-time assistant, and a
+                managed entry is an invitation to add exactly the dependency the rule forbids. Maven 3.9
+                only requires a version for a *dependency* on a reactor module, and no module declares
+                one, so its absence costs nothing.
+            -->
+            <dependency>
+                <groupId>hr.hrg.jcodebuddy</groupId>
+                <artifactId>hipster-ioc-api</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>hr.hrg.jcodebuddy</groupId>
+                <artifactId>hipster-ioc-tooling</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>hr.hrg.jcodebuddy</groupId>
+                <artifactId>hipster-ioc-test</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <!-- Referenced versionless by devrig and jcodebuddy-meta-mcp (both were `metadata-*` before step 3.0m).
+                 Without these entries Maven 3.9 fails POM validation before compiling
+                 anything; Maven 4 resolves versionless reactor dependencies itself. -->
+            <dependency>
+                <groupId>hr.hrg.jcodebuddy</groupId>
+                <artifactId>jcodebuddy-meta</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>hr.hrg.jcodebuddy</groupId>
+                <artifactId>jcodebuddy-meta-mcp</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+
+            <!--
+                `hr.hrg:fs-meta` is deliberately NOT managed here. It is a reactor module with its own
+                coordinates, its own version and no parent (see fs-meta/pom.xml): the reactor builds it, the
+                namespace does not own it. A managed entry would only invite a consumer to inherit a version
+                from this POM for an artifact that does not version with this reactor — and since it is not a
+                `hr.hrg.jcodebuddy` artifact, nothing here can manage it correctly anyway.
+            -->
+
+            <dependency>
+                <groupId>org.apache.fory</groupId>
+                <artifactId>fory-core</artifactId>
+                <version>${fory.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>io.modelcontextprotocol.sdk</groupId>
+                <artifactId>mcp</artifactId>
+                <version>${mcp.version}</version>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
+    <build>
+        <pluginManagement>
+            <plugins>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-compiler-plugin</artifactId>
+                    <version>${maven.compiler.plugin.version}</version>
+                    <configuration>
+                        <release>${maven.compiler.release}</release>
+                    </configuration>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-shade-plugin</artifactId>
+                    <version>${maven.shade.plugin.version}</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-surefire-plugin</artifactId>
+                    <version>${maven.surefire.plugin.version}</version>
+                    <configuration>
+                        <parallel>none</parallel>
+                    </configuration>
+                </plugin>
+                <plugin>
+                    <groupId>org.codehaus.mojo</groupId>
+                    <artifactId>exec-maven-plugin</artifactId>
+                    <version>${exec.maven.plugin.version}</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-dependency-plugin</artifactId>
+                    <version>${maven.dependency.plugin.version}</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.graalvm.buildtools</groupId>
+                    <artifactId>native-maven-plugin</artifactId>
+                    <version>${native.maven.plugin.version}</version>
+                </plugin>
+                <!--
+                    Pinned so `devrig` can switch both goals off without tripping the
+                    "'build.plugins.plugin.version' is missing" warning. See that module's POM and
+                    AGENTS.md § 1: a devrig module must never reach a repository,
+                    local or remote.
+                -->
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-install-plugin</artifactId>
+                    <version>${maven.install.plugin.version}</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-deploy-plugin</artifactId>
+                    <version>${maven.deploy.plugin.version}</version>
+                </plugin>
+            </plugins>
+        </pluginManagement>
+    </build>
+
+    <profiles>
+        <!-- JUnit 5 is the DEFAULT here: every module that has tests declares
+             `junit-jupiter-engine` as an ordinary test dependency, and surefire 3.2.5
+             selects its `surefire-junit-platform` provider automatically when a JUnit
+             Platform engine is on the test classpath. The six-module gate therefore runs
+             the full suite with no profile at all.
+
+             This profile is kept as a documented no-op so that the established
+             `-Pjunit5` invocation shape (used throughout the plans and mirrored by an
+             empty `<activeByDefault>` stub in each module) keeps meaning what a reader
+             expects, instead of either failing or silently disappearing.
+
+             It previously injected `junit-jupiter-engine` into
+             `maven-surefire-plugin`'s own &lt;dependencies&gt; with scope `test`. That is
+             not a legal plugin-dependency scope — Maven allows only compile, runtime or
+             system there — so activating the profile aborted the reactor at POM validation
+             with "must be one of [compile, runtime, system] but is 'test'". The injection
+             was also redundant: the provider resolves the engine without it. See
+             plans__p1/plan.junit5-profile.md. Do NOT reintroduce a surefire dependency
+             block here. -->
+        <profile>
+            <id>junit5</id>
+        </profile>
+
+        <!--
+            The fast lane: `-Pfast-tests` runs only the unit subset. The three excluded
+            groups are the cost tags of plans/faster-java-tests.md F1 — `generator` (a full
+            EntityMetadataGenerator pass), `compiler` (javac, through CompileHarness or
+            directly) and `completeness` (the reactor-wide migration sweep). No profile is
+            active by default, so `mvn test`/`package` still runs every test; the fast lane
+            is a convenience, never the recorded gate.
+        -->
+        <profile>
+            <id>fast-tests</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-surefire-plugin</artifactId>
+                        <configuration>
+                            <excludedGroups>generator,compiler,completeness</excludedGroups>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+        <!--
+            The patched compiler: `-Pcustom-ecj` builds every module against the JCodeBuddy ECJ patch set instead
+            of the upstream release. The patched artifact is installed under its own version by
+            `jcodebuddy/ecj-patches/patch.js` (see its README for the version and install options),
+
+                bun jcodebuddy/ecj-patches/patch.js          # build and install the patched artifact
+                mvn -Pcustom-ecj -pl :jcodebuddy-compile -am install     # records <ecj.version> in the installed POM
+                mvn install                                              # back to upstream
+
+            The version is a real, distinct artifact version rather than a classifier, so a POM, a plugin build or a
+            CI job selects it the same way it selects any other dependency version. A module that needs to know at
+            runtime whether it got the patched compiler asks `CustomEcj` (reflection), never the version string.
+        -->
+        <profile>
+            <id>custom-ecj</id>
+            <properties>
+                <ecj.version>3.46.100-jcb1</ecj.version>
+            </properties>
+        </profile>
+    </profiles>
+</project>

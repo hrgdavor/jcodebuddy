@@ -1,0 +1,30 @@
+{
+  "format": 1,
+  "entity": "demo.User",
+  "package": "demo",
+  "kind": "interface",
+  "jsonTypeInfo": false,
+  "source": "demo/User.java",
+  "sourceHash": { "algo": "wyhash64", "normalize": "lf", "value": "3bd19e626a943da0" },
+  "table": "user_table",
+  "primary": "id",
+  "location": { "file": "demo/User.java", "line": 11, "column": 18 },
+  "options": { "genVisitor": false, "genUpdate": false, "genBuilder": false, "genMeta": true, "genJson": false, "genMongo": false, "genAnnotations": false, "genSql": false, "inspectChange": false, "mongoSkipNull": false, "mongoUseFieldName": false, "columnMetaClass": "hr.hrg.hipster.entity.ColumnMeta" },
+  "supertypes": [],
+  "inputs": ["demo.User"],
+  "properties": [
+    { "name": "id", "ordinal": 0, "column": "id", "type": "Long", "getter": "getId", "transient": false, "keepRest": false, "primary": true, "required": false, "jsonIgnore": false, "sql": "", "customType": "", "customTypeKey": "", "initial": "", "declaredIn": "demo/User.java", "location": { "file": "demo/User.java", "line": 14, "column": 10 }, "annotations": [{ "name": "Id", "arguments": [] }] },
+    { "name": "name", "ordinal": 1, "column": "user_name", "type": "List<String>", "getter": "getName", "transient": false, "keepRest": false, "primary": false, "required": false, "jsonIgnore": false, "sql": "", "customType": "", "customTypeKey": "", "initial": "", "declaredIn": "demo/User.java", "location": { "file": "demo/User.java", "line": 18, "column": 18 }, "annotations": [{ "name": "Deprecated", "arguments": [] }, { "name": "javax.persistence.Column", "arguments": ["name = \"user_name\""] }] },
+    { "name": "age", "ordinal": 2, "column": "age", "type": "int", "getter": "getAge", "transient": false, "keepRest": false, "primary": false, "required": true, "jsonIgnore": false, "sql": "", "customType": "", "customTypeKey": "", "initial": "5", "declaredIn": "demo/User.java", "location": { "file": "demo/User.java", "line": 21, "column": 9 }, "annotations": [{ "name": "HipsterColumn", "arguments": ["initial = \"5\"", "required = hr.hrg.hipster.sql.BooleanEnum.TRUE"] }] },
+    { "name": "something", "ordinal": 3, "column": "something", "type": "boolean", "getter": "hasSomething", "transient": false, "keepRest": false, "primary": false, "required": false, "jsonIgnore": false, "sql": "", "customType": "", "customTypeKey": "", "initial": "", "declaredIn": "demo/User.java", "location": { "file": "demo/User.java", "line": 23, "column": 13 }, "annotations": [] },
+    { "name": "active", "ordinal": 4, "column": "active", "type": "boolean", "getter": "isActive", "transient": false, "keepRest": false, "primary": false, "required": false, "jsonIgnore": false, "sql": "", "customType": "", "customTypeKey": "", "initial": "", "declaredIn": "demo/User.java", "location": { "file": "demo/User.java", "line": 25, "column": 13 }, "annotations": [] },
+    { "name": "rest", "ordinal": 5, "column": "rest", "type": "String", "getter": "getRest", "transient": false, "keepRest": true, "primary": false, "required": false, "jsonIgnore": false, "sql": "", "customType": "", "customTypeKey": "", "initial": "", "declaredIn": "demo/User.java", "location": { "file": "demo/User.java", "line": 31, "column": 12 }, "annotations": [{ "name": "HipsterColumn", "arguments": ["keepRest = true"] }] }
+  ],
+  "skippedAccessors": [
+    { "name": "internal", "type": "String", "getter": "getInternal" }
+  ],
+  "artifacts": [
+    { "name": "UserImmutable", "kind": "class", "file": "demo/UserImmutable.java", "generated": true },
+    { "name": "UserMeta", "kind": "class", "file": "demo/UserMeta.java", "generated": true }
+  ]
+}

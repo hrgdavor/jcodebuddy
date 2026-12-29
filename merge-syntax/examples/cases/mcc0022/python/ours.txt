@@ -1,0 +1,1 @@
+configure(theme='blue', density=1)

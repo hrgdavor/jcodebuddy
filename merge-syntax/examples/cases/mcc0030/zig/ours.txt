@@ -1,0 +1,2 @@
+fn frobnitz() void {}
+fn old_caller() void { frobnitz(); }

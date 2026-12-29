@@ -1,0 +1,5 @@
+class A {
+  void uploadForClientTests() {
+    int status = 0;
+  }
+}

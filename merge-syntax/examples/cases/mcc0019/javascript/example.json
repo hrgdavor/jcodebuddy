@@ -1,0 +1,13 @@
+{
+  "id": "first-import-javascript",
+  "title": "Branch 1 has no import block — JavaScript",
+  "expectedKind": "SUGGESTION",
+  "expectedStrategy": "IMPORT_SET_RECONCILIATION",
+  "testName": "first import block inserted: javascript",
+  "expectedText": "import { x } from './x';\nconst value = 1;\n",
+  "checks": {
+    "imports": {
+      "count": 1
+    }
+  }
+}

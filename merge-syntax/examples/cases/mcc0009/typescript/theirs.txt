@@ -1,0 +1,1 @@
+class SomeClass implements Bar { doTheWork(): void { } }

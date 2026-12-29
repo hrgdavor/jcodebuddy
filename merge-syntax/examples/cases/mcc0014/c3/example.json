@@ -1,0 +1,17 @@
+{
+  "id": "documentation-c3",
+  "title": "Two declarations get their own docs — C3",
+  "expectedKind": "AUTO",
+  "expectedStrategy": "DOCUMENTATION_ATTACHMENT",
+  "testName": "DOCUMENTATION_ATTACHMENT per language: c3",
+  "expectedDocs": [
+    {
+      "unit": "main",
+      "text": "/** main docs */"
+    },
+    {
+      "unit": "Foo",
+      "text": "/** Foo docs */"
+    }
+  ]
+}

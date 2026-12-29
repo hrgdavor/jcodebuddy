@@ -1,0 +1,11 @@
+{
+  "id": "research-gap-rename-and-new-caller-zig",
+  "title": "Not claimed: method rename plus a new caller of the old name (Zig)",
+  "expectedKind": "MANUAL",
+  "expectedStrategy": "NO_COMPILER_FREE_RULE",
+  "testName": "research gap: method rename plus a new caller stays MANUAL (Zig)",
+  "checks": {
+    "parseInputs": true,
+    "textNull": true
+  }
+}

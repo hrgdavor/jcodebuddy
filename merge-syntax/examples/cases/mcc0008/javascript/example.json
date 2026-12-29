@@ -1,0 +1,12 @@
+{
+  "id": "statement-insertion-javascript",
+  "title": "One branch adds statements in a body; the other changes nothing",
+  "expectedKind": "AUTO",
+  "expectedStrategy": "STATEMENT_INSERTION",
+  "testName": "STATEMENT_INSERTION per language: javascript",
+  "expectedText": "class A {\n  run() {\n    let x = 1;\n    x = x + 1;\n    return x;\n  }\n}\n",
+  "checks": {
+    "parseResult": true,
+    "oursEqualsBase": true
+  }
+}

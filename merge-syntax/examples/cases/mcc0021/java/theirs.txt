@@ -1,0 +1,2 @@
+import b.Foo;
+class A { }

@@ -1,0 +1,13 @@
+{
+  "id": "imports-csharp",
+  "title": "Both branches add imports, one of them the same. C#",
+  "expectedKind": "AUTO",
+  "expectedStrategy": "IMPORT_SET_RECONCILIATION",
+  "testName": "IMPORT_SET_RECONCILIATION per language: csharp",
+  "expectedText": "using System;\nusing System.Text;\nusing System.IO;\nusing System.Collections;\nclass A {}\n",
+  "checks": {
+    "imports": {
+      "count": 4
+    }
+  }
+}

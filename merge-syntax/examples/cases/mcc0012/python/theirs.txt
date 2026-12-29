@@ -1,0 +1,2 @@
+def callback(status: bytes) -> None:
+    pass

@@ -1,0 +1,16 @@
+{
+  "code": "mcc0005",
+  "scenario": "formatting-add",
+  "family": "formatting-addition",
+  "familyLabel": "Formatting-preserving addition",
+  "languages": [
+    "java",
+    "javascript",
+    "typescript",
+    "python",
+    "csharp",
+    "c3",
+    "zig",
+    "jsharp"
+  ]
+}

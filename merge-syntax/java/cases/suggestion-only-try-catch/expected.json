@@ -1,0 +1,65 @@
+{
+  "slug": "suggestion-only-try-catch",
+  "source": "Synthetic regression: a try/catch wrap with an inner edit leaves a SUGGESTION; it must be visible, not applied, and not reported fully resolved.",
+  "narrative": {
+    "howGitBreaks": "One branch wrapped the method body in try/catch while the other edited inside the body. Git's line merge cannot splice a wrap and an inner edit: the wrap changes every line's indentation and the edit changes a line inside it, so one region carries two incompatible readings and the markers stay on disk.",
+    "howWeSolve": "The wrap detector reads the shape - an INSERTED wrap - and offers the union of the wrap and the inner edit as a SUGGESTION at STRUCTURE level, but does not apply it: the state stays OPEN, the fix paths are offered with the union recommended, and the run's exit code stays 1 because the suggestion is not an accepted answer.",
+    "whyItIsSafe": "A wrap plus an inner edit is a semantic judgement - which of the inner edits belong inside the try, and what the catch should do with them - so the tool proposes and the reviewer decides. The case pins the honesty of that posture: a suggestion is visible, not applied, and a file whose only answer is a suggestion is not reported fully resolved. Auto-applied means proven; suggested means offered."
+  },
+  "summary": {
+    "conflicts": 1,
+    "autoResolutions": 0,
+    "applicableResolutions": 0,
+    "manualResolutions": 0,
+    "leftoverBlocks": 0,
+    "exitCode": 1
+  },
+  "conflicts": [
+    {
+      "type": "STRUCTURAL_CHANGE",
+      "shape": "INSERTED",
+      "state": "OPEN",
+      "region": [
+        2,
+        22
+      ],
+      "sides": {
+        "base": "    int total() {\n        int total = 0;\n        return total;\n    }",
+        "branch1": "    int total() {\n        try {\n            int total = 0;\n            return total;\n        } catch (RuntimeException e) {\n            throw e;\n        }\n    }",
+        "branch2": "    int total() {\n        int total = 0;\n        total += 1;\n        return total;\n    }"
+      },
+      "resolution": {
+        "kind": "SUGGESTION",
+        "strategy": "MANUAL",
+        "verification": "NOT_RUN",
+        "analysisLevel": "STRUCTURE",
+        "resolvedCode": "",
+        "fixPaths": [
+          {
+            "options": [
+              "Apply branch 1",
+              "Apply branch 2"
+            ],
+            "recommended": null
+          },
+          {
+            "options": [
+              "Merge member by member",
+              "Keep the union of members"
+            ],
+            "recommended": "Keep the union of members"
+          },
+          {
+            "options": [
+              "Apply branch 1",
+              "Apply branch 2",
+              "Merge both",
+              "Rewrite"
+            ],
+            "recommended": null
+          }
+        ]
+      }
+    }
+  ]
+}

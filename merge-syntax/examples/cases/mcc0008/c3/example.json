@@ -1,0 +1,12 @@
+{
+  "id": "statement-insertion-c3",
+  "title": "One branch adds statements in a body; the other changes nothing",
+  "expectedKind": "AUTO",
+  "expectedStrategy": "STATEMENT_INSERTION",
+  "testName": "STATEMENT_INSERTION per language: c3",
+  "expectedText": "module demo;\nfn int run() {\n  int x = 1;\n  x = x + 1;\n  return x;\n}\n",
+  "checks": {
+    "parseResult": true,
+    "oursEqualsBase": true
+  }
+}

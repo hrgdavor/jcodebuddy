@@ -1,0 +1,12 @@
+{
+  "id": "formatting-c3",
+  "title": "Incoming whitespace-only C3",
+  "expectedKind": "AUTO",
+  "expectedStrategy": "FORMATTING_EQUIVALENT",
+  "testName": "FORMATTING_EQUIVALENT per language: c3",
+  "expectedText": "module demo;\nfn void main() { int x = 1; }\n",
+  "checks": {
+    "oursEqualsBase": true,
+    "theirsDiffersBase": true
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "id": "documentation-python",
+  "title": "Two declarations get their own docs — Python",
+  "expectedKind": "AUTO",
+  "expectedStrategy": "DOCUMENTATION_ATTACHMENT",
+  "testName": "DOCUMENTATION_ATTACHMENT per language: python",
+  "expectedDocs": [
+    {
+      "unit": "f",
+      "text": "\"\"\"f docs\"\"\""
+    },
+    {
+      "unit": "g",
+      "text": "\"\"\"g docs\"\"\""
+    }
+  ]
+}

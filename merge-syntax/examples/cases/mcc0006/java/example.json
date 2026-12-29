@@ -1,0 +1,11 @@
+{
+  "id": "additive-declarations-java",
+  "title": "Both branches add distinct fields",
+  "expectedKind": "SUGGESTION",
+  "expectedStrategy": "ADDITIVE_DECLARATIONS",
+  "testName": "ADDITIVE_DECLARATIONS per language: java",
+  "expectedText": "class A {\n  int x = 1;\n  int y = 2;\n  int z = 3;\n}\n",
+  "checks": {
+    "parseResult": true
+  }
+}

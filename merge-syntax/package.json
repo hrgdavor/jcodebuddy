@@ -1,0 +1,21 @@
+{
+  "name": "@hrg/merge-syntax",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Compiler-free structural merge resolution over tree-sitter syntax trees.",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "scripts": {
+    "test": "bun test",
+    "test:java-anchor": "bun run scripts/java-anchor.js",
+    "docs:build": "bun run scripts/build-docs.js",
+    "docs:check": "bun run scripts/build-docs.js --check",
+    "check": "bun test && bun run scripts/java-anchor.js && bun run docs:check"
+  },
+  "dependencies": {
+    "@vscode/tree-sitter-wasm": "^0.3.1",
+    "web-tree-sitter": "^0.27.3"
+  }
+}

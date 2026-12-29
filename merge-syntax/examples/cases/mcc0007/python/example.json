@@ -1,0 +1,12 @@
+{
+  "id": "one-sided-insertion-python",
+  "title": "One branch adds methods; the other changes nothing",
+  "expectedKind": "AUTO",
+  "expectedStrategy": "ONE_SIDED_INSERTION",
+  "testName": "ONE_SIDED_INSERTION per language: python",
+  "expectedText": "class A:\n    def can_ping(self):\n        return 1\n    def can_pong(self):\n        return 2\n",
+  "checks": {
+    "parseResult": true,
+    "oursEqualsBase": true
+  }
+}

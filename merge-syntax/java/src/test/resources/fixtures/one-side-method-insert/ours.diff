@@ -1,0 +1,10 @@
+--- base/SampleService.java
++++ ours/SampleService.java
+
+(no change)
+
+Ours is identical to the base. This fixture exists to isolate the ambiguous case:
+theirs inserts one complete method (`canPong`) while ours changes nothing,
+so the union is theirs' insertion alone and the only question is what a pure
+one-sided insertion means. Ours changing nothing is what makes the decision
+structural rather than a comparison of two changes.

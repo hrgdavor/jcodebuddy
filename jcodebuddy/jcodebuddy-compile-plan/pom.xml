@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>hr.hrg.jcodebuddy</groupId>
+        <artifactId>jcodebuddy-parent</artifactId>
+        <version>1.0-SNAPSHOT</version>
+        <relativePath>../../pom.xml</relativePath>
+    </parent>
+
+    <artifactId>jcodebuddy-compile-plan</artifactId>
+    <packaging>jar</packaging>
+
+    <name>JCodeBuddy Compile Plan</name>
+    <description>
+        The headless half of the parallel-compile planner: index a project's modules into the engine's
+        class index, so a dependency-aware compile plan can be computed from resolved type references
+        rather than from imports or file counts.
+    </description>
+
+    <!--
+        WHY THIS MODULE EXISTS, AND WHY IT IS SEPARATE FROM `jcodebuddy-compile`.
+
+        `jcodebuddy-compile` is deliberately dependency-light — ecj and JUnit, nothing else — because it is
+        bundled into the IntelliJ plugin. Indexing a project needs the engine (OpenRewrite LSTs, the class
+        index, the type-reference resolver), and putting that into the compiler module would drag the engine
+        and Jackson into the plugin for a dev-time measurement tool.
+
+        So the split is the plan's § R2: the compiler stays ECJ-only, and the tool
+        `hr.hrg.jcodebuddy.compile.plan.IndexProjectMain` (driven by `scripts/compile-plan.js`) lives here,
+        with the engine. It writes only derived output under the output directory and never parses Java with
+        anything but `SourceReader` (§ R1).
+
+        It is NOT part of the IntelliJ bundle, and no runtime module depends on it.
+    -->
+
+    <dependencies>
+        <!-- The engine: SourceReader/TreeQueries (the only Java reader), ClassIndex,
+             TypeReferencesIndex and the index-backed TypeResolver. -->
+        <dependency>
+            <groupId>hr.hrg.jcodebuddy</groupId>
+            <artifactId>jcodebuddy-core</artifactId>
+        </dependency>
+        <!-- The compiler the plan schedules. Nothing here subclasses it yet; P3's ParallelEcjCompiler
+             will, and the dependency exists from the start so the module and its tests can measure the
+             same compile paths the plan reports on. -->
+        <dependency>
+            <groupId>hr.hrg.jcodebuddy</groupId>
+            <artifactId>jcodebuddy-compile</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter-api</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter-engine</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+</project>

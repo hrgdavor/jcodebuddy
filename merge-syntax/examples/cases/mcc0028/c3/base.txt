@@ -1,0 +1,2 @@
+module demo;
+fn void bar(int input) { int x = input; }

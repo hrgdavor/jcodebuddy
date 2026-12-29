@@ -1,0 +1,8 @@
+{
+  "id": "grammar-field-return-and-parameter",
+  "title": "Branch 1 changes a return type; branch 2 changes a parameter type",
+  "expectedKind": "SUGGESTION",
+  "expectedStrategy": "GRAMMAR_FIELD_MERGE",
+  "testName": "GRAMMAR_FIELD_MERGE combines Java return-type and parameter-type edits",
+  "expectedText": "interface Api {\n  int callback(long status);\n}\n"
+}

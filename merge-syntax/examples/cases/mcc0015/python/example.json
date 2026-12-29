@@ -1,0 +1,8 @@
+{
+  "id": "documentation-python-attributes",
+  "title": "Separate Python attribute docstrings stay with their attributes",
+  "expectedKind": "AUTO",
+  "expectedStrategy": "DOCUMENTATION_ATTACHMENT",
+  "testName": "separate Python attribute docstrings merge on their own attributes",
+  "expectedText": "class A:\n    foo = 1\n    \"\"\"foo docs\"\"\"\n    bar = 2\n    \"\"\"bar docs\"\"\"\n"
+}

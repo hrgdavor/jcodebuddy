@@ -1,0 +1,11 @@
+{
+  "id": "research-gap-rename-and-new-caller-csharp",
+  "title": "Not claimed: method rename plus a new caller of the old name (C#)",
+  "expectedKind": "MANUAL",
+  "expectedStrategy": "NO_COMPILER_FREE_RULE",
+  "testName": "research gap: method rename plus a new caller stays MANUAL (C#)",
+  "checks": {
+    "parseInputs": true,
+    "textNull": true
+  }
+}

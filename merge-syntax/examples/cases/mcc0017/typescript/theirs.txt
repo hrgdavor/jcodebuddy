@@ -1,0 +1,4 @@
+import {x} from './a';
+import {z} from './c';
+import {w} from './d';
+const value = 1;

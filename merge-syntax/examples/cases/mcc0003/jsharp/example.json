@@ -1,0 +1,7 @@
+{
+  "id": "formatting-overlap-jsharp",
+  "title": "Both branches reformat the same line differently",
+  "expectedKind": "REVIEW",
+  "expectedStrategy": "FORMATTING_EQUIVALENT",
+  "testName": "both branches changing formatting on the same base line is a review (J#)"
+}

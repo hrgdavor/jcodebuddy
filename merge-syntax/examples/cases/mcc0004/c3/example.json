@@ -1,0 +1,8 @@
+{
+  "id": "formatting-incoming-c3",
+  "title": "Incoming change after local reformat",
+  "expectedKind": "AUTO",
+  "expectedStrategy": "INCOMING_ON_FORMATTING_ONLY",
+  "testName": "INCOMING_ON_FORMATTING_ONLY per language: c3",
+  "expectedText": "module demo;\nfn void main(){int x = 2;}\n"
+}

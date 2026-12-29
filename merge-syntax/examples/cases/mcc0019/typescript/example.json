@@ -1,0 +1,13 @@
+{
+  "id": "first-import-typescript",
+  "title": "Branch 1 has no import block — TypeScript",
+  "expectedKind": "SUGGESTION",
+  "expectedStrategy": "IMPORT_SET_RECONCILIATION",
+  "testName": "first import block inserted: typescript",
+  "expectedText": "import { x } from './x';\nconst value = 1;\n",
+  "checks": {
+    "imports": {
+      "count": 1
+    }
+  }
+}

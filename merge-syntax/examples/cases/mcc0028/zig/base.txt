@@ -1,0 +1,1 @@
+fn bar(input: i32) void { _ = input; }

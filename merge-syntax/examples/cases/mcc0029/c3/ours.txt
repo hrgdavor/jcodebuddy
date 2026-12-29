@@ -1,0 +1,4 @@
+module demo;
+fn void upload_for_client_tests() {
+  int status = 0;
+}

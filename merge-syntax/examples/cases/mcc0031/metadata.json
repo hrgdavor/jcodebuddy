@@ -1,0 +1,16 @@
+{
+  "code": "mcc0031",
+  "scenario": "research-gap-add-next-to-modify",
+  "family": "refusal",
+  "familyLabel": "Refusal boundary",
+  "languages": [
+    "java",
+    "javascript",
+    "typescript",
+    "python",
+    "csharp",
+    "c3",
+    "zig",
+    "jsharp"
+  ]
+}

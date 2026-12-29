@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 2,
+  "summary": {
+    "files": 1,
+    "cleanFiles": 0,
+    "conflicts": 2,
+    "autoResolutions": 1,
+    "applicableResolutions": 1,
+    "reviewResolutions": 0,
+    "manualResolutions": 0,
+    "replayedDecisions": 0,
+    "suggestionResolutions": 0,
+    "unappliedReplays": 0,
+    "leftoverBlocks": 0,
+    "autoMergeGuardViolations": 0,
+    "attentionFiles": 0,
+    "dryRun": false,
+    "fullyResolved": true
+  },
+  "files": [
+    {
+      "filePath": ".tmp/merge-report-pair-probe/Inserted.java",
+      "branchName": "main",
+      "clean": false,
+      "leftoverBlocks": [],
+      "whitespacePolicy": "TRIM_WHITESPACES",
+      "summary": ".tmp/merge-report-pair-probe/Inserted.java: 2 conflict(s) - 1 auto (1 applicable), 0 for review, 0 manual.",
+      "sources": {"ours": "package com.example.demo;\n\npublic class OrderService {\n    public int charge() {\n        return 1;\n    }\n}\n", "theirs": "package com.example.demo;\n\npublic class OrderService {\n    public int refund() {\n        return 2;\n    }\n}\n", "base": "package com.example.demo;\n\npublic class OrderService {\n}\n"},
+      "changes": [],
+      "autoMergeGuard": {"checked": true, "violations": []},
+      "conflicts": [{"type": "API_INCOMPATIBILITY", "description": "Public declaration differs between branches: branch 1 'public int charge() {' vs branch 2 'public int refund() {'", "shape": "CONFLICT", "region": {"startLine": 4, "endLine": 13}, "signature": "v2-api_incompatibility-3220f240a526525b", "composition": {"composable": false, "segments": []}, "state": "RESOLVED", "sides": {"base": "", "branch1": "    public int charge() {\n        return 1;\n    }", "branch2": "    public int refund() {\n        return 2;\n    }"}, "handling": "MANUAL"}, {"type": "MEMBER_ADD", "description": "Both branches added distinct members: [charge()] and [refund()]", "shape": "CONFLICT", "region": {"startLine": 4, "endLine": 13}, "signature": "v2-member_add-3220f240a526525b", "composition": {"composable": false, "segments": []}, "state": "RESOLVED", "sides": {"base": "", "branch1": "    public int charge() {\n        return 1;\n    }", "branch2": "    public int refund() {\n        return 2;\n    }"}, "handling": "AUTO"}],
+      "resolutions": [{
+          "conflictIndex": 1,
+          "conflictSignature": "v2-member_add-3220f240a526525b",
+          "type": "MEMBER_ADD",
+          "kind": "AUTO",
+          "strategy": "KEEP_BOTH",
+          "verification": "PASSED",
+          "analysisLevel": "PLATFORM_TYPES",
+          "region": {"startLine": 4, "endLine": 13},
+          "independentlyApplicable": true,
+          "sticky": true,
+          "explanation": "Both branches added distinct members ([charge()] and [refund()]), which do not collide, so both are kept.",
+          "warnings": [],
+          "resolvedCode": "    public int charge() {\n        return 1;\n    }\n    public int refund() {\n        return 2;\n    }",
+          "signature": "v2-member_add-3220f240a526525b",
+          "sides": {"base": "", "branch1": "    public int charge() {\n        return 1;\n    }", "branch2": "    public int refund() {\n        return 2;\n    }"},
+          "whitespacePolicy": "TRIM_WHITESPACES",
+          "suggestion": null,
+          "suggestions": [],
+          "fixPaths": [{"description": "Keep both added members", "options": ["Keep both", "Keep branch 1's member", "Keep branch 2's member"], "suggestedCode": "", "recommended": "Keep both", "optionCodes": {}, "justification": "The additions are [charge()] and [refund()], which do not collide: each call site binds to the member it names.", "impact": "None - both members remain reachable, and neither branch's work is lost."}, {"description": "Resolve the MEMBER_ADD conflict in .tmp/merge-report-pair-probe/Inserted.java by hand", "options": ["Apply branch 1", "Apply branch 2", "Merge both", "Rewrite"], "suggestedCode": "", "recommended": null, "optionCodes": {}, "justification": "The automated strategies available for this conflict type cannot be applied without risking a semantic change.", "impact": "Requires reviewer time; nothing is applied automatically."}]
+        }
+      ]
+    }
+  ]
+}

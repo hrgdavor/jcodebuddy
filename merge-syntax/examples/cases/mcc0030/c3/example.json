@@ -1,0 +1,11 @@
+{
+  "id": "research-gap-rename-and-new-caller-c3",
+  "title": "Not claimed: method rename plus a new caller of the old name (C3)",
+  "expectedKind": "MANUAL",
+  "expectedStrategy": "NO_COMPILER_FREE_RULE",
+  "testName": "research gap: method rename plus a new caller stays MANUAL (C3)",
+  "checks": {
+    "parseInputs": true,
+    "textNull": true
+  }
+}

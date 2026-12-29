@@ -1,0 +1,11 @@
+{
+  "id": "research-gap-add-imports-and-classes-typescript",
+  "title": "Not claimed: both branches add an import and a class (TypeScript)",
+  "expectedKind": "MANUAL",
+  "expectedStrategy": "NO_COMPILER_FREE_RULE",
+  "testName": "research gap: add_imports_and_classes stays MANUAL (TypeScript)",
+  "checks": {
+    "parseInputs": true,
+    "textNull": true
+  }
+}

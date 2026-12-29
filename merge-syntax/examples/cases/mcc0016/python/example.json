@@ -1,0 +1,11 @@
+{
+  "id": "additive-declarations-python-attributes",
+  "title": "Both branches add Python attributes with their docstrings",
+  "expectedKind": "SUGGESTION",
+  "expectedStrategy": "ADDITIVE_DECLARATIONS",
+  "testName": "both branches can add distinct Python attributes with their docstrings",
+  "expectedText": "class A:\n    foo = \"FOO\"\n    \"\"\"foo docs\"\"\"\n    bar = None\n    \"\"\"bar docs\"\"\"\n    baz = 14\n    \"\"\"baz docs\"\"\"\n",
+  "checks": {
+    "parseResult": true
+  }
+}

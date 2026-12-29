@@ -1,0 +1,5 @@
+class A:
+    foo = "FOO"
+    """foo docs"""
+    baz = 14
+    """baz docs"""

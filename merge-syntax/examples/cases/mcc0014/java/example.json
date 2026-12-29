@@ -1,0 +1,17 @@
+{
+  "id": "documentation-java",
+  "title": "Two declarations get their own docs — Java",
+  "expectedKind": "AUTO",
+  "expectedStrategy": "DOCUMENTATION_ATTACHMENT",
+  "testName": "DOCUMENTATION_ATTACHMENT per language: java",
+  "expectedDocs": [
+    {
+      "unit": "x",
+      "text": "/** x docs */"
+    },
+    {
+      "unit": "y",
+      "text": "/** y docs */"
+    }
+  ]
+}

@@ -1,0 +1,5 @@
+module demo;
+import std::io;
+import std::mem;
+import std::time;
+fn void main() {}

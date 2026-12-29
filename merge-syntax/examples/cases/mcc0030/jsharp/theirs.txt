@@ -1,0 +1,5 @@
+class Service {
+  void foo() {}
+  void oldCaller() { foo(); }
+  void newCaller() { foo(); }
+}

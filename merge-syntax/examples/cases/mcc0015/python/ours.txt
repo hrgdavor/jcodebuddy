@@ -1,0 +1,4 @@
+class A:
+    foo = 1
+    """foo docs"""
+    bar = 2

@@ -1,0 +1,13 @@
+{
+  "id": "imports-python",
+  "title": "Both branches add imports, one of them the same. Python",
+  "expectedKind": "SUGGESTION",
+  "expectedStrategy": "IMPORT_SET_RECONCILIATION",
+  "testName": "IMPORT_SET_RECONCILIATION per language: python",
+  "expectedText": "import os as operating_system\nimport sys as system\nimport json as json_module\nimport re as regex_module\nvalue = 1\n",
+  "checks": {
+    "imports": {
+      "count": 4
+    }
+  }
+}

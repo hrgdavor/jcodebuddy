@@ -1,0 +1,5 @@
+class A {
+  /// <summary>x docs</summary>
+  int x;
+  int y;
+}

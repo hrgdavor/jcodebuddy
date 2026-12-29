@@ -1,0 +1,9 @@
+class A {
+  int canPing() {
+    return 1;
+  }
+
+  int canPong() {
+    return 2;
+  }
+}

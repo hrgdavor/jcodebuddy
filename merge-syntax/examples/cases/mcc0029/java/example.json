@@ -1,0 +1,11 @@
+{
+  "id": "research-gap-rename-and-body-edit",
+  "title": "Not claimed: method rename plus unrelated body edit",
+  "expectedKind": "MANUAL",
+  "expectedStrategy": "NO_COMPILER_FREE_RULE",
+  "testName": "research gap: method rename plus unrelated body edit stays MANUAL",
+  "checks": {
+    "parseInputs": true,
+    "textNull": true
+  }
+}

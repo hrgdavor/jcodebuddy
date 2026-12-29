@@ -1,0 +1,8 @@
+from a import Foo
+from b import Bar
+
+class A:
+    pass
+
+class B:
+    pass

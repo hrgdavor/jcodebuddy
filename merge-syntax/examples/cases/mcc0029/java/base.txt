@@ -1,0 +1,6 @@
+class DirectoryUploader {
+  void upload() {
+    new DirectoryUploader().upload();
+    int status = 0;
+  }
+}

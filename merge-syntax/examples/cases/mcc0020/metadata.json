@@ -1,0 +1,16 @@
+{
+  "code": "mcc0020",
+  "scenario": "refusal-doc-conflict",
+  "family": "refusal",
+  "familyLabel": "Refusal boundary",
+  "languages": [
+    "java",
+    "javascript",
+    "typescript",
+    "python",
+    "csharp",
+    "c3",
+    "zig",
+    "jsharp"
+  ]
+}

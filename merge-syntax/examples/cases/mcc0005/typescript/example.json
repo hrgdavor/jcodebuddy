@@ -1,0 +1,11 @@
+{
+  "id": "formatting-add-typescript",
+  "title": "Reformat plus incoming field",
+  "expectedKind": "AUTO",
+  "expectedStrategy": "FORMATTING_PRESERVING_ADDITION",
+  "testName": "FORMATTING_PRESERVING_ADDITION per language: typescript",
+  "expectedText": "class A {\n  x = 1;\n  y = 2;\n}\n",
+  "checks": {
+    "parseResult": true
+  }
+}

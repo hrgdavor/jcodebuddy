@@ -1,0 +1,9 @@
+{
+  "code": "mcc0010",
+  "scenario": "new-container-jsharp-implements",
+  "family": "new-container",
+  "familyLabel": "New container list",
+  "languages": [
+    "jsharp"
+  ]
+}

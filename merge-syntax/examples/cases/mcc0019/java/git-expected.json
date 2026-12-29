@@ -1,0 +1,7 @@
+{
+  "language": "java",
+  "expectedKind": "AUTO",
+  "expectedStrategy": "IMPORT_SET_RECONCILIATION",
+  "note": "Both branches add a different first import at the same spot: git stops with markers. The resolver reconciles the import set into one union.",
+  "expectedText": "import java.util.List;\nimport java.util.Set;\nclass A {\n  int x;\n}\n"
+}

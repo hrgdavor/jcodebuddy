@@ -1,0 +1,13 @@
+{
+  "id": "first-import-java",
+  "title": "Branch 1 has no import block — Java",
+  "expectedKind": "AUTO",
+  "expectedStrategy": "IMPORT_SET_RECONCILIATION",
+  "testName": "first import block inserted: java",
+  "expectedText": "import java.util.List;\nclass A {}\n",
+  "checks": {
+    "imports": {
+      "count": 1
+    }
+  }
+}

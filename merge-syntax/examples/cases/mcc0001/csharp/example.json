@@ -1,0 +1,12 @@
+{
+  "id": "formatting-csharp",
+  "title": "Incoming whitespace-only C#",
+  "expectedKind": "AUTO",
+  "expectedStrategy": "FORMATTING_EQUIVALENT",
+  "testName": "FORMATTING_EQUIVALENT per language: csharp",
+  "expectedText": "class A {\n  int x = 1;\n}\n",
+  "checks": {
+    "oursEqualsBase": true,
+    "theirsDiffersBase": true
+  }
+}

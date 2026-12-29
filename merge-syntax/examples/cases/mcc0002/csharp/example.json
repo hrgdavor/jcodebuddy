@@ -1,0 +1,8 @@
+{
+  "id": "formatting-disjoint-csharp",
+  "title": "Disjoint reformatting merges",
+  "expectedKind": "AUTO",
+  "expectedStrategy": "FORMATTING_EQUIVALENT",
+  "testName": "disjoint formatting changes on different base lines compose (C#)",
+  "expectedText": "class A {\n    int x = 1;\n    int y = 2;\n}\n"
+}

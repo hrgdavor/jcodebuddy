@@ -1,0 +1,1 @@
+function m() { return 1 }

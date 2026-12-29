@@ -1,0 +1,4 @@
+from b import Foo
+
+class A:
+    pass

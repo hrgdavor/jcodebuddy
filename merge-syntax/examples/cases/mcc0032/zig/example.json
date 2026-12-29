@@ -1,0 +1,9 @@
+{
+  "id": "classic-git-both-add-imports-zig",
+  "title": "Both branches add a different import — git stops with markers (Zig)",
+  "expectedKind": "SUGGESTION",
+  "expectedStrategy": "IMPORT_SET_RECONCILIATION",
+  "testName": "classic git leaves markers where the resolver reconciles the import set (Zig)",
+  "expectedText": "const std = @import(\"std\");\nconst foo = @import(\"foo\");\nconst bar = @import(\"bar\");\npub fn main() void {}\n",
+  "gitNote": "the same textual failure in Zig: git leaves markers between the two different @import lines. The resolver unions the import variables; order is observable, so it stays a suggestion."
+}

@@ -1,0 +1,4 @@
+function upload() {
+  let status = 1;
+  return status;
+}

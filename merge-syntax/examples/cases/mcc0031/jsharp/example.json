@@ -1,0 +1,11 @@
+{
+  "id": "research-gap-add-next-to-modify-jsharp",
+  "title": "Not claimed: one branch adds a field, the other changes an existing field (J#)",
+  "expectedKind": "MANUAL",
+  "expectedStrategy": "NO_COMPILER_FREE_RULE",
+  "testName": "research gap: add next to modify stays MANUAL (J#)",
+  "checks": {
+    "parseInputs": true,
+    "textNull": true
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "id": "formatting-disjoint-zig",
+  "title": "Disjoint reformatting merges",
+  "expectedKind": "AUTO",
+  "expectedStrategy": "FORMATTING_EQUIVALENT",
+  "testName": "disjoint formatting changes on different base lines compose (Zig)",
+  "expectedText": "const Foo = struct {\n    x: i32,\n    y: i32,\n};\n"
+}

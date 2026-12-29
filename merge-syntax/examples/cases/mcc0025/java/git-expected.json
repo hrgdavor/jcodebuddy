@@ -1,0 +1,6 @@
+{
+  "language": "java",
+  "expectedKind": "UNSUPPORTED",
+  "expectedStrategy": "PARSE_ERROR",
+  "note": "Both branches edit unparseable text at the same spot: git stops with markers. No rule can run on input that does not parse, so the resolver reports the failure."
+}

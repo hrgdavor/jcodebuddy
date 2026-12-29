@@ -1,0 +1,13 @@
+{
+  "id": "first-import-c3",
+  "title": "Branch 1 has no import block — C3",
+  "expectedKind": "SUGGESTION",
+  "expectedStrategy": "IMPORT_SET_RECONCILIATION",
+  "testName": "first import block inserted: c3",
+  "expectedText": "module demo;\nimport std::io;\nfn void main() {}\n",
+  "checks": {
+    "imports": {
+      "count": 1
+    }
+  }
+}

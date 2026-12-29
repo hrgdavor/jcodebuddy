@@ -1,0 +1,9 @@
+{
+  "id": "classic-git-both-add-imports-csharp",
+  "title": "Both branches add a different import — git stops with markers (C#)",
+  "expectedKind": "AUTO",
+  "expectedStrategy": "IMPORT_SET_RECONCILIATION",
+  "testName": "classic git leaves markers where the resolver reconciles the import set (C#)",
+  "expectedText": "using System;\nusing System.Text;\nusing System.IO;\n\nclass A {\n  int x;\n}\n",
+  "gitNote": "the same textual failure in C#: git leaves markers between the two different using directives. using order has no compile-time meaning, so the union applies automatically."
+}

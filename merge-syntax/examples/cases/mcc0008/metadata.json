@@ -1,0 +1,16 @@
+{
+  "code": "mcc0008",
+  "scenario": "statement-insertion",
+  "family": "statement-insertion",
+  "familyLabel": "Statement insertion",
+  "languages": [
+    "java",
+    "jsharp",
+    "javascript",
+    "typescript",
+    "python",
+    "csharp",
+    "c3",
+    "zig"
+  ]
+}

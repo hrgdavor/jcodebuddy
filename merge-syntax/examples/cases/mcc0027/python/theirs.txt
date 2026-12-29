@@ -1,0 +1,8 @@
+from a import Foo
+from c import Baz
+
+class A:
+    pass
+
+class C:
+    pass

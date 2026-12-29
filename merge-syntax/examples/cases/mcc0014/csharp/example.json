@@ -1,0 +1,17 @@
+{
+  "id": "documentation-csharp",
+  "title": "Two declarations get their own docs — C#",
+  "expectedKind": "AUTO",
+  "expectedStrategy": "DOCUMENTATION_ATTACHMENT",
+  "testName": "DOCUMENTATION_ATTACHMENT per language: csharp",
+  "expectedDocs": [
+    {
+      "unit": "x",
+      "text": "/// <summary>x docs</summary>"
+    },
+    {
+      "unit": "y",
+      "text": "/// <summary>y docs</summary>"
+    }
+  ]
+}

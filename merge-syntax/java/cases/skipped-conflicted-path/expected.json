@@ -1,0 +1,19 @@
+{
+  "slug": "skipped-conflicted-path",
+  "source": "Synthetic regression: a stage-2/stage-3 path has no working-tree file; it is skipped but must not make the review look clean.",
+  "narrative": {
+    "howGitBreaks": "The merge left the path conflicted - the index carries it at stages 2 and 3 - but the working-tree file is absent: there is nothing on disk to read, splice, or mark. A reviewer looking at the repository sees a conflicted path; a reviewer looking at a report that only lists files with conflicts sees nothing at all.",
+    "howWeSolve": "The review skips the file - there is no block to analyze - but it does not let the skip pass as cleanliness: the run's exit code is 1 and the file is not fully resolved, so a conflicted path with no worktree file is reported as what it is, a fact about the repository, instead of disappearing.",
+    "whyItIsSafe": "A skipped path is not an answer. Reporting it as clean would hide a conflicted path from the reviewer - the false-clean failure this case exists for - while reporting it as resolved would invent a resolution nobody made. The exit code and the unresolved tally are the honest middle: visible, actionable, and never silently accepted."
+  },
+  "skipped": true,
+  "summary": {
+    "conflicts": 0,
+    "autoResolutions": 0,
+    "applicableResolutions": 0,
+    "manualResolutions": 0,
+    "leftoverBlocks": 0,
+    "exitCode": 1
+  },
+  "conflicts": []
+}

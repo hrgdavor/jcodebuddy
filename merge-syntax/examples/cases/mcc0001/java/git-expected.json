@@ -1,0 +1,6 @@
+{
+  "language": "java",
+  "expectedKind": "REVIEW",
+  "expectedStrategy": "FORMATTING_EQUIVALENT",
+  "note": "Both branches reformat the same line differently: git stops with markers on a change that carries no semantics at all. The resolver reviews it instead of guessing."
+}

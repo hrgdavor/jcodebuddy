@@ -1,0 +1,7 @@
+{
+  "id": "refusal-unhandled-code-c3",
+  "title": "Ordinary code changes with no claimed rule (C3)",
+  "expectedKind": "MANUAL",
+  "expectedStrategy": "NO_COMPILER_FREE_RULE",
+  "testName": "ordinary code changes with no claimed rule refuse to produce a candidate (C3)"
+}

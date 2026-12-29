@@ -1,0 +1,11 @@
+{
+  "id": "research-gap-rename-and-body-edit-zig",
+  "title": "Not claimed: method rename plus unrelated body edit (Zig)",
+  "expectedKind": "MANUAL",
+  "expectedStrategy": "NO_COMPILER_FREE_RULE",
+  "testName": "research gap: method rename plus unrelated body edit stays MANUAL (Zig)",
+  "checks": {
+    "parseInputs": true,
+    "textNull": true
+  }
+}

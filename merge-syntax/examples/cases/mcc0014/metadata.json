@@ -1,0 +1,16 @@
+{
+  "code": "mcc0014",
+  "scenario": "documentation",
+  "family": "documentation",
+  "familyLabel": "Documentation",
+  "languages": [
+    "java",
+    "javascript",
+    "typescript",
+    "csharp",
+    "c3",
+    "zig",
+    "jsharp",
+    "python"
+  ]
+}

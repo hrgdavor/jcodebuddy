@@ -1,0 +1,6 @@
+{
+  "language": "java",
+  "expectedKind": "MANUAL",
+  "expectedStrategy": "NO_COMPILER_FREE_RULE",
+  "note": "Both branches insert a different member at the same spot: git stops with markers. The one-sided rule no longer applies, so the resolver refuses and leaves it to a human."
+}

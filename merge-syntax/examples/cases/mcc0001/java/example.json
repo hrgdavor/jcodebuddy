@@ -1,0 +1,12 @@
+{
+  "id": "formatting-java",
+  "title": "Incoming whitespace-only Java",
+  "expectedKind": "AUTO",
+  "expectedStrategy": "FORMATTING_EQUIVALENT",
+  "testName": "FORMATTING_EQUIVALENT per language: java",
+  "expectedText": "class A {\n  int x = 1;\n}\n",
+  "checks": {
+    "oursEqualsBase": true,
+    "theirsDiffersBase": true
+  }
+}

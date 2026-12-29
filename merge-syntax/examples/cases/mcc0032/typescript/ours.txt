@@ -1,0 +1,6 @@
+import { a } from './a';
+import { b } from './b';
+
+function m(): number {
+  return 1;
+}

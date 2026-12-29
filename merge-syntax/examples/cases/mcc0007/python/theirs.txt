@@ -1,0 +1,6 @@
+class A:
+    def can_ping(self):
+        return 1
+
+    def can_pong(self):
+        return 2

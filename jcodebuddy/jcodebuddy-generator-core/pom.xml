@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>hr.hrg.jcodebuddy</groupId>
+        <artifactId>jcodebuddy-parent</artifactId>
+        <version>1.0-SNAPSHOT</version>
+        <relativePath>../../pom.xml</relativePath>
+    </parent>
+
+    <artifactId>jcodebuddy-generator-core</artifactId>
+    <name>JCodeBuddy Generator Core</name>
+    <description>The generator core utils (DEC-054): the coordination shape a project's devrig composes — the runner facade, the transformation engine and registry, the batch processor, the policy walker, the source facts, the watch coordination, and the in-memory metadata cache utilities. Published so every project's devrig can depend on it; the devrig modules themselves stay private (§ 1.1).</description>
+
+    <dependencies>
+        <!--
+            The engine: SourceReader and TreeQueries (the facts), the class index and its cache, and
+            ContentHash. The direction is one-way and acyclic: the engine takes no watcher
+            (EngineHasNoWatcherTest, DEC-038), which is why the watch coordination below lives here
+            rather than there.
+        -->
+        <dependency>
+            <groupId>hr.hrg.jcodebuddy</groupId>
+            <artifactId>jcodebuddy-core</artifactId>
+        </dependency>
+        <!--
+            The daemon client: WatchedRegeneration discovers the daemon, subscribes with
+            FsMetaDaemonWatch and carries WatchBatch. jcodebuddy-watch does not depend on the engine,
+            so this direction closes no cycle.
+        -->
+        <dependency>
+            <groupId>hr.hrg.jcodebuddy</groupId>
+            <artifactId>jcodebuddy-watch</artifactId>
+        </dependency>
+        <!--
+            The metadata provider SPI and its parse path: MetadataAnalysis and
+            InMemoryMetadataCacheProvider publish the scan's entries through it. DEC-W008's no-cache
+            parse stays the engine's; this module adds the in-memory layer over it.
+        -->
+        <dependency>
+            <groupId>hr.hrg.jcodebuddy</groupId>
+            <artifactId>jcodebuddy-meta</artifactId>
+        </dependency>
+        <!--
+            The trio the daemon publishes, read and never written: WatchedRegeneration seeds its state
+            from it, and the one FsMetaWriter call in this module's set is a test fixture. The version
+            is explicit because the root POM deliberately does not manage `hr.hrg:fs-meta` (it versions
+            on its own).
+        -->
+        <dependency>
+            <groupId>hr.hrg</groupId>
+            <artifactId>fs-meta</artifactId>
+            <version>0.3.16</version>
+        </dependency>
+        <!-- DEC-051: wildmatch, not globs. SourceFiles matches with the matcher the gitignore project
+             owns, the same artifact fs-meta consumes; declared here because this module imports it
+             directly, rather than relying on a transitive use by jcodebuddy-watch. -->
+        <dependency>
+            <groupId>hr.hrg</groupId>
+            <artifactId>gitignore</artifactId>
+            <version>0.3.5</version>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter-api</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter-engine</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+</project>

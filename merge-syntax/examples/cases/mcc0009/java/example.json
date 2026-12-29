@@ -1,0 +1,11 @@
+{
+  "id": "new-container-implements",
+  "title": "Both branches add a different implements interface",
+  "expectedKind": "SUGGESTION",
+  "expectedStrategy": "NEW_CONTAINER_UNION",
+  "testName": "NEW_CONTAINER_UNION per language: java",
+  "expectedText": "class SomeClass implements Foo, Bar { void doTheWork() { } }\n",
+  "checks": {
+    "parseResult": true
+  }
+}

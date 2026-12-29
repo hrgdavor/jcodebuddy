@@ -1,0 +1,11 @@
+{
+  "id": "research-gap-add-imports-and-classes-python",
+  "title": "Not claimed: both branches add an import and a class (Python)",
+  "expectedKind": "MANUAL",
+  "expectedStrategy": "NO_COMPILER_FREE_RULE",
+  "testName": "research gap: add_imports_and_classes stays MANUAL (Python)",
+  "checks": {
+    "parseInputs": true,
+    "textNull": true
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "id": "first-import-csharp",
+  "title": "Branch 1 has no import block — C#",
+  "expectedKind": "AUTO",
+  "expectedStrategy": "IMPORT_SET_RECONCILIATION",
+  "testName": "first import block inserted: csharp",
+  "expectedText": "using System.Text;\nclass A {}\n",
+  "checks": {
+    "imports": {
+      "count": 1
+    }
+  }
+}

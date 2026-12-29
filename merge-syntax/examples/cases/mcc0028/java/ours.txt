@@ -1,0 +1,1 @@
+class A { void bar(String newname) { System.out.println(newname); } }

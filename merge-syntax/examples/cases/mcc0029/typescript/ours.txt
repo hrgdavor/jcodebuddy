@@ -1,0 +1,4 @@
+function uploadForClientTests() {
+  let status = 0;
+  return status;
+}

@@ -1,0 +1,3 @@
+fn upload_for_client_tests() void {
+  var status: i32 = 0;
+}

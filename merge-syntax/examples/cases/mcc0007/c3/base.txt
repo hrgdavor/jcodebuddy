@@ -1,0 +1,4 @@
+module demo;
+fn int canPing() {
+  return 1;
+}
