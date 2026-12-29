@@ -1,6 +1,15 @@
 export { parseDocument } from './parser.js'
 export { resolveMerge, enclosingUnit } from './resolve.js'
 export {
+  DEFAULT_CONFIG,
+  VERDICT_ORDER,
+  applyVerdictConfig,
+  configFor,
+  normalizeConfig,
+  strategyEnabled,
+  strategyOptions,
+} from './config.js'
+export {
   planFileIdentities,
   acceptIdentitySuggestion,
   resolveIdentityMerge,

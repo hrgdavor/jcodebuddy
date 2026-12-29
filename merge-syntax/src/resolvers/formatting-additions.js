@@ -310,9 +310,11 @@ function resolveNewImplementsClause({ base, ours, theirs, ourRun, theirRun, boun
  * Only pure token insertions are accepted: every base token remains, in order, and each side's
  * single inserted run must be exactly one whole declaration unit. Different keys compose in
  * branch 1-then-branch 2 order; a same-kind/same-name addition is a REVIEW. New declarations are
- * styled from an existing same-token-shape declaration in branch 1.
+ * styled from an existing same-token-shape declaration in branch 1. The compose order is a
+ * configuration choice (config.js `options.order`): 'ours-first' (default) or 'theirs-first'. The
+ * `implements`-clause union (NEW_CONTAINER_UNION) inside this rule keeps the fixed branch 1 order.
  */
-export function resolveAdditiveDeclarations({ base, ours, theirs }) {
+export function resolveAdditiveDeclarations({ base, ours, theirs }, options = {}) {
   const oursMapping = mapInsertedTokens(base.tokens, ours.tokens)
   const theirsMapping = mapInsertedTokens(base.tokens, theirs.tokens)
   if (!oursMapping || !theirsMapping) return null
@@ -347,50 +349,69 @@ export function resolveAdditiveDeclarations({ base, ours, theirs }) {
     }
   }
 
-  const templates = ours.units
-    .filter((unit) => unit.kind === theirAdded.unit.kind)
-    .map((unit) => ({ unit, tokens: memberTokens(ours, unit) }))
-    .filter(({ tokens }) => sameTokenTypes(tokens, theirAdded.tokens))
-  const anchor = oursBoundary > 0 ? ours.tokens[oursBoundary - 1].startIndex : 0
+  // The compose order is a configuration choice (config.js `options.order`): the anchor side's
+  // declaration stays in its branch's layout and the other side's declaration is spliced in after
+  // it, styled from an anchor-side template of the same shape. The default anchor is branch 1.
+  const theirsFirst = (options?.order ?? 'ours-first') === 'theirs-first'
+  const anchorDoc = theirsFirst ? theirs : ours
+  const anchorMapping = theirsFirst ? theirsMapping : oursMapping
+  const anchorAdded = theirsFirst ? theirAdded : ourAdded
+  const anchorBoundary = theirsFirst ? theirsBoundary : oursBoundary
+  const snippetDoc = theirsFirst ? ours : theirs
+  const snippetAdded = theirsFirst ? ourAdded : theirAdded
+  const anchorKey = theirsFirst ? theirKey : ourKey
+  const snippetKey = theirsFirst ? ourKey : theirKey
+  const anchorLabel = theirsFirst ? 'branch 2' : 'branch 1'
+  const snippetLabel = theirsFirst ? 'branch 1' : 'branch 2'
+  const orderPhrase = theirsFirst ? 'branch 2-then-branch 1' : 'branch 1-then-branch 2'
+  const templates = anchorDoc.units
+    .filter((unit) => unit.kind === snippetAdded.unit.kind)
+    .map((unit) => ({ unit, tokens: memberTokens(anchorDoc, unit) }))
+    .filter(({ tokens }) => sameTokenTypes(tokens, snippetAdded.tokens))
+  const anchor = anchorBoundary > 0 ? anchorDoc.tokens[anchorBoundary - 1].startIndex : 0
   const template = templates.sort((left, right) =>
     Math.abs(left.unit.startIndex - anchor) - Math.abs(right.unit.startIndex - anchor))[0]
-  const attributeFallback = !template && theirAdded.unit.kind === 'attribute'
+  const attributeFallback = !template && snippetAdded.unit.kind === 'attribute'
   if (!template && !attributeFallback) return null
   const indent = template
-    ? lineIndentAt(ours.text, template.unit.startIndex)
-    : lineIndentAt(ours.text, anchor)
+    ? lineIndentAt(anchorDoc.text, template.unit.startIndex)
+    : lineIndentAt(anchorDoc.text, anchor)
   const snippet = template
-    ? styleAddedUnit(ours, template.tokens, theirAdded.tokens)
-    : styleFromOwnText(theirs, theirAdded.tokens)
-  const nextMatched = oursMapping.findIndex((baseIndex) => baseIndex >= oursBoundary)
-  const gapIndex = nextMatched >= 0 ? nextMatched : ours.tokens.length
-  const newGap = insertIntoGap(formattingGaps(ours)[gapIndex], snippet, indent)
+    ? styleAddedUnit(anchorDoc, template.tokens, snippetAdded.tokens)
+    : styleFromOwnText(snippetDoc, snippetAdded.tokens)
+  const nextMatched = anchorMapping.findIndex((baseIndex) => baseIndex >= anchorBoundary)
+  const gapIndex = nextMatched >= 0 ? nextMatched : anchorDoc.tokens.length
+  const newGap = insertIntoGap(formattingGaps(anchorDoc)[gapIndex], snippet, indent)
   if (newGap === null) return null
-  const text = rebuild(ours, gapIndex, newGap)
+  const text = rebuild(anchorDoc, gapIndex, newGap)
   if (text === null) return null
 
+  const anchorTokens = anchorAdded.tokens.map(({ token }) => token.text)
+  const snippetTokens = snippetAdded.tokens.map(({ token }) => token.text)
   const expectedTokens = []
   for (let boundary = 0; boundary <= base.tokens.length; boundary++) {
-    if (boundary === oursBoundary) expectedTokens.push(...ourRunTokens(ours, ourRun))
-    if (boundary === theirsBoundary) expectedTokens.push(...theirAdded.tokens.map(({ token }) => token.text))
+    if (boundary === anchorBoundary) expectedTokens.push(...anchorTokens, ...snippetTokens)
     if (boundary < base.tokens.length) expectedTokens.push(base.tokens[boundary].text)
   }
   return {
     result: result('SUGGESTION', 'ADDITIVE_DECLARATIONS',
       `Both branches add a distinct ${ourAdded.unit.kind} declaration at the same anchor. `
-        + `Kept ${ourKey} from branch 1 and ${theirKey} from branch 2, in branch 1-then-branch 2 order, `
+        + `Kept ${anchorKey} from ${anchorLabel} and ${snippetKey} from ${snippetLabel}, `
+        + `in ${orderPhrase} order, `
         + (template
-          ? 'using a same-shape branch 1 declaration as the style template. '
-          : 'keeping branch 2\'s attribute-and-docstring layout because branch 1 has no same-shape attribute template. ')
+          ? `using a same-shape ${anchorLabel} declaration as the style template. `
+          : `keeping ${snippetLabel}'s attribute-and-docstring layout because ${anchorLabel} has no same-shape attribute template. `)
         + 'The candidate is a '
         + 'suggestion because member order can be semantically significant.',
       [
         'all base tokens remain in order in both branches',
         `branch 1 adds ${ourKey}`,
         `branch 2 adds ${theirKey}`,
-        'candidate order is branch 1 additions then branch 2 additions',
-        `insertion boundary after ${oursBoundary} base tokens`,
-        ...(attributeFallback ? ['branch 2 attribute-and-docstring layout kept; no matching template in branch 1'] : []),
+        `candidate order is ${orderPhrase} additions`,
+        `insertion boundary after ${anchorBoundary} base tokens`,
+        ...(attributeFallback
+          ? [`${snippetLabel} attribute-and-docstring layout kept; no matching template in ${anchorLabel}`]
+          : []),
       ],
       { text }),
     expectedTokens,
@@ -851,9 +872,10 @@ function statementInsertionClaim(base, inserting, untouched) {
  * 1's statements first, then branch 2's, spliced into branch 1's layout at that spot. The verdict
  * is a SUGGESTION, not an AUTO, because the order of two same-spot additions is a choice a
  * compiler-free rule cannot prove harmless - the same honesty ADDITIVE_DECLARATIONS and
- * NEW_CONTAINER_UNION apply to an order-bearing union.
+ * NEW_CONTAINER_UNION apply to an order-bearing union. The order is a configuration choice
+ * (config.js `options.order`): 'ours-first' (the default, branch 1 then branch 2) or 'theirs-first'.
  */
-export function resolveStatementUnion({ base, ours, theirs }) {
+export function resolveStatementUnion({ base, ours, theirs }, options = {}) {
   const oursMap = mapInsertedTokens(base.tokens, ours.tokens)
   const theirsMap = mapInsertedTokens(base.tokens, theirs.tokens)
   if (!oursMap || !theirsMap) return null
@@ -900,38 +922,52 @@ export function resolveStatementUnion({ base, ours, theirs }) {
   const owner = executableOwner(ours, oursMatched)
   if (!owner || !executableOwner(theirs, theirsMatched)) return null
 
-  const indent = lineIndentAt(ours.text, oursMatched.statements[0].startIndex)
-  const theirSnippet = styleFromOwnText(theirs, theirsMatched.tokens)
-  const gaps = formattingGaps(ours)
+  // The union order is a configuration choice (config.js `options.order`): branch 1's statements
+  // first by default, or branch 2's first. The layout is the anchor side's text; the other side's
+  // statements are spliced in after the anchor run, styled from their own branch.
+  const theirsFirst = (options?.order ?? 'ours-first') === 'theirs-first'
+  const anchorDoc = theirsFirst ? theirs : ours
+  const anchorMatched = theirsFirst ? theirsMatched : oursMatched
+  const anchorRunEnd = theirsFirst ? theirRunEnd : ourRunEnd
+  const snippetDoc = theirsFirst ? ours : theirs
+  const snippetMatched = theirsFirst ? oursMatched : theirsMatched
+  const indent = lineIndentAt(anchorDoc.text, anchorMatched.statements[0].startIndex)
+  const snippet = styleFromOwnText(snippetDoc, snippetMatched.tokens)
+  const gaps = formattingGaps(anchorDoc)
   if (!gaps) return null
-  const newGap = insertIntoGap(gaps[ourRunEnd], theirSnippet, indent)
+  const newGap = insertIntoGap(gaps[anchorRunEnd], snippet, indent)
   if (newGap === null) return null
-  const text = rebuild(ours, ourRunEnd, newGap)
+  const text = rebuild(anchorDoc, anchorRunEnd, newGap)
   if (text === null) return null
 
   const ourRunTexts = ours.tokens.slice(ourRunStart, ourRunEnd).map((token) => token.text)
   const theirRunTexts = theirs.tokens.slice(theirRunStart, theirRunEnd).map((token) => token.text)
+  const firstRunTexts = theirsFirst ? theirRunTexts : ourRunTexts
+  const secondRunTexts = theirsFirst ? ourRunTexts : theirRunTexts
   const expectedTokens = []
   for (let index = 0; index <= base.tokens.length; index++) {
-    if (index === boundary) expectedTokens.push(...ourRunTexts, ...theirRunTexts)
+    if (index === boundary) expectedTokens.push(...firstRunTexts, ...secondRunTexts)
     if (index < base.tokens.length) expectedTokens.push(base.tokens[index].text)
   }
   const ourKinds = oursMatched.statements.map((statement) => statement.type).join(', ')
   const theirKinds = theirsMatched.statements.map((statement) => statement.type).join(', ')
+  const orderLabel = theirsFirst ? 'theirs-first' : 'ours-first'
+  const orderPhrase = theirsFirst
+    ? 'keeps branch 2\'s statements then branch 1\'s at that spot'
+    : 'keeps branch 1\'s statements then branch 2\'s at that spot'
   return {
     result: result('SUGGESTION', 'STATEMENT_UNION',
       `Both branches inserted complete statement(s) at the same spot inside the ${owner.kind} body: `
         + `branch 1 added ${oursMatched.statements.length} (${ourKinds}) and branch 2 added `
         + `${theirsMatched.statements.length} (${theirKinds}). Classic git flags this add/add as a `
-        + 'both-sides change and stops with markers. The union keeps branch 1\'s statements then '
-        + 'branch 2\'s at that spot; the candidate is a suggestion because the order of two '
-        + 'same-spot additions can carry meaning.',
+        + `both-sides change and stops with markers. The union ${orderPhrase}; the candidate is a `
+        + 'suggestion because the order of two same-spot additions can carry meaning.',
       [
         'all base tokens remain in order in both branches (pure insertion, no removal or replacement)',
         `branch 1 inserts ${oursMatched.statements.length} complete statement(s) inside a ${owner.kind} body`,
         `branch 2 inserts ${theirsMatched.statements.length} complete statement(s) inside the same body`,
         `both insertions land at base boundary ${boundary}, the add/add spot git cannot merge`,
-        'union order is branch 1 statements then branch 2 statements',
+        `union order is ${orderLabel} (config option order)`,
       ],
       { text }),
     expectedTokens,

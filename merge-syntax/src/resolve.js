@@ -17,6 +17,12 @@ import { resolveImports } from './resolvers/imports.js'
 import { resolveKeyedEntries } from './resolvers/keyed.js'
 import { resolveGrammarFields } from './resolvers/fields.js'
 import { resolveEnumConstants } from './resolvers/enum-constants.js'
+import {
+  applyVerdictConfig,
+  normalizeConfig,
+  strategyEnabled,
+  strategyOptions,
+} from './config.js'
 
 const COMPILER_FREE_SCOPE_NOTE = ' NO_COMPILER_FREE_RULE is scoped to this compiler-free engine: '
   + 'it does not mean no solver exists. The Java add-on module (merge-syntax/java) has '
@@ -88,7 +94,11 @@ async function verifyCandidate(context, claims, text) {
  *
  * @returns a plain result object; `text` is present only for an AUTO or SUGGESTION candidate.
  */
-export async function resolveMerge({ language, base, ours, theirs }) {
+async function resolveMergeCore({ language, base, ours, theirs, config, scenario, mcc }) {
+  const cfg = normalizeConfig(config)
+  const scope = { mcc, scenario }
+  const ruleEnabled = (strategy) => strategyEnabled(cfg, scope, strategy)
+  const ruleOptions = (strategy) => strategyOptions(cfg, scope, strategy)
   const adapter = adapterFor(language)
   let documents
   try {
@@ -112,7 +122,7 @@ export async function resolveMerge({ language, base, ours, theirs }) {
   }
 
   const context = { language, adapter, ...documents }
-  const formatting = resolveFormatting(context)
+  const formatting = ruleEnabled('FORMATTING_EQUIVALENT') ? resolveFormatting(context) : null
   if (formatting) {
     if (formatting.kind === 'AUTO' && typeof formatting.text === 'string') {
       const diagnostics = await verifyCandidate(
@@ -136,7 +146,8 @@ export async function resolveMerge({ language, base, ours, theirs }) {
     return { language, ...formatting }
   }
 
-  const addition = resolveFormattingPreservingAddition(context)
+  const addition = ruleEnabled('FORMATTING_PRESERVING_ADDITION')
+    ? resolveFormattingPreservingAddition(context) : null
   if (addition) {
     const parsed = await parseDocument(language, addition.text)
     const diagnostics = []
@@ -164,7 +175,8 @@ export async function resolveMerge({ language, base, ours, theirs }) {
     return { language, ...addition }
   }
 
-  const incoming = resolveIncomingOnFormattingOnly(context)
+  const incoming = ruleEnabled('INCOMING_ON_FORMATTING_ONLY')
+    ? resolveIncomingOnFormattingOnly(context) : null
   if (incoming) return { language, ...incoming }
 
   // Enum constants: one enum's constant list, the branches adding distinct bare constants. This
@@ -172,7 +184,7 @@ export async function resolveMerge({ language, base, ours, theirs }) {
   // a clean union here, while ADDITIVE_DECLARATIONS would call it a review; and the comma that
   // introduces an added constant is not a whole declaration unit, so additive declines these
   // shapes anyway — this is the rule that claims them.
-  const enums = resolveEnumConstants(context)
+  const enums = ruleEnabled('ENUM_CONSTANT_UNION') ? resolveEnumConstants(context) : null
   if (enums) {
     if (!['AUTO', 'SUGGESTION'].includes(enums.result.kind) || enums.expectedTokens === null) {
       return { language, ...enums.result }
@@ -197,7 +209,8 @@ export async function resolveMerge({ language, base, ours, theirs }) {
     return { language, ...enums.result }
   }
 
-  const additive = resolveAdditiveDeclarations(context)
+  const additive = ruleEnabled('ADDITIVE_DECLARATIONS')
+    ? resolveAdditiveDeclarations(context, ruleOptions('ADDITIVE_DECLARATIONS')) : null
   if (additive) {
     if (!['AUTO', 'SUGGESTION'].includes(additive.result.kind) || additive.expectedTokens === null) {
       return { language, ...additive.result }
@@ -225,7 +238,7 @@ export async function resolveMerge({ language, base, ours, theirs }) {
     return { language, ...additive.result }
   }
 
-  const oneSided = resolveOneSidedInsertion(context)
+  const oneSided = ruleEnabled('ONE_SIDED_INSERTION') ? resolveOneSidedInsertion(context) : null
   if (oneSided) {
     if (oneSided.expectedTokens === null) {
       return { language, ...oneSided.result }
@@ -253,7 +266,8 @@ export async function resolveMerge({ language, base, ours, theirs }) {
     return { language, ...oneSided.result }
   }
 
-  const insertionUnion = resolveInsertionUnion(context)
+  const insertionUnion = ruleEnabled('DISJOINT_INSERTION_UNION')
+    ? resolveInsertionUnion(context) : null
   if (insertionUnion) {
     if (insertionUnion.expectedTokens === null) {
       return { language, ...insertionUnion.result }
@@ -281,7 +295,8 @@ export async function resolveMerge({ language, base, ours, theirs }) {
     return { language, ...insertionUnion.result }
   }
 
-  const statement = resolveStatementInsertion(context)
+  const statement = ruleEnabled('STATEMENT_INSERTION')
+    ? resolveStatementInsertion(context) : null
   if (statement) {
     if (statement.expectedTokens === null) {
       return { language, ...statement.result }
@@ -309,7 +324,8 @@ export async function resolveMerge({ language, base, ours, theirs }) {
     return { language, ...statement.result }
   }
 
-  const statementUnion = resolveStatementUnion(context)
+  const statementUnion = ruleEnabled('STATEMENT_UNION')
+    ? resolveStatementUnion(context, ruleOptions('STATEMENT_UNION')) : null
   if (statementUnion) {
     if (statementUnion.expectedTokens === null) {
       return { language, ...statementUnion.result }
@@ -337,7 +353,7 @@ export async function resolveMerge({ language, base, ours, theirs }) {
     return { language, ...statementUnion.result }
   }
 
-  const keyed = resolveKeyedEntries(context)
+  const keyed = ruleEnabled('KEYED_ENTRY_MERGE') ? resolveKeyedEntries(context) : null
   if (keyed) {
     if (!['AUTO', 'SUGGESTION'].includes(keyed.result.kind) || keyed.expectedTokens === null) {
       return { language, ...keyed.result }
@@ -365,7 +381,7 @@ export async function resolveMerge({ language, base, ours, theirs }) {
     return { language, ...keyed.result }
   }
 
-  const fields = resolveGrammarFields(context)
+  const fields = ruleEnabled('GRAMMAR_FIELD_MERGE') ? resolveGrammarFields(context) : null
   if (fields) {
     if (!['AUTO', 'SUGGESTION'].includes(fields.result.kind) || fields.expectedTokens === null) {
       return { language, ...fields.result }
@@ -411,8 +427,8 @@ export async function resolveMerge({ language, base, ours, theirs }) {
   }
 
   const claims = [
-    resolveDocumentation(context),
-    resolveImports(context),
+    ruleEnabled('DOCUMENTATION_ATTACHMENT') ? resolveDocumentation(context) : null,
+    ruleEnabled('IMPORT_SET_RECONCILIATION') ? resolveImports(context) : null,
   ].filter(Boolean)
   if (!claims.length) {
     return {
@@ -486,6 +502,22 @@ export async function resolveMerge({ language, base, ours, theirs }) {
     evidence: claims.flatMap((claim) => claim.evidence),
     diagnostics: [],
   }
+}
+
+/**
+ * Compiler-free three-way resolution, with optional per-merge configuration.
+ *
+ * `config` is a registry from src/config.js (defaults/strategies/scenarios/mcc levels); `mcc` or
+ * `scenario` optionally scopes it to one merge scenario. A disabled strategy is skipped and the
+ * merge falls through to the next rule; a configured verdict relabels the result without
+ * recomputing the merge. Without `config` the behaviour is exactly the engine default.
+ *
+ * @param {object} options `{ language, base, ours, theirs, config?, scenario?, mcc? }`
+ * @returns a plain result object; `text` is present only for an AUTO or SUGGESTION candidate.
+ */
+export async function resolveMerge({ language, base, ours, theirs, config, scenario, mcc }) {
+  const result = await resolveMergeCore({ language, base, ours, theirs, config, scenario, mcc })
+  return applyVerdictConfig(normalizeConfig(config), { mcc, scenario }, result)
 }
 
 /** The narrowest declaration unit containing a string offset (UTF-16 code units). */

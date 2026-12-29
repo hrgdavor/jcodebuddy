@@ -2,9 +2,14 @@
 /**
  * The example catalog's reference codes (examples/cases.js): one mccNNNN per merge SCENARIO,
  * shared by every language variant of that merge, so a search for the code finds the whole
- * merge at once. The mapping below is FROZEN: codes are references people search by, and an
- * edit that renumbers a scenario fails here instead of silently breaking those references.
- * Adding a scenario at the end of the catalog takes the next code and must add its row here.
+ * merge at once.
+ *
+ * mcc codes are STABLE, APPEND-ONLY references. A new scenario takes the next code and adds its
+ * row below; an existing code is never renumbered, reused, or removed. People search by these
+ * codes and the per-mcc configuration in src/config.js keys by them, so a changed code would
+ * silently repoint a reference. The mapping below is FROZEN to that rule: an edit that changes an
+ * existing code fails here. The one renumber (the 2026-12-29 consolidation) was an early-phase
+ * exception taken for a cleaner catalog and is not a precedent to repeat.
  *
  * Run from `merge-syntax`: `bun test`.
  */
@@ -20,8 +25,9 @@ import { EXAMPLES, mergeScenarioKey } from '../examples/cases.js'
  *  removed - formatting-overlap (the same "both branches reformat the same region" merge as
  *  formatting) and documentation-python-attributes (the same "both branches attach docs to one
  *  unit" merge as documentation, in Python, whose languages already include it). Every later
- *  scenario shifted down to keep the codes sequential, so this map is renumbered; the scenario
- *  NAMES are stable identities, the codes are their position. */
+ *  scenario shifted down to keep the codes sequential, so this map was renumbered. That renumber
+ *  was the one early-phase exception; from here the map is APPEND-ONLY - a new scenario takes the
+ *  next code and adds a row, and no existing code ever changes. */
 const FROZEN = {
   formatting: 'mcc0001',
   'formatting-disjoint': 'mcc0002',

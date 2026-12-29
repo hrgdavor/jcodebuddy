@@ -209,6 +209,34 @@ result.evidence         // facts the answer relied on
 result.diagnostics      // parse or verification failures
 ```
 
+### Per-merge configuration
+
+`resolveMerge` also accepts an optional `config` registry plus an optional `mcc` or
+`scenario` scope, so one merge scenario can be tuned without touching the rules. A config
+entry sets three knobs — `enabled` (turn a rule off), `options` (its defaults, currently
+the union `order`: `ours-first` or `theirs-first`), and `verdict` (relabel the result) —
+and may be keyed by the stable mcc code, the scenario key, or the resolver strategy name.
+Precedence is `defaults` < `strategies` < `scenarios` < `mcc`.
+
+```js
+const result = await resolveMerge({
+  language: 'java', base, ours, theirs,
+  config: {
+    // branch 2's statements first for this one scenario
+    mcc: { mcc0007: { options: { order: 'theirs-first' } } },
+    // relabel the statement-union verdict everywhere, unless a scenario overrides it
+    strategies: { STATEMENT_UNION: { verdict: 'AUTO' } },
+  },
+  mcc: 'mcc0007',
+})
+```
+
+mcc codes are append-only (pinned by `test/case-codes.test.js`), so an mcc key is durable.
+A disabled rule is skipped and the merge falls through to the next one; a verdict override
+relabels the result without recomputing the merge. The schema, precedence and validation
+live in `src/config.js` (`normalizeConfig`, `configFor`, `strategyEnabled`,
+`strategyOptions`, `applyVerdictConfig`); `test/config.test.js` pins the behaviour.
+
 ### Document units
 
 A unit is a declaration known to its language adapter. Its important fields are:
@@ -351,6 +379,7 @@ src/parser.js          WASM parser loading and plain document extraction
 src/edits.js           non-overlapping range edits
 src/resolvers/         formatting, documentation, imports, shared evidence helpers
 src/resolve.js         ordered resolver pipeline and re-parse verification
+src/config.js          per-mcc configuration: enable/disable, defaults, verdict overrides
 src/java-anchor.js     Java fixture anchor runner
 scripts/java-anchor.js CLI for the anchor gate
 test/                  parser, adapter, resolver and anchor tests

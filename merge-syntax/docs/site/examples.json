@@ -1251,7 +1251,7 @@
           "all base tokens remain in order in both branches",
           "branch 1 adds field:y",
           "branch 2 adds field:z",
-          "candidate order is branch 1 additions then branch 2 additions",
+          "candidate order is branch 1-then-branch 2 additions",
           "insertion boundary after 8 base tokens"
         ],
         "text": "class A {\n  int x = 1;\n  int y = 2;\n  int z = 3;\n}\n",
@@ -1290,7 +1290,7 @@
           "all base tokens remain in order in both branches",
           "branch 1 adds field:y",
           "branch 2 adds field:z",
-          "candidate order is branch 1 additions then branch 2 additions",
+          "candidate order is branch 1-then-branch 2 additions",
           "insertion boundary after 7 base tokens"
         ],
         "text": "class A {\n  x = 1;\n  y = 2;\n  z = 3;\n}\n",
@@ -1329,7 +1329,7 @@
           "all base tokens remain in order in both branches",
           "branch 1 adds field:y",
           "branch 2 adds field:z",
-          "candidate order is branch 1 additions then branch 2 additions",
+          "candidate order is branch 1-then-branch 2 additions",
           "insertion boundary after 7 base tokens"
         ],
         "text": "class A {\n  x = 1;\n  y = 2;\n  z = 3;\n}\n",
@@ -1368,7 +1368,7 @@
           "all base tokens remain in order in both branches",
           "branch 1 adds function:g",
           "branch 2 adds function:h",
-          "candidate order is branch 1 additions then branch 2 additions",
+          "candidate order is branch 1-then-branch 2 additions",
           "insertion boundary after 11 base tokens"
         ],
         "text": "class A:\n    def f(self):\n        return 1\n    def g(self):\n        return 2\n    def h(self):\n        return 3\n",
@@ -1407,7 +1407,7 @@
           "all base tokens remain in order in both branches",
           "branch 1 adds field:y",
           "branch 2 adds field:z",
-          "candidate order is branch 1 additions then branch 2 additions",
+          "candidate order is branch 1-then-branch 2 additions",
           "insertion boundary after 8 base tokens"
         ],
         "text": "class A {\n  int x = 1;\n  int y = 2;\n  int z = 3;\n}\n",
@@ -1446,7 +1446,7 @@
           "all base tokens remain in order in both branches",
           "branch 1 adds function:extra",
           "branch 2 adds function:helper",
-          "candidate order is branch 1 additions then branch 2 additions",
+          "candidate order is branch 1-then-branch 2 additions",
           "insertion boundary after 15 base tokens"
         ],
         "text": "module demo;\nfn void main() {\n  int x = 1;\n}\nfn void extra() {\n  int y = 2;\n}\nfn void helper() {\n  int z = 3;\n}\n",
@@ -1485,7 +1485,7 @@
           "all base tokens remain in order in both branches",
           "branch 1 adds field:y",
           "branch 2 adds field:z",
-          "candidate order is branch 1 additions then branch 2 additions",
+          "candidate order is branch 1-then-branch 2 additions",
           "insertion boundary after 9 base tokens"
         ],
         "text": "const Foo = struct {\n  x: i32,\n  y: i32,\n  z: i32,\n};\n",
@@ -1524,7 +1524,7 @@
           "all base tokens remain in order in both branches",
           "branch 1 adds field:y",
           "branch 2 adds field:z",
-          "candidate order is branch 1 additions then branch 2 additions",
+          "candidate order is branch 1-then-branch 2 additions",
           "insertion boundary after 8 base tokens"
         ],
         "text": "class A {\n  int x = 1;\n  int y = 2;\n  int z = 3;\n}\n",
@@ -1876,7 +1876,7 @@
           "branch 1 inserts 1 complete statement(s) inside a method body",
           "branch 2 inserts 1 complete statement(s) inside the same body",
           "both insertions land at base boundary 13, the add/add spot git cannot merge",
-          "union order is branch 1 statements then branch 2 statements"
+          "union order is ours-first (config option order)"
         ],
         "text": "class A {\n  void m() {\n    int x = 1;\n    x = x + 1;\n    x = x + 2;\n  }\n}\n",
         "edits": [],
@@ -1915,7 +1915,7 @@
           "branch 1 inserts 1 complete statement(s) inside a method body",
           "branch 2 inserts 1 complete statement(s) inside the same body",
           "both insertions land at base boundary 13, the add/add spot git cannot merge",
-          "union order is branch 1 statements then branch 2 statements"
+          "union order is ours-first (config option order)"
         ],
         "text": "class A {\n  void m() {\n    int x = 1;\n    x = x + 1;\n    x = x + 2;\n  }\n}\n",
         "edits": [],
@@ -1954,7 +1954,7 @@
           "branch 1 inserts 1 complete statement(s) inside a method body",
           "branch 2 inserts 1 complete statement(s) inside the same body",
           "both insertions land at base boundary 12, the add/add spot git cannot merge",
-          "union order is branch 1 statements then branch 2 statements"
+          "union order is ours-first (config option order)"
         ],
         "text": "class A {\n  m() {\n    let x = 1;\n    x = x + 1;\n    x = x + 2;\n  }\n}\n",
         "edits": [],
@@ -1993,7 +1993,7 @@
           "branch 1 inserts 1 complete statement(s) inside a method body",
           "branch 2 inserts 1 complete statement(s) inside the same body",
           "both insertions land at base boundary 14, the add/add spot git cannot merge",
-          "union order is branch 1 statements then branch 2 statements"
+          "union order is ours-first (config option order)"
         ],
         "text": "class A {\n  m(): number {\n    let x = 1;\n    x = x + 1;\n    x = x + 2;\n    return x;\n  }\n}\n",
         "edits": [],
@@ -2032,7 +2032,7 @@
           "branch 1 inserts 1 complete statement(s) inside a function body",
           "branch 2 inserts 1 complete statement(s) inside the same body",
           "both insertions land at base boundary 12, the add/add spot git cannot merge",
-          "union order is branch 1 statements then branch 2 statements"
+          "union order is ours-first (config option order)"
         ],
         "text": "class A:\n    def m(self):\n        x = 1\n        x = x + 1\n        x = x + 2\n",
         "edits": [],
@@ -2071,7 +2071,7 @@
           "branch 1 inserts 1 complete statement(s) inside a method body",
           "branch 2 inserts 1 complete statement(s) inside the same body",
           "both insertions land at base boundary 13, the add/add spot git cannot merge",
-          "union order is branch 1 statements then branch 2 statements"
+          "union order is ours-first (config option order)"
         ],
         "text": "class A {\n  void M() {\n    int x = 1;\n    x = x + 1;\n    x = x + 2;\n  }\n}\n",
         "edits": [],
@@ -2110,7 +2110,7 @@
           "branch 1 inserts 1 complete statement(s) inside a function body",
           "branch 2 inserts 1 complete statement(s) inside the same body",
           "both insertions land at base boundary 14, the add/add spot git cannot merge",
-          "union order is branch 1 statements then branch 2 statements"
+          "union order is ours-first (config option order)"
         ],
         "text": "module demo;\nfn void m() {\n  int x = 1;\n  x = x + 1;\n  x = x + 2;\n}\n",
         "edits": [],
@@ -2149,7 +2149,7 @@
           "branch 1 inserts 1 complete statement(s) inside a function body",
           "branch 2 inserts 1 complete statement(s) inside the same body",
           "both insertions land at base boundary 22, the add/add spot git cannot merge",
-          "union order is branch 1 statements then branch 2 statements"
+          "union order is ours-first (config option order)"
         ],
         "text": "const A = struct {\n    pub fn m(self: A) void {\n        const x: i32 = 1;\n        const y: i32 = x + 1;\n        const z: i32 = x + 2;\n    }\n};\n",
         "edits": [],
@@ -3110,7 +3110,7 @@
           "all base tokens remain in order in both branches",
           "branch 1 adds attribute:bar",
           "branch 2 adds attribute:baz",
-          "candidate order is branch 1 additions then branch 2 additions",
+          "candidate order is branch 1-then-branch 2 additions",
           "insertion boundary after 11 base tokens",
           "branch 2 attribute-and-docstring layout kept; no matching template in branch 1"
         ],
