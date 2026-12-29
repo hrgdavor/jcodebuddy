@@ -1215,22 +1215,18 @@ ${sections}
   <div class="explanation-grid intro-cols">
     <div class="explanation-col">
       <p class="col-label">Why this exists</p>
-      <p class="intro-col-text">This tool started out of frustration. Adding imports on both sides of a merge made git
-      conflict, even though the Java answer is trivial: just use both imports, and when both sides
-      added the same import, keep it once. Classic git merges simple text, line by line, and stops
-      at the first disagreement; going beyond git merge and simple text, this resolver reads the
-      syntax tree, so changes that do not actually touch each other compose instead of colliding.</p>
+      <p class="intro-col-text">Born from a dumb conflict: two branches add imports, Git stops. 
+      The fix is obvious — take both. That was just the first case. 
+      This tool now resolves many such non-conflicts — added methods, fields, annotations, reordered code, and more. 
+      Git merges text. This merges syntax.</p>
     </div>
     <div class="explanation-col">
       <p class="col-label">Where the effort goes</p>
-      <p class="intro-col-text">The main effort pushes structural resolution to its limit, using only the syntax
-      parser: no compiler and no type model, just the tree of the code. Only after that limit is
-      reached does the work step further and consult a compiler too, and that step exists today
-      for Java alone, in the compiler-backed add-on module.</p>
-      <p class="intro-col-text">AI assistance for the resolution is only last resort, as goal is to expand number
-      of cases where git merge fails, but this tool resolves or helps resolve. AI can be used to produce synthetic 
-      script-resolvable conflicts based on real code from this tool itself if example is seen as solvable but not 
-      handled yet, so such shared example can serve testing and discussion without giving out private code.</p>
+      <p class="intro-col-text">First, squeeze everything out of the syntax tree alone. No compiler, no types. 
+      Compiler-backed resolution comes second, and for now it's Java-only..</p>
+      <p class="intro-col-text">We don't want to rely on AI to resolve conflicts. 
+      We want the tool itself to resolve more of them. AI is useful for turning a real, 
+      private conflict into a synthetic public test case based real code.</p>
     </div>
   </div>
   ${hero}

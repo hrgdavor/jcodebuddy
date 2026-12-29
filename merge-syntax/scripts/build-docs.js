@@ -65,8 +65,32 @@ async function removeBuildExtras(dir) {
  * / >>>` markers and the exit code (the conflict count). Computed at build time so the contrast
  * with the resolver is MEASURED, never hand-written. A machine without git degrades to null and
  * the card simply shows the resolver's result.
+ *
+ * The run is memoized: git's three-way merge is a deterministic function of the three input
+ * texts, and each run costs a process spawn (measured ~27ms on Windows, ~6s across the catalog).
+ * The cache is keyed by WyHash64 (the repo's one content hash) over the exact input bytes git
+ * consumes, so a rebuild that leaves an example's fixtures untouched skips its git run. The key
+ * uses raw bytes rather than EOL-normalized ones on purpose: this is a per-machine exact-byte
+ * memo of git's behavior, and git's output depends on the exact bytes, so normalizing would risk
+ * a stale hit if a fixture's line endings flipped. A changed input changes the key, so a stale
+ * merge can never be served. The cache lives in .tmp (never committed) and is pruned to the keys
+ * this build touched.
  */
+const gitCachePath = join(root, '.tmp', 'git-merge-cache.json')
+const gitCacheUsed = new Set()
+let gitCache = {}
+try { gitCache = JSON.parse(await readFile(gitCachePath, 'utf8')) } catch { gitCache = {} }
+
+function gitCacheKey(base, ours, theirs) {
+  const bytes = new TextEncoder().encode(JSON.stringify([base, ours, theirs]))
+  return Bun.hash.wyhash(bytes, 0n).toString(16).padStart(16, '0')
+}
+
 async function gitMergeOutput(example) {
+  const key = gitCacheKey(example.base, example.ours, example.theirs)
+  gitCacheUsed.add(key)
+  const cached = gitCache[key]
+  if (cached) return cached
   const dir = join(root, '.tmp', 'git-merge', example.id)
   try {
     await mkdir(dir, { recursive: true })
@@ -78,12 +102,14 @@ async function gitMergeOutput(example) {
       '-L', 'ours (branch 1)', '-L', 'base', '-L', 'theirs (branch 2)',
       join(dir, 'ours'), join(dir, 'base'), join(dir, 'theirs'),
     ], { stdio: ['ignore', 'pipe', 'pipe'] })
-    return {
+    const result = {
       text: run.stdout.toString(),
       exitCode: run.exitCode,
       conflicted: run.exitCode > 0,
       conflicts: run.exitCode > 0 ? run.exitCode : 0,
     }
+    gitCache[key] = result
+    return result
   } catch {
     return null
   } finally {
@@ -190,6 +216,15 @@ for (const example of EXAMPLES) {
   variantsByCode.get(example.code).push(augmented)
   renderExamples.push(augmented)
 }
+
+// Persist the git-merge cache, pruned to the keys this build touched so a removed example's entry
+// does not linger. .tmp is gitignored and survives clean; a cold or missing cache simply re-runs
+// every git merge once, so this file is pure acceleration and never a correctness input.
+await mkdir(join(root, '.tmp'), { recursive: true })
+const prunedGitCache = Object.fromEntries(
+  Object.entries(gitCache).filter(([key]) => gitCacheUsed.has(key)))
+await writeFile(gitCachePath, `${JSON.stringify(prunedGitCache)}\n`, 'utf8')
+
 const missingCompanions = []
 for (const [code, entries] of variantsByCode) {
   const anyConflict = entries.some((entry) => entry.gitMerge.conflicted)

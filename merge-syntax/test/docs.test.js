@@ -129,25 +129,24 @@ test('the intro page shows a genuine merge where git fails and the resolver fixe
   assert.ok(hero.includes('git stops with markers'), 'with its measured verdict')
   assert.ok(hero.includes(escapeHtml(heroExample.expectedText.trimEnd())),
     'and the live resolver candidate, not a hand-written fix')
-  // The intro's story: the origin (imports conflicting on both sides while the Java answer is
-  // trivial) and the direction (going beyond git merge and simple text to structure analysis).
-  assert.ok(html.includes('started out of frustration'), 'the intro tells why the tool exists')
-  assert.ok(html.includes('use both imports'), 'the trivial Java answer is stated')
+  // The intro's story: the origin (a dumb both-sides import conflict git stops on) and the
+  // direction (going beyond git merge and simple text to structure analysis).
+  assert.ok(html.includes('Born from a dumb conflict'), 'the intro tells why the tool exists')
+  assert.ok(html.includes('Git merges text. This merges syntax.'), 'the intro states the thesis')
   assert.ok(html.includes('Going beyond git merge and simple text'), 'the h1 sets the direction')
-  // The second column under the title states the mission: the main effort pushes structural
-  // resolution to its limit with the syntax parser alone, and only past that limit consults a
-  // compiler, a step that exists today for Java alone.
+  // The second column under the title states the mission: squeeze everything from the syntax tree
+  // first, compiler-backed resolution second (Java-only for now).
   assert.ok(html.includes('Where the effort goes'), 'the intro carries the mission column')
-  assert.ok(html.includes('using only the syntax'), 'the mission is syntax-parser-first')
-  assert.ok(html.includes('for Java alone, in the compiler-backed add-on module'),
-    'the compiler step is stated as Java-only today')
-  // The mission's AI stance: assistance is a last resort (the goal is to expand what the tool
-  // resolves), and AI generates synthetic script-resolvable examples from real code so the shared
-  // test examples read like real conflicts without giving out private code.
-  assert.ok(html.includes('AI assistance for the resolution'),
-    'the mission places AI assistance in the resolution story')
-  assert.ok(html.includes('without giving out private code'),
-    'the mission explains generated examples keep private code out')
+  assert.ok(html.includes('squeeze everything out of the syntax tree alone'),
+    'the mission is syntax-tree-first')
+  assert.ok(html.includes('Compiler-backed resolution comes second'),
+    'the compiler step is stated as second, Java-only for now')
+  // The AI stance: the tool itself should resolve more conflicts; AI only turns a real private
+  // conflict into a synthetic public test case.
+  assert.ok(html.includes("We don't want to rely on AI to resolve conflicts"),
+    'the mission does not want AI-dependent resolution')
+  assert.ok(html.includes('synthetic public test case'),
+    'the mission scopes AI to synthesizing public test cases from private conflicts')
   assert.ok(hero.includes('one of them the same import'), 'the hero lede tells the import story')
   assert.ok(!hero.includes('data-git-mode'), 'no diff-mode buttons inside the hero')
   assert.ok(!hero.includes('data-language'), 'no language-tagged panels inside the hero')
