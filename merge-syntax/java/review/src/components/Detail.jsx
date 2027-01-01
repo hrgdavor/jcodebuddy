@@ -9,7 +9,7 @@ import {
   hunkLines,
 } from '../changes.js'
 import { CLASS_LABELS, classCounts } from '../classes.js'
-import { isActionable } from '../decisions.js'
+import { creditLabel, isActionable } from '../decisions.js'
 import { entryClass } from '../jumpMenu.js'
 import { changeSuffixes } from '../status.js'
 import { hunkEntryFor, jumpEntries } from '../sourcePanes.js'
@@ -205,6 +205,7 @@ function ChangeActionBar({ file, entry }) {
                 {resolution.type}
                 {resolution.kind ? ` · ${resolution.kind}` : ''}
                 {resolution.region ? ` · lines ${resolution.region.startLine}–${resolution.region.endLine}` : ''}
+                {creditLabel(resolution.resolvedBy) ? ` · ${creditLabel(resolution.resolvedBy)}` : ''}
                 {resolution.explanation ? ` — ${resolution.explanation}` : ''}
               </div>
               <div class="note" x-if={resolution.evidence?.length}>

@@ -55,7 +55,10 @@ public final class ConflictResolvers {
             new MemberAddConflictResolver(),
             new ParamAddConflictResolver(),
             new StatementAddConflictResolver(),
-            new OneSideAddConflictResolver()
+            new ArgAddStatementInsertConflictResolver(),
+            new StatementEditSiblingInsertConflictResolver(),
+            new OneSideAddConflictResolver(),
+            new DeleteVsKeepConflictResolver()
         ));
         return sortByPriority(resolvers);
     }

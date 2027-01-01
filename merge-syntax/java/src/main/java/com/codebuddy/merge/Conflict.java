@@ -66,6 +66,19 @@ public final class Conflict {
     private final CountConstant countConstant;
 
     /**
+     * The prepared move this block belongs to, or {@code null} when no move map entry covers it.
+     * Filled by {@link MergeFileTool} at kickoff from {@code .jcodebuddy/merge-prep.json}, the
+     * manifest {@link MovePreparer} wrote before the merge: the same posture as the base-file
+     * evidence and the count constant - a fact discovered about a conflict by a pass that may or
+     * may not run, and {@link DeleteVsKeepConflictResolver} reads it to offer the prepared
+     * resolution instead of leaving the block to a human with no evidence.
+     *
+     * <p>Deliberately outside {@link #equals} and {@link #hashCode}, like those facts: two reviews
+     * of one conflict must compare equal whether the preparation ran or what it found.
+     */
+    private final MovePreparation movePreparation;
+
+    /**
      * What kind of change this conflict is, beside what it is about (plan step 4.12).
      *
      * <p>{@link ConflictType#UNKNOWN_UNSET} is not a shape: the default is {@link ConflictShape#UNKNOWN}, which
@@ -143,6 +156,20 @@ public final class Conflict {
                     TypeContext typeContext, ConflictShape shape,
                     String methodName, ParamAddInfo paramAddInfo, java.util.List<CallSite> callSites,
                     java.util.List<String> baseFileLines, CountConstant countConstant) {
+        this(type, filePath, description, baseCode, branch1Code, branch2Code, region, typeContext,
+            shape, methodName, paramAddInfo, callSites, baseFileLines, countConstant, null);
+    }
+
+    /**
+     * The full constructor, also carrying the prepared move ({@link #movePreparation}) the kickoff
+     * stamped; every constructor but this one leaves it null.
+     */
+    public Conflict(ConflictType type, String filePath, String description,
+                    String baseCode, String branch1Code, String branch2Code, Region region,
+                    TypeContext typeContext, ConflictShape shape,
+                    String methodName, ParamAddInfo paramAddInfo, java.util.List<CallSite> callSites,
+                    java.util.List<String> baseFileLines, CountConstant countConstant,
+                    MovePreparation movePreparation) {
         this.type = Objects.requireNonNull(type, "type");
         this.filePath = filePath == null ? "<unknown>" : filePath;
         this.description = description == null ? "" : description;
@@ -157,6 +184,7 @@ public final class Conflict {
         this.callSites = callSites == null ? java.util.List.of() : java.util.List.copyOf(callSites);
         this.baseFileLines = baseFileLines == null ? null : java.util.List.copyOf(baseFileLines);
         this.countConstant = countConstant;
+        this.movePreparation = movePreparation;
     }
 
     /**
@@ -231,7 +259,7 @@ public final class Conflict {
     public Conflict withShape(ConflictShape newShape) {
         return new Conflict(type, filePath, description, baseCode, branch1Code, branch2Code,
             region, typeContext, newShape, methodName, paramAddInfo, callSites, baseFileLines,
-            countConstant);
+            countConstant, movePreparation);
     }
 
     /**
@@ -240,7 +268,7 @@ public final class Conflict {
     public Conflict withFilePath(String newFilePath) {
         return new Conflict(type, newFilePath, description, baseCode, branch1Code, branch2Code,
             region, typeContext, shape, methodName, paramAddInfo, callSites, baseFileLines,
-            countConstant);
+            countConstant, movePreparation);
     }
 
     /**
@@ -253,7 +281,7 @@ public final class Conflict {
     public Conflict withRegion(Region newRegion) {
         return new Conflict(type, filePath, description, baseCode, branch1Code, branch2Code,
             newRegion, typeContext, shape, methodName, paramAddInfo, callSites, baseFileLines,
-            countConstant);
+            countConstant, movePreparation);
     }
 
     /**
@@ -262,7 +290,7 @@ public final class Conflict {
     public Conflict withTypeContext(TypeContext newTypeContext) {
         return new Conflict(type, filePath, description, baseCode, branch1Code, branch2Code,
             region, newTypeContext, shape, methodName, paramAddInfo, callSites, baseFileLines,
-            countConstant);
+            countConstant, movePreparation);
     }
 
     /**
@@ -274,7 +302,7 @@ public final class Conflict {
                                   java.util.List<CallSite> newCallSites) {
         return new Conflict(type, filePath, description, baseCode, branch1Code, branch2Code,
             region, typeContext, shape, newMethodName, newParamAddInfo, newCallSites, baseFileLines,
-            countConstant);
+            countConstant, movePreparation);
     }
 
     /**
@@ -285,7 +313,7 @@ public final class Conflict {
     public Conflict withBaseEvidence(java.util.List<String> newBaseFileLines) {
         return new Conflict(type, filePath, description, baseCode, branch1Code, branch2Code,
             region, typeContext, shape, methodName, paramAddInfo, callSites, newBaseFileLines,
-            countConstant);
+            countConstant, movePreparation);
     }
 
     /**
@@ -297,6 +325,38 @@ public final class Conflict {
         return new Conflict(type, filePath, description, baseCode, branch1Code, branch2Code,
             region, typeContext, shape, methodName, paramAddInfo, callSites, baseFileLines,
             newCountConstant);
+    }
+
+    /**
+     * Return a copy of this conflict carrying the prepared move the kickoff stamped from
+     * {@code .jcodebuddy/merge-prep.json}. Filled by {@link MergeFileTool} after detection and the
+     * reclassification, before resolution - the same posture as {@link #withBaseEvidence} - so the
+     * resolvers never have to know how the manifest was located.
+     */
+    public Conflict withMovePreparation(MovePreparation newMovePreparation) {
+        return new Conflict(type, filePath, description, baseCode, branch1Code, branch2Code,
+            region, typeContext, shape, methodName, paramAddInfo, callSites, baseFileLines,
+            countConstant, newMovePreparation);
+    }
+
+    /**
+     * Return a copy of this conflict carrying a different type. Used by the run's reclassification
+     * pass (see {@code MergeFileTool#reclassifyRemovals}), which retypes a block once the base
+     * evidence proves a reading the detection-time type could not see: detection never holds the
+     * base file, so a removal it cannot distinguish from an insertion is named the block-local
+     * way and retyped here, where both readings are available.
+     */
+    public Conflict withType(ConflictType newType) {
+        return new Conflict(newType, filePath, description, baseCode, branch1Code, branch2Code,
+            region, typeContext, shape, methodName, paramAddInfo, callSites, baseFileLines,
+            countConstant, movePreparation);
+    }
+
+    /** Return a copy of this conflict carrying a different description. */
+    public Conflict withDescription(String newDescription) {
+        return new Conflict(type, filePath, newDescription, baseCode, branch1Code, branch2Code,
+            region, typeContext, shape, methodName, paramAddInfo, callSites, baseFileLines,
+            countConstant, movePreparation);
     }
 
     /** The enclosing method's name for a PARAM_ADD conflict, or {@code null} when it could not be named. */
@@ -329,6 +389,14 @@ public final class Conflict {
      */
     public CountConstant getCountConstant() {
         return countConstant;
+    }
+
+    /**
+     * The prepared move this block belongs to, or {@code null} when no manifest entry covers it:
+     * the preparation did not run, or its map did not name this content.
+     */
+    public MovePreparation getMovePreparation() {
+        return movePreparation;
     }
 
     /**

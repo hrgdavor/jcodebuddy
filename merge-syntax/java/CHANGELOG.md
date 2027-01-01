@@ -21,6 +21,80 @@
 
 ### Added
 
+- **2027-01-01 - a move map, and a preparation pass that places the other side's change in the moved
+  content.** A human declares the moves up front in `.jcodebuddy/merge-moves.json` at the target
+  repository's root: a member by its **unique name** (parse-verified: methods and fields counted at
+  class-body level, a colliding name fails with the reason, never a guess) or a whole file.
+  `MovePreparer` then reads the three trees git will merge - the merge base computed the way git
+  computes it, through JGit as a library, never a subprocess - and runs a member-level 3-way: the
+  other side's line changes, located in the moved copy by exact window with the drift a move
+  refactor allows, applied onto it; a file entry is the old path's diff applied to the new path. An
+  entry the trees contradict comes back as data with a reason (ambiguous name, missing path,
+  unplaceable change), never a crash. The pass writes `.jcodebuddy/merge-prep.json`; at kickoff
+  `MergeFileTool` stamps prepared entries onto the blocks they explain, and
+  `DeleteVsKeepConflictResolver` answers `REVIEW` with the prepared removal - the empty side
+  verbatim - the destination patch and the move-map provenance, for a reviewer to accept; nothing is
+  applied silently, and an unprepared entry leaves the block `MANUAL` naming the reason. The pass is
+  invoked before kickoff with `MovePrepTool <repoRoot> <oursRef> <theirsRef>`, which exits 0 even
+  when some entries could not be prepared: a map entry the trees contradict is data, not a failure.
+  The one-command wrapper for the recovery flow is
+  `bun run merge-syntax/java/scripts/merge-report/merge-prep.js <repoRoot> --theirs <ref>`: it
+  undoes an in-progress merge (`git merge --abort`, the default; `--no-undo` keeps it), reads the
+  repository's move map, compiles the module, and runs the pass - so the mechanical flow
+  (undo, prepare, re-merge, review) is one command, not a prompt. Following the move across files
+  **automatically** stays recorded as an open improvement: the declaration is the human's.
+- **2027-01-01 - a removal-vs-keep collision gets its own type: `DELETE_VS_KEEP` (handling
+  `MANUAL`).** Measured on a real merge the same day: one branch relocated a group of methods to
+  another class, the other kept them in place, and the line merge cut the group as a one-sided
+  insertion the removing branch had never seen — while the merge base proved the removal. Detection
+  keeps naming the block-local posture because detection never holds the base file; the run that
+  probes the repository now retypes, after stamping the base evidence and before resolution, any
+  one-sided block whose inserted content's identity (its first significant line) the base file
+  already carried. `DeleteVsKeepConflictResolver` then states the evidence, carries the move caution
+  (keeping the kept side would duplicate logic the removing branch relocated), offers both readings
+  as fix paths with no recommended one-click, and is never answered by the ported tiers, whose
+  word-level merge would compose the kept side verbatim and stamp it `PASSED`. The identity rule is
+  deliberately narrower than the one-sided resolver's any-line guard: mirrored bodies are not proof
+  of a removal. The replication fixture and the resolver carry **neutral names only**: no project
+  code leaks into either. Following the move across files is recorded the same day as an **open
+  improvement, deliberately not implemented**: removed members are likely only moved, but following
+  them needs a cross-file script checking the destination for changes and applying them per method,
+  without any old state before the move; until then such blocks remain conflicts this module does
+  not know how to solve (MANUAL, move caution in the explanation, both readings as fix paths).
+- **2027-01-01 - a position collision on one statement gets its own type:
+  `STATEMENT_EDIT_SIBLING_INSERT` (handling `AUTO`), the sibling of `ARG_ADD_STATEMENT_INSERT`.**
+  Measured on the same real merge the same day: one branch re-pointed a manager call at a different
+  module chain (same call, same argument text — the receiver path is the edit), the other kept that
+  call and inserted one statement after it before the shared tail. `METHOD_BODY_CHANGE` rules
+  rewrites out by contract, `STATEMENT_ADD` needs both sides to be pure additions, and the ported
+  `MergeResolve` tier declined (change versus adjacent insertion). `StatementEditSiblingInsertConflictResolver`
+  proves the shape without a compiler: the shared tail taken once, the edit side's head exactly one
+  line, both versions of the line sharing the same target call (name and argument text, brackets
+  matched backwards from the close) with different receivers, every line one complete statement
+  under the parse-only gate, and the same independence checks as its sibling (no crossed names, no
+  shared call-and-key, nothing stranded after a top-level return). The composition is the edited
+  line, the inserted statements, then the tail; the tier defers to the verification gate exactly as
+  `ARG_ADD_STATEMENT_INSERT` does, and the resolution carries the IDE-merge credit. The replication
+  fixture and the resolver carry **neutral names only**: no project code leaks into either.
+- **2027-01-01 - a granularity collision gets its own type: `ARG_ADD_STATEMENT_INSERT` (handling
+  `AUTO`), with the IDE-merge credit recorded on the answer.** Measured on a real merge the same
+  day: one branch inserted two statements after a map-building call, the other added one entry
+  inside the same call, so the line merge cut one hunk mid-statement and every line-level reader
+  collided the two — `METHOD_BODY_CHANGE`'s gate could not see the disjointness (the anchor's moved
+  close reads as a rewrite), `STATEMENT_ADD` declined (one side's lines are argument fragments, not
+  sibling statements), and the ported `MergeResolve` tier composes at line/word granularity only.
+  `ArgAddStatementInsertConflictResolver` reads the shape at the granularity it actually has — the
+  anchor's tail proof (`);` vs `,` plus the entry lines carrying the call's new close), a
+  parse-only reading of the other side's lines as complete statements, and independence checks
+  (no crossed names, no shared call-and-key, nothing stranded after a top-level return) — and
+  composes the entry edit with the statements after the call's close. The tier follows the
+  verification gate and never the resolver's confidence: applied when the gate passes the
+  composition, offered for confirmation as a one-click answer when it can only skip a
+  mid-statement fragment's inherited imbalance. The replication fixture and the resolver carry
+  **neutral names only**: no project code leaks into either. `ConflictResolution`
+  gains `resolvedBy` (the credit: `tool` by default, `ide-merge` for this shape, `reviewer` for a
+  page-accepted decision); it travels with the answer through the report JSON, the branch history
+  store and the decisions export, and the review page shows it beside the resolution's meta line.
 - **2026-12-28 - the compiler-free engine answers the same shape: `ONE_SIDED_INSERTION`,
   anchored on a new three-way fixture of this module.** The maintainer's directive of the same
   day: the one-sided insertion mechanism "must be done without compiler and java at all, java

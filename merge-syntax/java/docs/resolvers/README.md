@@ -11,25 +11,28 @@ The resolvers are the ones registered in
 [`ConflictResolvers.defaultResolvers()`](../../src/main/java/com/codebuddy/merge/ConflictResolvers.java),
 in registration order:
 
-| Resolver                             | Conflict type         | Declared handling | Max evidence   | Sticky | Documentation                                                                            |
-| ------------------------------------ | --------------------- | ----------------- | -------------- | ------ | ---------------------------------------------------------------------------------------- |
-| `ImportConflictResolver`             | `IMPORT_ADD`          | AUTO              | TEXT_FILE      | no     | [import-conflict-resolver](import-conflict-resolver/README.md)                           |
-| `CommentAddConflictResolver`         | `COMMENT_ADD`         | AUTO              | TEXT_LOCAL     | no     | [comment-add-conflict-resolver](comment-add-conflict-resolver/README.md)                 |
-| `ConstantAddConflictResolver`        | `CONSTANT_ADD`        | AUTO              | TEXT_FILE      | no     | [constant-add-conflict-resolver](constant-add-conflict-resolver/README.md)               |
-| `OverloadAddConflictResolver`        | `OVERLOAD_ADD`        | AUTO              | PROJECT_TYPES  | no     | [overload-add-conflict-resolver](overload-add-conflict-resolver/README.md)               |
-| `MethodBodyChangeConflictResolver`   | `METHOD_BODY_CHANGE`  | REVIEW            | TEXT_INTRALINE | no     | [method-body-change-conflict-resolver](method-body-change-conflict-resolver/README.md)   |
-| `ConditionChangeConflictResolver`    | `CONDITION_CHANGE`    | MANUAL            | TEXT_LOCAL     | no     | [condition-change-conflict-resolver](condition-change-conflict-resolver/README.md)       |
-| `TryCatchWrapConflictResolver`       | `TRY_CATCH_WRAP`      | REVIEW            | TEXT_LOCAL     | no     | [try-catch-wrap-conflict-resolver](try-catch-wrap-conflict-resolver/README.md)           |
-| `TypeChangeConflictResolver`         | `TYPE_CHANGE`         | REVIEW            | PROJECT_TYPES  | no     | [type-change-conflict-resolver](type-change-conflict-resolver/README.md)                 |
-| `RenameConflictResolver`             | `VARIABLE_RENAME`     | STICKY            | TEXT_LOCAL     | yes    | [rename-conflict-resolver](rename-conflict-resolver/README.md)                           |
-| `MethodRenameConflictResolver`       | `METHOD_RENAME`       | STICKY            | TEXT_LOCAL     | yes    | [method-rename-conflict-resolver](method-rename-conflict-resolver/README.md)             |
-| `PackageChangeConflictResolver`      | `PACKAGE_CHANGE`      | STICKY            | TEXT_LOCAL     | yes    | [package-change-conflict-resolver](package-change-conflict-resolver/README.md)           |
-| `StructuralChangeConflictResolver`   | `STRUCTURAL_CHANGE`   | MANUAL            | STRUCTURE      | no     | [structural-change-conflict-resolver](structural-change-conflict-resolver/README.md)     |
-| `ApiIncompatibilityConflictResolver` | `API_INCOMPATIBILITY` | MANUAL            | TEXT_LOCAL     | no     | [api-incompatibility-conflict-resolver](api-incompatibility-conflict-resolver/README.md) |
-| `MemberAddConflictResolver`          | `MEMBER_ADD`          | AUTO              | PROJECT_TYPES  | no     | [member-add-conflict-resolver](member-add-conflict-resolver/README.md)                   |
-| `ParamAddConflictResolver`           | `PARAM_ADD`           | REVIEW            | STRUCTURE      | no     | [param-add-conflict-resolver](param-add-conflict-resolver/README.md)                     |
-| `StatementAddConflictResolver`       | `STATEMENT_ADD`       | AUTO              | STRUCTURE      | no     | [statement-add-conflict-resolver](statement-add-conflict-resolver/README.md)             |
-| `OneSideAddConflictResolver`         | `ONE_SIDE_ADD`        | AUTO              | STRUCTURE      | no     | [one-side-add-conflict-resolver](one-side-add-conflict-resolver/README.md)               |
+| Resolver                                     | Conflict type                   | Declared handling | Max evidence   | Sticky | Documentation                                                                                      |
+| -------------------------------------------- | ------------------------------- | ----------------- | -------------- | ------ | -------------------------------------------------------------------------------------------------- |
+| `ImportConflictResolver`                     | `IMPORT_ADD`                    | AUTO              | TEXT_FILE      | no     | [import-conflict-resolver](import-conflict-resolver/README.md)                                     |
+| `CommentAddConflictResolver`                 | `COMMENT_ADD`                   | AUTO              | TEXT_LOCAL     | no     | [comment-add-conflict-resolver](comment-add-conflict-resolver/README.md)                           |
+| `ConstantAddConflictResolver`                | `CONSTANT_ADD`                  | AUTO              | TEXT_FILE      | no     | [constant-add-conflict-resolver](constant-add-conflict-resolver/README.md)                         |
+| `OverloadAddConflictResolver`                | `OVERLOAD_ADD`                  | AUTO              | PROJECT_TYPES  | no     | [overload-add-conflict-resolver](overload-add-conflict-resolver/README.md)                         |
+| `MethodBodyChangeConflictResolver`           | `METHOD_BODY_CHANGE`            | REVIEW            | TEXT_INTRALINE | no     | [method-body-change-conflict-resolver](method-body-change-conflict-resolver/README.md)             |
+| `ConditionChangeConflictResolver`            | `CONDITION_CHANGE`              | MANUAL            | TEXT_LOCAL     | no     | [condition-change-conflict-resolver](condition-change-conflict-resolver/README.md)                 |
+| `TryCatchWrapConflictResolver`               | `TRY_CATCH_WRAP`                | REVIEW            | TEXT_LOCAL     | no     | [try-catch-wrap-conflict-resolver](try-catch-wrap-conflict-resolver/README.md)                     |
+| `TypeChangeConflictResolver`                 | `TYPE_CHANGE`                   | REVIEW            | PROJECT_TYPES  | no     | [type-change-conflict-resolver](type-change-conflict-resolver/README.md)                           |
+| `RenameConflictResolver`                     | `VARIABLE_RENAME`               | STICKY            | TEXT_LOCAL     | yes    | [rename-conflict-resolver](rename-conflict-resolver/README.md)                                     |
+| `MethodRenameConflictResolver`               | `METHOD_RENAME`                 | STICKY            | TEXT_LOCAL     | yes    | [method-rename-conflict-resolver](method-rename-conflict-resolver/README.md)                       |
+| `PackageChangeConflictResolver`              | `PACKAGE_CHANGE`                | STICKY            | TEXT_LOCAL     | yes    | [package-change-conflict-resolver](package-change-conflict-resolver/README.md)                     |
+| `StructuralChangeConflictResolver`           | `STRUCTURAL_CHANGE`             | MANUAL            | STRUCTURE      | no     | [structural-change-conflict-resolver](structural-change-conflict-resolver/README.md)               |
+| `ApiIncompatibilityConflictResolver`         | `API_INCOMPATIBILITY`           | MANUAL            | TEXT_LOCAL     | no     | [api-incompatibility-conflict-resolver](api-incompatibility-conflict-resolver/README.md)           |
+| `MemberAddConflictResolver`                  | `MEMBER_ADD`                    | AUTO              | PROJECT_TYPES  | no     | [member-add-conflict-resolver](member-add-conflict-resolver/README.md)                             |
+| `ParamAddConflictResolver`                   | `PARAM_ADD`                     | REVIEW            | STRUCTURE      | no     | [param-add-conflict-resolver](param-add-conflict-resolver/README.md)                               |
+| `StatementAddConflictResolver`               | `STATEMENT_ADD`                 | AUTO              | STRUCTURE      | no     | [statement-add-conflict-resolver](statement-add-conflict-resolver/README.md)                       |
+| `ArgAddStatementInsertConflictResolver`      | `ARG_ADD_STATEMENT_INSERT`      | AUTO              | STRUCTURE      | no     | [arg-add-statement-insert-conflict-resolver](arg-add-statement-insert-conflict-resolver/README.md) |
+| `StatementEditSiblingInsertConflictResolver` | `STATEMENT_EDIT_SIBLING_INSERT` | AUTO              | STRUCTURE      | no     | [statement-edit-sibling-insert-conflict-resolver](statement-edit-sibling-insert-conflict-resolver/README.md) |
+| `OneSideAddConflictResolver`                 | `ONE_SIDE_ADD`                  | AUTO              | STRUCTURE      | no     | [one-side-add-conflict-resolver](one-side-add-conflict-resolver/README.md)                         |
+| `DeleteVsKeepConflictResolver`               | `DELETE_VS_KEEP`                | MANUAL            | STRUCTURE      | no     | [delete-vs-keep-conflict-resolver](delete-vs-keep-conflict-resolver/README.md)                     |
 
 The *max evidence* column is
 [`ConflictResolver.maxAnalysisLevel()`](../../src/main/java/com/codebuddy/merge/ConflictResolver.java): the

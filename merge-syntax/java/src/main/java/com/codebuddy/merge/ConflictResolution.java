@@ -84,6 +84,12 @@ public final class ConflictResolution {
     private final String branch1Code;
     private final String branch2Code;
     private final String resolvedCode;
+    /**
+     * Who the answer is credited to ({@link #CREDIT_TOOL} by default). A resolution's credit travels
+     * with it: the report prints it, the history store records it, and the review page shows it —
+     * so an answer an IDE merge tool composed is never recorded as the tool's own work.
+     */
+    private final String resolvedBy;
     private final ResolutionStrategy resolutionStrategy;
     private final ResolutionKind kind;
     private final String explanation;
@@ -207,6 +213,9 @@ public final class ConflictResolution {
         this.branch1Code = nullToEmpty(builder.branch1Code);
         this.branch2Code = nullToEmpty(builder.branch2Code);
         this.resolvedCode = nullToEmpty(builder.resolvedCode);
+        this.resolvedBy = builder.resolvedBy == null || builder.resolvedBy.isBlank()
+            ? CREDIT_TOOL
+            : builder.resolvedBy;
         this.resolutionStrategy = Objects.requireNonNull(builder.resolutionStrategy, "resolutionStrategy");
         this.kind = builder.kind == null
             ? defaultKind(builder.resolutionStrategy)
@@ -384,6 +393,17 @@ public final class ConflictResolution {
      */
     public static final String MANUAL_MARKER = "<<< MERGE-JAVA: MANUAL RESOLUTION REQUIRED >>>";
 
+    /** Credit: the module's own resolver decided the answer. The default, and never printed. */
+    public static final String CREDIT_TOOL = "tool";
+    /**
+     * Credit: an IDE merge tool (IntelliJ and peers) solves this shape when the line merge cannot.
+     * Set by the resolvers whose shape is the IDE merge's, so the record says where the answer
+     * came from instead of letting the tool claim work it did not do.
+     */
+    public static final String CREDIT_IDE_MERGE = "ide-merge";
+    /** Credit: a reviewer accepted the answer on the review page. */
+    public static final String CREDIT_REVIEWER = "reviewer";
+
     private static ResolutionKind defaultKind(ResolutionStrategy strategy) {
         return switch (strategy) {
             case MANUAL, REJECTED -> ResolutionKind.MANUAL;
@@ -418,6 +438,11 @@ public final class ConflictResolution {
 
     public String getResolvedCode() {
         return resolvedCode;
+    }
+
+    /** Who the answer is credited to: {@link #CREDIT_TOOL}, {@link #CREDIT_IDE_MERGE} or {@link #CREDIT_REVIEWER}. */
+    public String getResolvedBy() {
+        return resolvedBy;
     }
 
     public ResolutionStrategy getResolutionStrategy() {
@@ -558,6 +583,7 @@ public final class ConflictResolution {
         private String branch1Code = "";
         private String branch2Code = "";
         private String resolvedCode = "";
+        private String resolvedBy;
         private ResolutionStrategy resolutionStrategy = ResolutionStrategy.MANUAL;
         private ResolutionKind kind;
         private String explanation = "";
@@ -589,6 +615,7 @@ public final class ConflictResolution {
             this.branch1Code = source.branch1Code;
             this.branch2Code = source.branch2Code;
             this.resolvedCode = source.resolvedCode;
+            this.resolvedBy = source.resolvedBy;
             this.resolutionStrategy = source.resolutionStrategy;
             this.kind = source.kind;
             this.explanation = source.explanation;
@@ -635,6 +662,11 @@ public final class ConflictResolution {
 
         public Builder resolvedCode(String resolvedCode) {
             this.resolvedCode = resolvedCode;
+            return this;
+        }
+
+        public Builder resolvedBy(String resolvedBy) {
+            this.resolvedBy = resolvedBy;
             return this;
         }
 

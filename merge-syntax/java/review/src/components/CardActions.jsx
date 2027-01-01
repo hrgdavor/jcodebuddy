@@ -5,6 +5,7 @@ import {
   acceptBlock,
   blockClaim,
   codeForOption,
+  creditLabel,
   decisionKey,
   fixPathOptions,
   hasProposedAnswer,
@@ -225,6 +226,7 @@ export function Actions(props) {
           : ''}
         {resolution.verification ? ` · verified: ${resolution.verification}` : ''}
         {region ? ` · lines ${region.startLine}–${region.endLine}` : ''}
+        {creditLabel(resolution.resolvedBy) ? ` · ${creditLabel(resolution.resolvedBy)}` : ''}
         {resolution.explanation ? ` — ${resolution.explanation}` : ''}
       </div>
     </div>

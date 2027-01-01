@@ -237,6 +237,14 @@
       .topbar .navbtn { border-radius: 999px; padding: 4px 14px; }
       .topbar .navbtn.current { border-color: #2f6feb; background: #eef2ff; color: #2f6feb; font-weight: 600; }
       .topbar-detailwrap { display: inline; }
+      /* The repository-level recovery control: pushed to the bar's right edge, its status line a
+          summary of the run (the wrapper's full per-entry output stays in the server console). */
+      .prepwrap { margin-left: auto; display: inline-flex; gap: 6px; align-items: center; }
+      .prepwrap .prepin { width: 220px; font: inherit; padding: 3px 8px; }
+      .prepstatus { font-size: 12px; color: var(--muted); max-width: 44vw; }
+      .prepstatus[data-tone="busy"] { color: #2f6feb; }
+      .prepstatus[data-tone="done"] { color: #1a7f37; }
+      .prepstatus[data-tone="error"] { color: var(--manual); }
       .topbar-detail {
         display: inline-flex; flex-wrap: wrap; gap: 10px; align-items: center;
         margin-left: auto; font-size: 12px; color: var(--muted);

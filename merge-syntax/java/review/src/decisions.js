@@ -80,6 +80,11 @@ export function decisionFor(filePath, resolution, choice, conflict) {
     branch2: sides.branch2 ?? '',
     resolvedCode: choice.resolvedCode ?? '',
     explanation: choice.explanation ?? '',
+    // Who the answer is credited to travels with the decision (the report's `resolvedBy`: the IDE
+    // merge that composed a shape the line merge cannot, or nothing when the tool decided it). The
+    // recorder defaults an absent credit to the reviewer; an export carrying none keeps meaning
+    // what it always meant.
+    resolvedBy: resolution?.resolvedBy ?? '',
     // Cross-block effects ride with the decision they were computed from: an accepted role-sequence
     // merge re-values its sibling count block when the decision is replayed, because what the
     // reviewer accepted is the whole answer - code and what the answer also touches.
@@ -89,6 +94,25 @@ export function decisionFor(filePath, resolution, choice, conflict) {
     // is bookkeeping for the page's own counts — it is not part of the decision's key and the recorder does
     // not read it.
     decidedNow: choice.decidedNow === true,
+  }
+}
+
+/**
+ * The credit a resolution carries, in words the page shows, or `null` when there is nothing to
+ * credit: the tool's own answers are the default and say nothing, an IDE-merge composition says
+ * where the shape came from, a reviewer's acceptance says so.
+ *
+ * @param {string} [resolvedBy] the resolution's `resolvedBy` field
+ * @returns {string|null}
+ */
+export function creditLabel(resolvedBy) {
+  switch (resolvedBy) {
+    case 'ide-merge':
+      return 'credited: IDE merge (IntelliJ)';
+    case 'reviewer':
+      return 'credited: reviewer';
+    default:
+      return null;
   }
 }
 

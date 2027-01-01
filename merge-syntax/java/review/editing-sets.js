@@ -16,6 +16,9 @@
  *    port, so the sets work on any `--jsxed-port`. The summary and detail sets also carry
  *    `previewQuery`, so switching to one opens the preview on that view (`view=summary`,
  *    `view=detail`) through the page's own routing; the shell set opens on the app's default.
+ *    The user-mode set does the same on the init view (`view=init`) and carries the launcher's
+ *    URL prefill (`folder`, `classpathFile` — read by `launcherPrefill`), so one switch points
+ *    the empty launcher at the repository mid-merge and leaves only Start analysis to press.
  *
  * The review page is ONE jsx6 app, composed in `src/index.jsx`: the composition root holds `App`
  * (the shell, the view switching, the bootstrap) and imports every view component explicitly. The
@@ -58,6 +61,28 @@ export const editingSets = [
     ],
     components: ['App', 'Launcher'],
     mode: 'live',
+  },
+  {
+    id: 'review-user',
+    label: 'User mode · launcher',
+    description:
+      'The served page\'s init view: the empty Launcher waiting for a folder. The URL prefill '
+      + '(?folder=…, ?classpathFile=…) points it at a repository mid-merge — currently '
+      + 'D:/wrk/_DEV/nexios-server — so only Start analysis is left to press.',
+    entry: 'src/index.jsx',
+    owns: [
+      'src/index.jsx',
+      'src/views.js',
+      'src/routing.js',
+      'src/launcher.js',
+      'src/save.js',
+      'src/components/Launcher.jsx',
+      'index.html',
+    ],
+    components: ['App', 'Launcher'],
+    mode: 'live',
+    previewQuery:
+      'view=init&folder=D:/wrk/_DEV/nexios-server&classpathFile=D:/wrk/_DEV/nexios-server/classpath-lock.txt',
   },
   {
     id: 'review-summary',

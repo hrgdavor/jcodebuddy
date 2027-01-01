@@ -219,6 +219,72 @@ public enum ConflictType {
     STATEMENT_ADD(Handling.AUTO),
 
     /**
+     * One branch added an <em>entry to a call's argument list</em> (the anchor line's closing
+     * {@code );} becomes {@code ,} and argument lines follow, the last carrying the call's new
+     * close) while the other branch inserted <em>complete sibling statements</em> after that same
+     * call. The two edits live at different granularities of one statement — inside its argument
+     * list versus around it — so the line merge cuts one hunk mid-statement and every line-level
+     * reading collides them, while the composition is forced: the argument-list edit applied, the
+     * statements after the call's close. Measured on 2027-01-01 in a real merge, with the
+     * identifiers left out of this file: one branch inserted two statements after a map-building
+     * call, the other added one entry inside the same call. The replication fixture
+     * ({@code ArgAddStatementInsertConflictResolverTest}) carries the shape under neutral names.
+     *
+     * <p>Changes inside a method body are many categories, not one: this is its own because the
+     * collision is a granularity collision, and no additive type above covers it —
+     * {@link #STATEMENT_ADD} needs two sibling statements (here one side's lines are argument
+     * fragments), {@link #METHOD_BODY_CHANGE} needs a base statement set both sides preserve (here
+     * one side rewrites the anchor line), {@link #PARAM_ADD} is a signature. Folding it into any of
+     * them would bunch unrelated categories together to save a constant.
+     *
+      * <p><b>Why {@link Handling#AUTO}.</b> The proof is the same bar an IDE merge tool accepts for
+      * this shape: the anchor's tail change is punctuation-only (the call's close moves to the last
+      * argument line), the inserted statements parse as complete statements, neither side introduces
+      * a name or a call-and-key pair the other reads, and no statement strands another. The tier
+      * then follows the module's verification gate and never the resolver's confidence: a
+      * composition the gate passes is applied, and one the gate can only skip — a mid-statement
+      * fragment, whose delimiter balance is inherited from lines the region does not contain — is
+      * offered for confirmation as the same proven answer. The reviewer still sees it on the page
+      * and can refuse it; the resolution carries the IDE-merge credit
+      * ({@link ConflictResolution#CREDIT_IDE_MERGE}) because it is the shape the IDE merge solves
+      * when the line merge cannot.
+     */
+    ARG_ADD_STATEMENT_INSERT(Handling.AUTO),
+
+    /**
+     * One branch <em>rewrote one statement line in place</em> — the same target call with the same
+     * argument text, a different receiver path in front of it — while the other branch kept that
+     * line and inserted <em>complete sibling statements</em> after it, before a shared tail line.
+     * The two edits touch the same statement at different positions: inside its receiver expression
+     * versus around it. The line merge cuts one hunk over both, every line-level reading collides
+     * them, and the composition is forced: the edited line, the inserted statements, the shared tail
+     * taken once. Measured on 2027-01-01 in a real merge, with the identifiers left out of this
+     * file: one branch re-pointed a manager call at a different module chain, the other added one
+     * statement after the same call. The replication fixture
+     * ({@code StatementEditSiblingInsertConflictResolverTest}) carries the shape under neutral
+     * names.
+     *
+     * <p>Changes inside a method body are many categories, not one: this is its own because the
+     * collision is a position collision on one statement, and no additive type above covers it —
+     * {@link #STATEMENT_ADD} needs both sides to be pure additions (here one side rewrote),
+     * {@link #ARG_ADD_STATEMENT_INSERT} needs the edit to move a call's close into new argument
+     * lines (here the edited line keeps its close), {@link #METHOD_BODY_CHANGE}'s gate rules
+     * rewrites out by contract. Folding it into any of them would bunch unrelated categories
+     * together to save a constant.
+     *
+     * <p><b>Why {@link Handling#AUTO}.</b> The proof is the same bar an IDE merge tool accepts for
+     * this shape: the two versions of the line share the target call and its argument text (the
+     * edit is the receiver path), both parse as exactly one complete statement, the inserted lines
+     * are complete statements that neither register a call-and-key pair the edited line registers
+     * nor introduce a name it reads, and nothing strands after a top-level return. The tier then
+     * follows the module's verification gate and never the resolver's confidence, exactly as
+     * {@link #ARG_ADD_STATEMENT_INSERT} does; the resolution carries the IDE-merge credit
+     * ({@link ConflictResolution#CREDIT_IDE_MERGE}) because it is the shape the IDE merge solves
+     * when the line merge cannot.
+     */
+    STATEMENT_EDIT_SIBLING_INSERT(Handling.AUTO),
+
+    /**
      * One branch inserted complete content at the spot the other left alone: the block's two sides
      * are shared context plus a single insertion — an empty side, or a side whose whole content the
      * other carries — so the union is the inserting side verbatim. The shape the one-sided-insertion merge
@@ -245,7 +311,36 @@ public enum ConflictType {
      * base side) and from {@link #STATEMENT_ADD} (both branches adding different statements): here
      * only one branch inserted anything, and the answer is its side verbatim.
      */
-    ONE_SIDE_ADD(Handling.AUTO);
+    ONE_SIDE_ADD(Handling.AUTO),
+
+    /**
+     * The merge base already carried this content and one branch <em>removed it here</em> while the
+     * other kept it: a removal-vs-keep collision. The block's own sides read as
+     * {@link #ONE_SIDE_ADD}'s posture (one empty side, one full side) and detection - which never
+     * sees the base file - names it that way; the base file is what proves the removal, and only
+     * the run that probes the repository holds it, so {@code MergeFileTool} reclassifies such
+     * blocks once the base evidence is stamped. A branch that removes content often <em>moves</em>
+     * it to another file, in which case keeping the kept side duplicates the logic in two places:
+     * that caution is part of what the reviewer is told, not a composition the tool offers.
+     * Measured on 2027-01-01 in a real merge with the identifiers left out of this file: one
+     * branch relocated a group of methods to another class, the other kept them in place, and the
+     * line merge cut the group as an "insertion" the removing branch had never seen.
+     *
+     * <p><b>Why {@link Handling#MANUAL}.</b> Either reading loses something a branch wrote: taking
+     * the kept side resurrects what the removing branch dropped, or duplicates it if the removal
+     * was a move; taking the removal discards the kept side's copy. No composition proves which
+     * the branches intended, so the answer is both readings as fix paths with the base evidence
+     * stated, no recommended one-click, and the ported tier never offers a suggestion for this
+     * type. Folding it into {@link #ONE_SIDE_ADD} would bunch an addition and a removal into one
+     * category, the opposite of the rule every type above follows.
+     *
+     * <p>Following the move across files is an <b>open improvement recorded on 2027-01-01 and
+     * deliberately not implemented</b>: removed members are likely only moved, but following them
+     * needs a cross-file script checking the destination for changes and applying them per method,
+     * without any old state before the move. Until then such blocks remain conflicts this module
+     * does not know how to solve.
+     */
+    DELETE_VS_KEEP(Handling.MANUAL);
 
     /**
      * How much automation a conflict type permits.

@@ -129,6 +129,40 @@ final class ConflictFixtures {
     static final String STATEMENT_ADD_BRANCH2 = "        conf.add(\"beta\", policyC);";
     //#endregion
 
+    //#region arg-add-statement-insert-sample
+    // The granularity-collision shape, under neutral names: the anchor line is a map-building call's
+    // last argument line, and the two sides diverge at different granularities of that one statement —
+    // branch 1 appends complete statements after the call's close, branch 2 adds an entry inside the
+    // call, moving the close onto its own new line. The line merge cuts one hunk mid-statement; the
+    // composition is forced (entry lines inside, statements after).
+    static final String ARG_ADD_STATEMENT_INSERT_BASE = "\t\t\"alpha\", data.alpha());";
+    static final String ARG_ADD_STATEMENT_INSERT_BRANCH1 = ARG_ADD_STATEMENT_INSERT_BASE
+        + "\n\t\tif (flag) out.put(\"extra\", data.extra());\n\t\treturn out;";
+    static final String ARG_ADD_STATEMENT_INSERT_BRANCH2 = "\t\t\"alpha\", data.alpha(),\n\t\t\"beta\", data.beta());";
+    //#endregion
+
+    //#region statement-edit-sibling-insert-sample
+    // The position-collision shape, under neutral names: the anchor line is one call statement, and
+    // the two sides diverge at different positions of it — branch 1 rewrites the receiver chain in
+    // place (same call, same argument text), branch 2 keeps the line and inserts one complete
+    // statement after it, before the shared tail. The line merge cuts one hunk over both; the
+    // composition is forced (edited line, insertions, tail once).
+    static final String STATEMENT_EDIT_SIBLING_INSERT_BASE = "\t\tservice.update(task);\n\t}";
+    static final String STATEMENT_EDIT_SIBLING_INSERT_BRANCH1 = "\t\tservice.audit().update(task);\n\t}";
+    static final String STATEMENT_EDIT_SIBLING_INSERT_BRANCH2 = "\t\tservice.update(task);\n\t\twriteAudit(task);\n\t}";
+    //#endregion
+
+    //#region delete-vs-keep-sample
+    // The removal-vs-keep shape, under neutral names: the merge base carried this member, one branch
+    // removed it here (possibly moving it to another class) and the other kept it verbatim. The
+    // block's sides read as ONE_SIDE_ADD's posture - one empty side, one full side - and detection,
+    // which never sees the base file, names it that way; the base file is what proves the removal,
+    // and only the run that probes the repository holds it, so the run retypes the block.
+    static final String DELETE_VS_KEEP_BASE = "";
+    static final String DELETE_VS_KEEP_BRANCH1 = "";
+    static final String DELETE_VS_KEEP_BRANCH2 = "\t\tpublic boolean canPong() {\n\t\t\treturn roles.has(RIGHT_PONG_ORDINAL);\n\t\t}";
+    //#endregion
+
     //#region one-side-add-sample
     // The shape of the 2026-12-28 one-sided-insertion merge, synthesized in miniature (no
     // proprietary code): the HEAD side of the block
@@ -173,7 +207,10 @@ final class ConflictFixtures {
             case MEMBER_ADD -> "both branches added a distinct member";
             case PARAM_ADD -> "both branches added a parameter to the same signature";
             case STATEMENT_ADD -> "both branches added a different statement at the same spot";
+            case ARG_ADD_STATEMENT_INSERT -> "one branch added argument entries while the other inserted statements after the same call";
+            case STATEMENT_EDIT_SIBLING_INSERT -> "one branch rewrote a call's receiver chain while the other inserted statements after the same call";
             case ONE_SIDE_ADD -> "one branch inserted complete content at the spot the other left alone";
+            case DELETE_VS_KEEP -> "the merge base carried this content and one branch removed it here while the other kept it";
             // Named by plan step 4.19's decision (2026-10-09): the case that used to carry a null type. It is what
             // remains when detection finds nothing, which is why it is described rather than detected.
             case UNCLASSIFIED_TEXT -> "the sides differ and no detector recognised the block";
@@ -204,7 +241,10 @@ final class ConflictFixtures {
             case MEMBER_ADD -> MEMBER_ADD_BASE;
             case PARAM_ADD -> PARAM_ADD_BASE;
             case STATEMENT_ADD -> STATEMENT_ADD_BASE;
+            case ARG_ADD_STATEMENT_INSERT -> ARG_ADD_STATEMENT_INSERT_BASE;
+            case STATEMENT_EDIT_SIBLING_INSERT -> STATEMENT_EDIT_SIBLING_INSERT_BASE;
             case ONE_SIDE_ADD -> ONE_SIDE_ADD_BASE;
+            case DELETE_VS_KEEP -> DELETE_VS_KEEP_BASE;
         };
     }
 
@@ -229,7 +269,10 @@ final class ConflictFixtures {
             case MEMBER_ADD -> MEMBER_ADD_BRANCH1;
             case PARAM_ADD -> PARAM_ADD_BRANCH1;
             case STATEMENT_ADD -> STATEMENT_ADD_BRANCH1;
+            case ARG_ADD_STATEMENT_INSERT -> ARG_ADD_STATEMENT_INSERT_BRANCH1;
+            case STATEMENT_EDIT_SIBLING_INSERT -> STATEMENT_EDIT_SIBLING_INSERT_BRANCH1;
             case ONE_SIDE_ADD -> ONE_SIDE_ADD_BRANCH1;
+            case DELETE_VS_KEEP -> DELETE_VS_KEEP_BRANCH1;
         };
     }
 
@@ -254,7 +297,10 @@ final class ConflictFixtures {
             case MEMBER_ADD -> MEMBER_ADD_BRANCH2;
             case PARAM_ADD -> PARAM_ADD_BRANCH2;
             case STATEMENT_ADD -> STATEMENT_ADD_BRANCH2;
+            case ARG_ADD_STATEMENT_INSERT -> ARG_ADD_STATEMENT_INSERT_BRANCH2;
+            case STATEMENT_EDIT_SIBLING_INSERT -> STATEMENT_EDIT_SIBLING_INSERT_BRANCH2;
             case ONE_SIDE_ADD -> ONE_SIDE_ADD_BRANCH2;
+            case DELETE_VS_KEEP -> DELETE_VS_KEEP_BRANCH2;
         };
     }
 }

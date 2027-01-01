@@ -143,6 +143,21 @@ public class ConflictDetectionService {
             if (conflicts.isEmpty()) {
                 add(conflicts, detectOneSideAdds(filePath, baseCode, branch1Code, branch2Code));
             }
+            // The granularity collision is asked on the same posture: nothing else recognised the
+            // block, and the gate is the resolver's own (a detection verdict is never trusted
+            // blind, the rule the sibling-add and one-sided gates follow).
+            if (conflicts.isEmpty()) {
+                add(conflicts, detectArgAddStatementInserts(filePath, baseCode, branch1Code,
+                    branch2Code));
+            }
+            // The position collision on one statement is asked on the same posture: nothing else
+            // recognised the block, and the gate is the resolver's own (a detection verdict is
+            // never trusted blind, the rule the sibling-add, one-sided and granularity gates
+            // follow).
+            if (conflicts.isEmpty()) {
+                add(conflicts, detectStatementEditSiblingInserts(filePath, baseCode, branch1Code,
+                    branch2Code));
+            }
         }
 
         List<Conflict> recognised = new ArrayList<>(conflicts);
@@ -226,6 +241,24 @@ public class ConflictDetectionService {
             // A recognised one-sided insertion IS the region's whole divergence, for the same
             // reason: the gate proved one side carries the complete insertion and the other added
             // nothing here, so there is no removed or rewritten content a residual could still own.
+            return null;
+        }
+        if (recognised.stream()
+            .anyMatch(conflict -> conflict.getType() == ConflictType.ARG_ADD_STATEMENT_INSERT)) {
+            // A recognised granularity collision IS the region's whole divergence, for the same
+            // reason: the gate proved the two sides are one shared anchor plus an entry edit and a
+            // sibling insertion — the anchor's moved close is the entry edit itself, not content
+            // the residual could still own. A residual restating it would be MANUAL and a veto on
+            // the answer that composes the two.
+            return null;
+        }
+        if (recognised.stream()
+            .anyMatch(conflict -> conflict.getType() == ConflictType.STATEMENT_EDIT_SIBLING_INSERT)) {
+            // A recognised position collision IS the region's whole divergence, for the same
+            // reason: the gate proved the two sides are one shared tail plus an edited call line
+            // and sibling insertions — the receiver rewrite is the edit itself, not content the
+            // residual could still own. A residual restating it would be MANUAL and a veto on the
+            // answer that composes the two.
             return null;
         }
 
@@ -1290,6 +1323,40 @@ public class ConflictDetectionService {
         }
         return List.of(new Conflict(ConflictType.ONE_SIDE_ADD, filePath,
             OneSideAddConflictResolver.describe(shape.get()),
+            baseCode, branch1Code, branch2Code));
+    }
+
+    /**
+     * One branch added entries to a call's argument list while the other inserted complete
+     * statements after that call: the granularity collision {@link ConflictType#ARG_ADD_STATEMENT_INSERT}
+     * names, proved by the resolver's own gate rather than by a second reading here.
+     */
+    private List<Conflict> detectArgAddStatementInserts(String filePath, String baseCode,
+                                                        String branch1Code, String branch2Code) {
+        Optional<ArgAddStatementInsertConflictResolver.Shape> shape =
+            ArgAddStatementInsertConflictResolver.shape(baseCode, branch1Code, branch2Code);
+        if (shape.isEmpty()) {
+            return List.of();
+        }
+        return List.of(new Conflict(ConflictType.ARG_ADD_STATEMENT_INSERT, filePath,
+            ArgAddStatementInsertConflictResolver.describe(shape.get()),
+            baseCode, branch1Code, branch2Code));
+    }
+
+    /**
+     * One branch rewrote a call's receiver chain in place while the other inserted complete
+     * statements after that call: the position collision {@link ConflictType#STATEMENT_EDIT_SIBLING_INSERT}
+     * names, proved by the resolver's own gate rather than by a second reading here.
+     */
+    private List<Conflict> detectStatementEditSiblingInserts(String filePath, String baseCode,
+                                                            String branch1Code, String branch2Code) {
+        Optional<StatementEditSiblingInsertConflictResolver.Shape> shape =
+            StatementEditSiblingInsertConflictResolver.shape(baseCode, branch1Code, branch2Code);
+        if (shape.isEmpty()) {
+            return List.of();
+        }
+        return List.of(new Conflict(ConflictType.STATEMENT_EDIT_SIBLING_INSERT, filePath,
+            StatementEditSiblingInsertConflictResolver.describe(shape.get()),
             baseCode, branch1Code, branch2Code));
     }
 

@@ -1,4 +1,4 @@
-import { analyzePayload } from '../launcher.js'
+import { analyzePayload, launcherPrefill, postAnalysisHref } from '../launcher.js'
 import { startReview } from '../save.js'
 
 /**
@@ -13,6 +13,10 @@ import { startReview } from '../save.js'
  */
 export function Launcher(props) {
   const refs = { folder: null, classpath: null, button: null, status: null }
+  // A URL may name the review targets (?folder=…, ?classpathFile=… — an editing set's previewQuery
+  // carries them). Read once, at mount: the page's own routing rewrites the URL afterwards and
+  // never carries these back. A blank or absent parameter leaves the input empty and waiting.
+  const prefill = launcherPrefill(typeof location === 'undefined' ? '' : location.search)
   const setStatus = (text, tone) => {
     if (!refs.status) return
     refs.status.textContent = text
@@ -31,8 +35,11 @@ export function Launcher(props) {
     const result = await startReview(payload)
     if (refs.button) refs.button.disabled = false
     if (result.ok) {
-      setStatus('review finished — reloading the page with the fresh report', 'done')
-      location.reload()
+      setStatus('review finished — opening the fresh report', 'done')
+      // Not a reload: the URL this page was opened on can carry `view=init` (the user-mode set's
+      // previewQuery), and reloading it would land back on the launcher. Navigate to the bare path
+      // instead; the page's routing opens the report the server just rebuilt.
+      location.replace(postAnalysisHref(location))
       return
     }
     setStatus(result.detail, 'error')
@@ -48,6 +55,7 @@ export function Launcher(props) {
           placeholder="the repository mid-merge, e.g. D:/wrk/sync/git/sample-repo — optional when a classpath file is given"
           oncreate={(el) => {
             refs.folder = el
+            if (prefill.folder) el.value = prefill.folder
           }}
         />
       </label>
@@ -58,6 +66,7 @@ export function Launcher(props) {
           placeholder="one entry per line: a path, or a Maven coordinate group:artifact:version"
           oncreate={(el) => {
             refs.classpath = el
+            if (prefill.classpathFile) el.value = prefill.classpathFile
           }}
         />
       </label>

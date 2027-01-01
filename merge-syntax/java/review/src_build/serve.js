@@ -105,6 +105,14 @@ const APPLY_ENDPOINT = '/api/apply'
 /** The served-only, explicit OpenAI-compatible proposal/verification endpoint. */
 const AGENT_ENDPOINT = '/api/agent'
 
+/**
+ * The endpoint a served page asks the server to run the move-preparation pass for the repository
+ * under review: the wrapper undoes an in-progress merge, reads that repository's move map and runs
+ * MovePreparer over the two refs, so the mechanical recovery flow is one click. Kept in step with
+ * save.js's constant by a test.
+ */
+const MERGE_PREP_ENDPOINT = '/api/merge-prep'
+
 function usage(stream) {
   stream.write(
     'usage: bun run src_build/serve.js [--report <report.json>] [--out <dir>] [--host <addr>] '
@@ -357,6 +365,9 @@ let analyzing = false
 /** One application at a time: a second request while the first runs would write the same files twice. */
 let applying = false
 
+/** One preparation at a time: a second request while the first runs would undo or prepare twice. */
+let preparing = false
+
 /**
  * The folder the last analysis ran on — the apply endpoint's fallback repository root, for the
  * reports whose payload carries no repoPath (a report written before the field existed, or empty).
@@ -468,6 +479,62 @@ const server = Bun.serve({
         return new Response(`${detail}\n`, { status: 200 })
       } finally {
         analyzing = false
+      }
+    }
+    if (url.pathname === MERGE_PREP_ENDPOINT) {
+      if (request.method !== 'POST') {
+        return new Response('the merge-prep endpoint takes POST\n', { status: 405 })
+      }
+      let payload
+      try {
+        payload = await request.json()
+      } catch (failure) {
+        return new Response(`the body is not JSON: ${failure.message}\n`, { status: 400 })
+      }
+      // The repository to prepare: the page names it when it knows one, then the folder this
+      // server's last analysis ran on, then --repo. The wrapper is the same command the flow
+      // prints, so the click and the terminal cannot diverge in what they run.
+      const folder = (typeof payload?.folder === 'string' && payload.folder.trim())
+        || lastAnalyzedFolder
+        || repoArg
+      if (!folder || !existsSync(folder)) {
+        return new Response('the payload names no repository to prepare: analyze a folder first, '
+          + 'or pass folder\n', { status: 400 })
+      }
+      // The ref being merged in: what the page was told, or the merge in progress. After an undo
+      // git no longer remembers it, so a payload must carry it once the merge is gone.
+      let theirs = typeof payload?.theirs === 'string' ? payload.theirs.trim() : ''
+      if (!theirs) {
+        const mergeHead = join(folder, '.git', 'MERGE_HEAD')
+        theirs = existsSync(mergeHead) ? readFileSync(mergeHead, 'utf8').trim() : ''
+      }
+      if (!theirs) {
+        return new Response('no merge in progress (MERGE_HEAD) and no theirs ref given: type the '
+          + 'ref that is being merged\n', { status: 400 })
+      }
+      if (preparing) {
+        return new Response('a preparation is already running; wait for it to finish\n', { status: 409 })
+      }
+      preparing = true
+      try {
+        const wrapper = join(packageRoot, '..', 'scripts', 'merge-report', 'merge-prep.js')
+        const child = Bun.spawn(['bun', wrapper, folder, '--theirs', theirs],
+          { stdout: 'pipe', stderr: 'pipe' })
+        const [stdout, stderr] = await Promise.all([
+          new Response(child.stdout).text(),
+          new Response(child.stderr).text(),
+        ])
+        const exitCode = await child.exited
+        const detail = `${stdout}${stderr}`.trim()
+        // The page shows a summary; the terminal keeps the run's full per-entry output.
+        console.log(`[serve] merge-prep (exit ${exitCode}):\n${detail}`)
+        // 0 is prepared (or nothing to prepare: a map entry the trees contradict is data), 2 is
+        // misuse, anything else failed. The detail travels as JSON so the page shows it verbatim.
+        const status = exitCode === 0 ? 200 : exitCode === 2 ? 400 : 500
+        return new Response(JSON.stringify({ ok: exitCode === 0, detail }),
+          { status, headers: { 'content-type': 'application/json' } })
+      } finally {
+        preparing = false
       }
     }
     if (url.pathname === APPLY_ENDPOINT) {
@@ -707,6 +774,7 @@ if (watchSources) {
 console.log(`[serve] page      http://${host}:${server.port}/`)
 console.log(`[serve] decisions POST http://${host}:${server.port}${DECISIONS_ENDPOINT}`)
 console.log(`[serve] analyze   POST http://${host}:${server.port}${ANALYZE_ENDPOINT}`)
+console.log(`[serve] prep      POST http://${host}:${server.port}${MERGE_PREP_ENDPOINT}`)
 console.log(`[serve] agent     POST http://${host}:${server.port}${AGENT_ENDPOINT}`)
 {
   const agentSettings = agentSettingsFromEnv(process.env)

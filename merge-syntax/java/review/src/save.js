@@ -31,6 +31,14 @@ export const ANALYZE_ENDPOINT = '/api/analyze'
 export const APPLY_ENDPOINT = '/api/apply'
 
 /**
+ * The endpoint a served page asks the server to run the move-preparation pass for the repository
+ * under review: the wrapper undoes an in-progress merge, reads that repository's move map and runs
+ * MovePreparer over the two refs. Served-only, like the analyze and apply endpoints: a `file://`
+ * page has no server to ask, and the command it stands for is printed by the wrapper itself.
+ */
+export const MERGE_PREP_ENDPOINT = '/api/merge-prep'
+
+/**
  * Whether this document is being served rather than opened from a file.
  *
  * <p>Asked of the protocol rather than of a flag the build would have to bake in: the same `review.js` is used
@@ -175,6 +183,52 @@ export async function startReview(payload, {
       body: JSON.stringify(payload),
     })
     const text = await response.text()
+    return {
+      ok: response.ok,
+      detail: response.ok ? text.trim() : `the server refused it (HTTP ${response.status}): ${text.trim()}`,
+    }
+  } catch (failure) {
+    return { ok: false, detail: `could not reach the server (${failure.message})` }
+  }
+}
+
+/**
+ * Ask the server to run the move-preparation pass for a repository, by the same transport rule as
+ * the analysis: POST when served, and a refusal naming the command when the page is a file. The
+ * server answers `{ok, detail}` with the wrapper's own output, so the page shows exactly what the
+ * terminal would have: what was prepared, what the trees contradicted, and the manifest's path.
+ *
+ * @param {{folder?: string, theirs?: string}} payload the repository to prepare and the ref being
+ *   merged in (blank lets the server read the merge in progress, if there is one)
+ * @returns {Promise<{ok: boolean, detail: string}>}
+ */
+export async function runMergePrep(payload, {
+  location = globalThis.location,
+  fetchImpl = globalThis.fetch,
+} = {}) {
+  if (!isServed(location)) {
+    return {
+      ok: false,
+      detail: 'the page is a file: run merge-prep.js from the command line instead '
+        + '(bun run merge-syntax/java/scripts/merge-report/merge-prep.js <repoRoot> --theirs <ref>)',
+    }
+  }
+  try {
+    const response = await fetchImpl(MERGE_PREP_ENDPOINT, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(payload),
+    })
+    const text = await response.text()
+    let parsed = null
+    try {
+      parsed = JSON.parse(text)
+    } catch {
+      parsed = null
+    }
+    if (parsed && typeof parsed.ok === 'boolean') {
+      return { ok: parsed.ok, detail: (parsed.detail ?? text).trim() }
+    }
     return {
       ok: response.ok,
       detail: response.ok ? text.trim() : `the server refused it (HTTP ${response.status}): ${text.trim()}`,

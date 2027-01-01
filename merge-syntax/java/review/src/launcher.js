@@ -26,3 +26,40 @@ export function analyzePayload(folder, classpathFile) {
     ? { folder: trimmedFolder, classpathFile: trimmedClasspath }
     : { folder: trimmedFolder }
 }
+
+/**
+ * The review targets a page URL may carry: `?folder=…` and `?classpathFile=…`, both trimmed. An
+ * editing set that opens the launcher on a named repository passes them through its `previewQuery`,
+ * so the inputs start filled and only the Start analysis button is left to press. Absent or blank
+ * parameters are `null` — the launcher stays empty and waits. Pure like the rest of this file: a
+ * rule about the payload's inputs rather than about rendering.
+ *
+ * @param {string} [search] the location's search (may be '' or undefined)
+ * @returns {{ folder: string|null, classpathFile: string|null }}
+ */
+export function launcherPrefill(search) {
+  let params
+  try {
+    params = new URLSearchParams(String(search ?? ''))
+  } catch {
+    params = new URLSearchParams()
+  }
+  const folder = String(params.get('folder') ?? '').trim()
+  const classpathFile = String(params.get('classpathFile') ?? '').trim()
+  return { folder: folder || null, classpathFile: classpathFile || null }
+}
+
+/**
+ * Where a served page goes once the analysis succeeded: the report, not the launcher. The editing
+ * set that opens the launcher can carry `view=init` in its URL (and the prefill with it); a plain
+ * reload of that URL lands back on the launcher and the fresh report is never seen — the click
+ * looks like it did nothing. The query goes: the page's own routing re-derives the view from the
+ * report it just received (summary when there are files, init when there are none).
+ *
+ * @param {{ pathname?: string }} [location] the page's location (defaults to a bare root)
+ * @returns {string} the path to navigate to, without query or hash
+ */
+export function postAnalysisHref(location) {
+  const pathname = typeof location?.pathname === 'string' ? location.pathname : ''
+  return pathname.startsWith('/') ? pathname : '/'
+}

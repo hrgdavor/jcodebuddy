@@ -51,6 +51,28 @@
       "mode": "live"
     },
     {
+      "id": "review-user",
+      "label": "User mode · launcher",
+      "description": "The served page's init view: the empty Launcher waiting for a folder. The URL prefill (?folder=…, ?classpathFile=…) points it at a repository mid-merge — currently D:/wrk/_DEV/nexios-server — so only Start analysis is left to press.",
+      "entry": "src/index.jsx",
+      "scenario": null,
+      "owns": [
+        "src/index.jsx",
+        "src/views.js",
+        "src/routing.js",
+        "src/launcher.js",
+        "src/save.js",
+        "src/components/Launcher.jsx",
+        "index.html"
+      ],
+      "components": [
+        "App",
+        "Launcher"
+      ],
+      "mode": "live",
+      "previewQuery": "view=init&folder=D:/wrk/_DEV/nexios-server&classpathFile=D:/wrk/_DEV/nexios-server/classpath-lock.txt"
+    },
+    {
       "id": "review-detail",
       "label": "Detail view",
       "description": "The open file: the three-pane editor set, alignment and dimming, the change blocks and hunks, decisions and fix paths, the jump menu, and scroll sync.",

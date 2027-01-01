@@ -564,13 +564,20 @@ public class BranchConflictStore {
                 }
             }
             json.append("  \"resolvedCode\": ").append(quote(resolution.getResolvedCode()));
-            if (effectFields.isEmpty()) {
+            // Credit travels with the recorded decision: a replay must not launder an IDE-merge
+            // answer into a tool-decided one. Written only when it is not the default, so files
+            // from before the field existed stay byte-comparable in shape.
+            List<String> trailingFields = new ArrayList<>(effectFields);
+            if (!ConflictResolution.CREDIT_TOOL.equals(resolution.getResolvedBy())) {
+                trailingFields.add("  \"resolvedBy\": " + quote(resolution.getResolvedBy()));
+            }
+            if (trailingFields.isEmpty()) {
                 json.append("\n");
             } else {
                 json.append(",\n");
-                for (int i = 0; i < effectFields.size(); i++) {
-                    json.append(effectFields.get(i));
-                    if (i < effectFields.size() - 1) {
+                for (int i = 0; i < trailingFields.size(); i++) {
+                    json.append(trailingFields.get(i));
+                    if (i < trailingFields.size() - 1) {
                         json.append(",");
                     }
                     json.append("\n");
@@ -651,6 +658,7 @@ public class BranchConflictStore {
                 .filePath(filePath)
                 .type(type)
                 .resolvedCode(fields.getOrDefault("resolvedCode", ""))
+                .resolvedBy(fields.getOrDefault("resolvedBy", ConflictResolution.CREDIT_TOOL))
                 .resolutionStrategy(strategy)
                 .kind(parseKind(fields.get("kind"), strategy))
                 .sticky(Boolean.parseBoolean(fields.getOrDefault("sticky", "true")))

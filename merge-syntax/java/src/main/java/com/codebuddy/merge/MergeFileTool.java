@@ -540,6 +540,138 @@ public final class MergeFileTool {
     }
 
     /**
+     * Retype the blocks whose base evidence proves a removal. A {@link ConflictType#ONE_SIDE_ADD}
+     * block whose inserted lines' identity the base file already carried is not an insertion the
+     * removing branch never saw: it is content the removing branch removed here (possibly moving it
+     * to another file) while the other kept it. Detection names it the block-local way because
+     * detection never sees the base file; this pass, after the stamp and before resolution, is the
+     * one place both readings are available, so the report stops telling an addition story about a
+     * removal.
+     */
+    static List<Conflict> reclassifyRemovals(List<Conflict> detected) {
+        List<Conflict> reclassified = new ArrayList<>(detected.size());
+        boolean changed = false;
+        for (Conflict conflict : detected) {
+            Conflict next = reclassifyRemoval(conflict);
+            changed = changed || next != conflict;
+            reclassified.add(next);
+        }
+        return changed ? reclassified : detected;
+    }
+
+    /**
+     * The reclassification of one block: retyped when the base evidence proves the removal, left
+     * exactly as detected otherwise. The evidence is the insertion's <em>identity</em> - its first
+     * significant line, a member's declaration or a statement's head - being carried by the base
+     * file. A coincidental body line elsewhere in the file is not that evidence, which is why the
+     * identity rule, not the one-sided resolver's any-line guard, drives the retype.
+     */
+    static Conflict reclassifyRemoval(Conflict conflict) {
+        if (conflict.getType() != ConflictType.ONE_SIDE_ADD || conflict.getBaseFileLines() == null) {
+            return conflict;
+        }
+        Optional<OneSideAddConflictResolver.OneSideAdd> shape = OneSideAddConflictResolver.of(
+            conflict.getBaseCode(), conflict.getBranch1Code(), conflict.getBranch2Code());
+        if (shape.isEmpty()) {
+            return conflict;
+        }
+        List<String> inserted = shape.get().inserted();
+        if (!DeleteVsKeepConflictResolver.identityCarried(conflict.getBaseFileLines(), inserted)) {
+            return conflict;
+        }
+        return conflict
+            .withType(ConflictType.DELETE_VS_KEEP)
+            .withDescription(DeleteVsKeepConflictResolver.describeEvidence(
+                conflict.getBaseFileLines(), inserted));
+    }
+
+    /**
+     * Stamp the prepared moves onto this file's detected conflicts. The manifest
+     * ({@code .jcodebuddy/merge-prep.json}) was written by {@link MovePreparer} before the merge
+     * was kicked off, from the human-authored move map; this pass is the one place a prepared
+     * entry is tied back to the block it explains, so resolvers never have to know how the
+     * manifest was located. Same posture as {@link #withBaseEvidence}: a missing or unreadable
+     * manifest means preparation did not run, never a failed run.
+     */
+    static List<Conflict> withMovePreparation(List<Conflict> detected,
+                                              MovePreparer.Manifest manifest) {
+        if (manifest == null || manifest.preparations() == null
+            || manifest.preparations().isEmpty()) {
+            return detected;
+        }
+        List<Conflict> stamped = new ArrayList<>(detected.size());
+        boolean changed = false;
+        for (Conflict conflict : detected) {
+            MovePreparation preparation = matchPreparation(manifest, conflict);
+            changed = changed || preparation != null;
+            stamped.add(preparation == null ? conflict
+                : conflict.withMovePreparation(preparation));
+        }
+        return changed ? stamped : detected;
+    }
+
+    /**
+     * The prepared entry this conflict belongs to, or {@code null}: an entry whose source path is
+     * this conflict's file and whose member name one of the block's sides carries - or, for a
+     * retyped removal-vs-keep block, the entry for that path, because the block itself is the
+     * shape the preparation explains. File entries have no block of their own and never match
+     * here; they travel in the manifest for the reviewer to apply at the destination.
+     */
+    static MovePreparation matchPreparation(MovePreparer.Manifest manifest, Conflict conflict) {
+        for (MovePreparation entry : manifest.preparations()) {
+            if (!entry.isPrepared() || "file".equals(entry.kind())) {
+                continue;
+            }
+            if (!entry.from().equals(conflict.getFilePath())) {
+                continue;
+            }
+            if (conflict.getType() == ConflictType.DELETE_VS_KEEP) {
+                return entry;
+            }
+            String name = entry.name();
+            if (name != null && (mentions(conflict.getBranch1Code(), name)
+                || mentions(conflict.getBranch2Code(), name)
+                || mentions(conflict.getBaseCode(), name))) {
+                return entry;
+            }
+        }
+        return null;
+    }
+
+    /** True when one of the side's lines carries the member name. */
+    private static boolean mentions(String side, String name) {
+        if (side == null || side.isBlank()) {
+            return false;
+        }
+        for (String line : side.split("\n", -1)) {
+            if (line.contains(name)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The manifest this file's run may stamp, loaded best-effort from the repository root: no
+     * repository, no manifest, or an unreadable one all mean "no preparation ran", never a
+     * failed run - the same posture as {@link RepositoryProbe}.
+     */
+    private static MovePreparer.Manifest moveManifest(RepositoryProbe.Findings findings) {
+        MovePreparer.Manifest empty = new MovePreparer.Manifest(null, null, null, List.of());
+        if (findings == null || !findings.repositoryFound() || findings.repositoryRoot() == null) {
+            return empty;
+        }
+        try {
+            return MovePreparer.loadManifest(findings.repositoryRoot());
+        } catch (java.io.IOException e) {
+            System.err.println("could not read the move manifest "
+                + findings.repositoryRoot().resolve(MovePreparer.MANIFEST_RELATIVE_PATH)
+                + ": " + e.getMessage());
+            return empty;
+        }
+    }
+
+    /**
      * A count-like constant declaration: group 1 is the name, and only count-like names match -
      * {@code COUNT}, {@code SIZE}, {@code TOTAL}, {@code NUM_*}, {@code *_COUNT}. The value must
      * be a bare integer terminated by a semicolon, so a block that merely mentions a count-like
@@ -814,6 +946,12 @@ public final class MergeFileTool {
         // sibling lives in another block (see countConstantCoupling).
         Map<Integer, CountConstant> countCoupling = countConstantCoupling(parsed.blocks());
 
+        // The prepared moves this file's blocks may belong to, loaded once from the repository
+        // root before the loop: the manifest MovePreparer wrote before the merge was kicked off,
+        // from the human-authored move map. Read best-effort, like the repository probe: a missing
+        // manifest means no preparation ran, and the run continues exactly as it would have.
+        MovePreparer.Manifest moveManifest = moveManifest(findings);
+
         // The lookups a cross-block effect applied in one block needs: the block number a target
         // region names, where each block's reported resolutions live (for reconciling a target's
         // own answer), and the effects collected from applied blocks as the loop goes.
@@ -829,11 +967,19 @@ public final class MergeFileTool {
             // The count-constant coupling the file-level scan found is stamped onto the block's
             // CONSTANT_ADD conflicts here, beside the base-evidence stamp: the resolver reads it
             // when it merges a role sequence and needs to target the sibling count block.
-            List<Conflict> detected = withCountCoupling(
-                withBaseEvidence(detector.detect(
-                    reportedPath, baseSlice, block.ours(), block.theirs(), typeContext,
-                    block.hasBase(), whitespace), baseFileLines),
-                countCoupling.get(block.number()));
+            List<Conflict> detected = withMovePreparation(
+                reclassifyRemovals(withCountCoupling(
+                    withBaseEvidence(detector.detect(
+                        reportedPath, baseSlice, block.ours(), block.theirs(), typeContext,
+                        block.hasBase(), whitespace), baseFileLines),
+                    countCoupling.get(block.number()))),
+                moveManifest);
+            // reclassifyRemovals sits above the stamps because it reads exactly those two pieces of
+            // evidence (the base file, the count coupling is irrelevant to it) and its output - a
+            // retyped block - is what resolution and the report must see. withMovePreparation sits
+            // above it because the stamp matches the RETYPED shape: the manifest explains the
+            // removal the reclassification proved, and the resolver reads the preparation off the
+            // same list resolution does, so the indices stay aligned.
             // The detector works on this block's slices, so a conflict's region is relative to the BLOCK. A reader
             // of the report is looking at the FILE, so the block's own region is stamped instead. That is also the
             // only thing that groups the conflicts sharing a block - and the page reads per block, because this

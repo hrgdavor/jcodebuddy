@@ -207,11 +207,24 @@ public final class DecisionRecorder {
             .kind(ConflictResolution.ResolutionKind.DEFERRED)
             .sticky(true)
             .explanation(decision.path("explanation").asString("accepted in the review page"))
+            // A decision recorded from the page is a human's, unless the document says otherwise:
+            // the credit is read, not assumed, so a replay keeps answering to whoever earned it.
+            // An empty value reads as absent — an older export carries no credit at all.
+            .resolvedBy(creditOf(decision))
             .branchName(store.getBranchName())
             .effects(effectsOf(decision))
             .build();
         store.record(conflict, recorded);
         return null;
+    }
+
+    /**
+     * The credit a decision carries: what the document says, or the reviewer when it says nothing —
+     * a decision accepted on the page is a human's, and an older export has no credit to read.
+     */
+    private static String creditOf(JsonNode decision) {
+        String credit = decision.path("resolvedBy").asString("");
+        return credit.isBlank() ? ConflictResolution.CREDIT_REVIEWER : credit;
     }
 
     /**

@@ -494,6 +494,11 @@ public final class MergeReportWriter {
                 .append(",\n");
             json.append("          \"resolvedCode\": ").append(quote(resolution.getResolvedCode()))
                 .append(",\n");
+            // Who the answer is credited to. Written always — a missing key would leave a renderer
+            // guessing whether "tool" was meant or an older report — and never empty: the default
+            // is filled on the resolution.
+            json.append("          \"resolvedBy\": ").append(quote(resolution.getResolvedBy()))
+                .append(",\n");
             json.append("          \"signature\": ")
                 .append(quote(ConflictSignature.of(resolution.getType(), resolution.getFilePath(),
                         resolution.getBranch1Code(), resolution.getBranch2Code()).toFileName()))

@@ -450,6 +450,13 @@ public class MergeConflictResolver {
         if (resolution.getKind() != ConflictResolution.ResolutionKind.MANUAL) {
             return resolution;
         }
+        if (conflict.getType() == ConflictType.DELETE_VS_KEEP) {
+            // Both readings lose a branch's work, and the ported pass would pick the kept side (an
+            // empty side composes to nothing) and stamp it PASSED, presenting a resurrection as a
+            // composed merge. This type states its evidence and leaves the choice to a human, so no
+            // tier offers an answer for it.
+            return resolution;
+        }
         String base = conflict.getBaseCode();
         String ours = conflict.getBranch1Code();
         String theirs = conflict.getBranch2Code();

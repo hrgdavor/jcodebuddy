@@ -17,11 +17,13 @@ import {
   ANALYZE_ENDPOINT,
   APPLY_ENDPOINT,
   DECISIONS_ENDPOINT,
+  MERGE_PREP_ENDPOINT,
   applyDecisions,
   downloadDecisions,
   isServed,
   saveDecisions,
   startReview,
+  runMergePrep,
 } from '../src/save.js'
 
 const FILE_URL = { protocol: 'file:' }
@@ -150,6 +152,9 @@ test('the endpoint constant matches what serve.js exposes', () => {
   const applyDeclared = serve.match(/const APPLY_ENDPOINT = '([^']+)'/)
   assert.ok(applyDeclared, 'serve.js must declare the apply endpoint for this test to compare')
   assert.equal(applyDeclared[1], APPLY_ENDPOINT)
+  const prepDeclared = serve.match(/const MERGE_PREP_ENDPOINT = '([^']+)'/)
+  assert.ok(prepDeclared, 'serve.js must declare the merge-prep endpoint for this test to compare')
+  assert.equal(prepDeclared[1], MERGE_PREP_ENDPOINT)
 })
 
 test('startReview POSTs the payload to the analyze endpoint, and reports success', async () => {
@@ -192,6 +197,57 @@ test('a file:// page says there is no server, and never tries to reach one', asy
 
   assert.equal(result.ok, false)
   assert.match(result.detail, /no server/)
+})
+
+test('runMergePrep POSTs the refs and shows the wrapper\'s own output', async () => {
+  const calls = []
+  const result = await runMergePrep({ theirs: 'DEV' }, {
+    location: HTTP_URL,
+    fetchImpl: async (url, init) => {
+      calls.push({ url, init })
+      return {
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({
+          ok: true,
+          detail: 'prepared 54 move(s) from .jcodebuddy/merge-moves.json\n  PREPARED member ping\n',
+        }),
+      }
+    },
+  })
+
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].url, MERGE_PREP_ENDPOINT)
+  assert.equal(calls[0].init.method, 'POST')
+  assert.deepEqual(JSON.parse(calls[0].init.body), { theirs: 'DEV' })
+  assert.equal(result.ok, true)
+  assert.match(result.detail, /prepared 54 move/)
+})
+
+test('a refused preparation is reported with the server\'s words, not swallowed', async () => {
+  const result = await runMergePrep({ theirs: '' }, {
+    location: HTTP_URL,
+    fetchImpl: async () => ({
+      ok: false,
+      status: 400,
+      text: async () => JSON.stringify({ ok: false, detail: 'no merge in progress and no theirs ref' }),
+    }),
+  })
+
+  assert.equal(result.ok, false)
+  assert.match(result.detail, /no merge in progress/)
+})
+
+test('a file:// page names the command instead of pretending to run it', async () => {
+  const result = await runMergePrep({ theirs: 'DEV' }, {
+    location: FILE_URL,
+    fetchImpl: async () => {
+      throw new Error('a file:// page must not try to reach a server')
+    },
+  })
+
+  assert.equal(result.ok, false)
+  assert.match(result.detail, /merge-prep\.js/)
 })
 
 test('applyDecisions POSTs the payload and shows the server\'s per-file outcomes', async () => {

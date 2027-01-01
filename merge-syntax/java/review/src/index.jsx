@@ -30,6 +30,7 @@ import { isServed } from './save.js'
 import { DetailBar, FileSection, FileShell } from './components/Detail.jsx'
 import { ExportBar } from './components/ExportBar.jsx'
 import { Launcher } from './components/Launcher.jsx'
+import { MergePrep } from './components/MergePrep.jsx'
 import { Summary, SummaryFiles } from './components/Summary.jsx'
 
 function App() {
@@ -184,6 +185,10 @@ function App() {
         >
           {$detailBar}
         </span>
+        {/* The repository-level recovery control lives in the top bar, visible from every view:
+            the reviewer spots a move-caused merge while looking at its conflicts, and the undo +
+            prepare click should not require navigating to a view first. Served-only. */}
+        {isServed() && !exampleMode ? <MergePrep /> : null}
       </nav>
       <div
         class="view view-init"

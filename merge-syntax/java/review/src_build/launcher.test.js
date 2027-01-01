@@ -1,6 +1,6 @@
 import { test } from 'bun:test'
 import assert from 'node:assert/strict'
-import { analyzePayload } from '../src/launcher.js'
+import { analyzePayload, launcherPrefill, postAnalysisHref } from '../src/launcher.js'
 
 test('the folder travels trimmed, and an empty classpath file is absent rather than empty', () => {
   assert.deepEqual(analyzePayload('  D:/wrk/sync/git/sample-repo  ', ''), {
@@ -28,4 +28,25 @@ test('a classpath file alone travels without a folder: the server reviews the fi
     folder: '',
     classpathFile: 'D:/wrk/sync/git/sample-repo/classpath-lock.txt',
   })
+})
+
+test('the URL prefill carries both targets trimmed, and blanks stay null', () => {
+  assert.deepEqual(launcherPrefill('?view=init&folder=D:/wrk/_DEV/nexios-server&classpathFile=D:/wrk/_DEV/nexios-server/classpath-lock.txt'), {
+    folder: 'D:/wrk/_DEV/nexios-server',
+    classpathFile: 'D:/wrk/_DEV/nexios-server/classpath-lock.txt',
+  })
+  assert.deepEqual(launcherPrefill('?folder=%20%20repo%20%20'), { folder: 'repo', classpathFile: null })
+  assert.deepEqual(launcherPrefill('?folder=   '), { folder: null, classpathFile: null })
+  assert.deepEqual(launcherPrefill(''), { folder: null, classpathFile: null })
+  assert.deepEqual(launcherPrefill(undefined), { folder: null, classpathFile: null })
+})
+
+test('the post-analysis href is the bare path: the query the set opened on never rides along', () => {
+  // A `view=init` (or any query) in the location is exactly what made a successful analysis look
+  // like it did nothing: reloading it landed back on the launcher instead of the fresh report.
+  assert.equal(postAnalysisHref({ pathname: '/' }), '/')
+  assert.equal(postAnalysisHref({ pathname: '/review.html' }), '/review.html')
+  assert.equal(postAnalysisHref({}), '/')
+  assert.equal(postAnalysisHref(undefined), '/')
+  assert.equal(postAnalysisHref({ pathname: 'relative' }), '/')
 })

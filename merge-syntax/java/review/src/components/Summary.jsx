@@ -46,8 +46,9 @@ export function Summary({ summary, files = [] }) {
     <div>
       <h2>Summary</h2>
       <div class="chips" layout>
-        <Chip label="auto" value={auto} tone="var(--auto)" />
         <Chip label="replayed" value={summary.replayedDecisions ?? 0} />
+        <Chip label="files" value={summary.files ?? 0} />
+        <Chip label="review" value={review} tone="var(--review)" />
         <Chip
           x-if={compareOnly.length > 0}
           label="compare-only"
@@ -55,9 +56,7 @@ export function Summary({ summary, files = [] }) {
           tone="var(--class-compare)"
           hint="declared compare-only: visible for review, never merged or applied — updated by hand"
         />
-        <Chip label="files" value={summary.files ?? 0} />
-        <Chip label="suggestions" value={suggestions} tone="var(--review)" />
-        <Chip label="unapplied replays" value={summary.unappliedReplays ?? 0} tone="var(--manual)" />
+        <Chip label="auto" value={auto} tone="var(--auto)" />
         <Chip label="clean" value={summary.cleanFiles ?? 0} />
         <Chip label="conflicts" value={conflicts} />
         <Chip label="unclassified" value={summary.leftoverBlocks ?? 0} tone="var(--manual)" />
@@ -70,8 +69,9 @@ export function Summary({ summary, files = [] }) {
           tone={(summary.autoMergeGuardViolations ?? 0) > 0 ? 'var(--manual)' : undefined}
         />
         <Chip label="manual" value={manual} tone="var(--manual)" />
-        <Chip label="review" value={review} tone="var(--review)" />
         <Chip label="dry run" value={String(summary.dryRun ?? false)} />
+        <Chip label="suggestions" value={suggestions} tone="var(--review)" />
+        <Chip label="unapplied replays" value={summary.unappliedReplays ?? 0} tone="var(--manual)" />
         <Chip label="fully resolved" value={String(summary.fullyResolved ?? false)} />
         <Chip
           x-if={generatedCount > 0}
