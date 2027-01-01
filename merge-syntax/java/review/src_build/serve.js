@@ -66,6 +66,14 @@ const port = Number(valueOf('--port', '8788'))
 const branch = valueOf('--branch', '')
 const historyRoot = valueOf('--history', '')
 const noRecord = args.includes('--no-record')
+/**
+ * Build the page with the JSX dev runtime (`--jsx-dev`) so every element carries its `_source`
+ * location. The jsxed editing loop needs this: the agent the proxy injects reports an Alt+click by
+ * reading `element._source`, and the production runtime does not set it (only `jsxDEV` does). Off by
+ * default, so a plain `serve.js` and the `file://` artifact stay the production build; the dev-loop
+ * launcher (`scripts/merge-report/edit-review.js`) turns it on.
+ */
+const dev = args.includes('--dev')
 const reportArg = valueOf('--report', null)
 /**
  * The repository the apply endpoint falls back to when neither the payload nor a past analysis
@@ -100,7 +108,7 @@ const AGENT_ENDPOINT = '/api/agent'
 function usage(stream) {
   stream.write(
     'usage: bun run src_build/serve.js [--report <report.json>] [--out <dir>] [--host <addr>] '
-      + '[--port <n>] [--branch <name>] [--history <dir>] [--no-record] [--watch] '
+      + '[--port <n>] [--branch <name>] [--history <dir>] [--no-record] [--dev] [--watch] '
       + '[--generated <dir>]\n',
   )
 }
@@ -115,6 +123,7 @@ const buildArgs = () => {
   if (currentReport) {
     args.push('--report', currentReport)
   }
+  if (dev) args.push('--dev')
   return args
 }
 
@@ -133,6 +142,19 @@ function rebuildPage(reason) {
   console.log(`[serve] rebuilt${reason ? ` (${reason})` : ''}`)
   return true
 }
+
+/**
+ * The watcher's coalescing state, hoisted so the request handlers can reach it. One save produces a
+ * burst of events; they are coalesced into one rebuild after a short quiet period. A refresh that
+ * races that period would be answered with the previous bundle — observed in the edit loop as "the
+ * refresh after a save is one edit late" — so the page handlers flush the pending debounce
+ * synchronously first ({@link flushPendingRebuild}) and a request that lands while a rebuild blocks
+ * the loop is queued behind it anyway.
+ */
+let rebuildTimer = null
+let rebuildPending = ''
+/** Flush a pending watcher debounce now; a no-op when nothing is pending or there is no watcher. */
+let flushPendingRebuild = () => {}
 
 const built = Bun.spawnSync(['bun', ...buildArgs()], { stdio: ['ignore', 'pipe', 'pipe'], cwd: packageRoot })
 if (built.exitCode !== 0) {
@@ -629,11 +651,14 @@ const server = Bun.serve({
         headers: { 'content-type': 'application/json' },
       })
     }
-    if (url.pathname === '/' || url.pathname === '/index.html') {
-      return new Response(readFileSync(pagePath, 'utf8'), { headers: { 'content-type': 'text/html' } })
-    }
-    if (url.pathname === '/review.js') {
-      return new Response(readFileSync(scriptPath, 'utf8'), { headers: { 'content-type': 'text/javascript' } })
+    if (url.pathname === '/' || url.pathname === '/index.html' || url.pathname === '/review.js') {
+      // A refresh that races a save must not be answered with the previous bundle: flush the
+      // watcher's pending debounce now, so the bytes on disk are this save's before they are read.
+      flushPendingRebuild()
+      const isScript = url.pathname === '/review.js'
+      return new Response(readFileSync(isScript ? scriptPath : pagePath, 'utf8'), {
+        headers: { 'content-type': isScript ? 'text/javascript' : 'text/html' },
+      })
     }
     return new Response('not found\n', { status: 404 })
   },
@@ -643,17 +668,23 @@ if (watchSources) {
   // One save produces a burst of events; they are coalesced into one rebuild. Only `src/` and
   // `index.html` are watched: the build's own output (.generated/, the out dir) is not an input, and
   // watching it would have every rebuild trigger the next one.
-  let timer = null
-  let pending = ''
   const schedule = (reason) => {
-    pending = pending ? `${pending}, ${reason}` : reason
-    if (timer) return
-    timer = setTimeout(() => {
-      timer = null
-      const why = pending
-      pending = ''
+    rebuildPending = rebuildPending ? `${rebuildPending}, ${reason}` : reason
+    if (rebuildTimer) return
+    rebuildTimer = setTimeout(() => {
+      rebuildTimer = null
+      const why = rebuildPending
+      rebuildPending = ''
       rebuildPage(why)
     }, 150)
+  }
+  flushPendingRebuild = () => {
+    if (!rebuildTimer) return
+    clearTimeout(rebuildTimer)
+    rebuildTimer = null
+    const why = rebuildPending
+    rebuildPending = ''
+    rebuildPage(why)
   }
   // Editors save atomically: a temp file beside the target, then a swap. Those events name the temp
   // file, not the edit, and rebuilding on them would report a change that never happened (observed

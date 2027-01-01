@@ -575,6 +575,12 @@
       table.callsites td.site { white-space: nowrap; }
       table.callsites tr:last-child td { border-bottom: none; }
       .hunk:focus { outline: 2px solid rgba(47, 111, 235, 0.35); outline-offset: 2px; }
+      /* x-if toggles the `hidden` attribute; the authored display rules above (.badge, .exportbar,
+         .panes, .jumpdrop, …) would otherwise keep a hidden node painting, so the attribute owns
+         visibility outright. The doubled attribute keeps that ownership against authored class
+         rules without `!important`, so an inline display (the editor's move mode revealing hidden
+         siblings while it arms) can still override it. */
+      [hidden][hidden] { display: none; }
     </style>
   </head>
   <body>

@@ -1,0 +1,92 @@
+{
+  "sets": [
+    {
+      "id": "review-summary",
+      "label": "Summary view",
+      "description": "The run counts, the file list with its status badges and decisions, the hide filters, and the export bar.",
+      "entry": "src/index.jsx",
+      "scenario": null,
+      "owns": [
+        "src/index.jsx",
+        "src/store.js",
+        "src/views.js",
+        "src/classes.js",
+        "src/status.js",
+        "src/filters.js",
+        "src/save.js",
+        "src/components/Summary.jsx",
+        "src/components/ExportBar.jsx",
+        "src/components/classHints.js"
+      ],
+      "components": [
+        "Summary",
+        "SummaryFiles"
+      ],
+      "mode": "live",
+      "previewQuery": "view=summary"
+    },
+    {
+      "id": "review-shell",
+      "label": "Review parts",
+      "description": "The app shell and navigation, the init launcher, and the modules every view shares (views, classes, status badges, the agent payload, save/export).",
+      "entry": "src/index.jsx",
+      "scenario": null,
+      "owns": [
+        "src/index.jsx",
+        "src/store.js",
+        "src/routing.js",
+        "src/views.js",
+        "src/classes.js",
+        "src/status.js",
+        "src/launcher.js",
+        "src/agent.js",
+        "src/save.js",
+        "src/components/Launcher.jsx",
+        "index.html"
+      ],
+      "components": [
+        "App",
+        "Launcher"
+      ],
+      "mode": "live"
+    },
+    {
+      "id": "review-detail",
+      "label": "Detail view",
+      "description": "The open file: the three-pane editor set, alignment and dimming, the change blocks and hunks, decisions and fix paths, the jump menu, and scroll sync.",
+      "entry": "src/index.jsx",
+      "scenario": null,
+      "owns": [
+        "src/index.jsx",
+        "src/store.js",
+        "src/views.js",
+        "src/classes.js",
+        "src/status.js",
+        "src/save.js",
+        "src/blocks.js",
+        "src/changes.js",
+        "src/decisions.js",
+        "src/jumpMenu.js",
+        "src/sourcePanes.js",
+        "src/codeEditor.js",
+        "src/alignPanes.js",
+        "src/lineViewer.js",
+        "src/scrollSync.js",
+        "src/sides.js",
+        "src/spacers.js",
+        "src/renderMode.js",
+        "src/components/Detail.jsx",
+        "src/components/EditorSets.jsx",
+        "src/components/CardActions.jsx",
+        "src/components/AgentActions.jsx",
+        "src/components/classHints.js"
+      ],
+      "components": [
+        "FileShell",
+        "DetailBar"
+      ],
+      "mode": "live",
+      "previewQuery": "view=detail"
+    }
+  ]
+}
