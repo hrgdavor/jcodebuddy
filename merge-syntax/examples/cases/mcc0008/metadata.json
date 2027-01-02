@@ -1,10 +1,11 @@
 {
-  "code": "mcc0009",
+  "code": "mcc0008",
   "scenario": "new-container-implements",
   "family": "new-container",
   "familyLabel": "New container list",
   "languages": [
     "java",
-    "typescript"
+    "typescript",
+    "jsharp"
   ]
 }

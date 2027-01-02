@@ -193,8 +193,8 @@ executable body is not claimed.
 
 ## New container list family — Java/J# and TypeScript
 
-`new-container-implements` (Java and TypeScript) and `new-container-jsharp-implements`
-start from a class without an `implements` list. Branch 1 adds `implements Foo`, branch 2 adds
+`new-container-implements` (Java, TypeScript and J# - the J# telling joined it as a
+language; its separate scenario is gone) starts from a class without an `implements` list. Branch 1 adds `implements Foo`, branch 2 adds
 `implements Bar`; the result is `SUGGESTION / NEW_CONTAINER_UNION` with
 `implements Foo, Bar`. The tests are named `NEW_CONTAINER_UNION per language: <language>`.
 JavaScript has no `implements` keyword and stays out. Only plain/dotted interface names at the same class-header boundary are claimed;

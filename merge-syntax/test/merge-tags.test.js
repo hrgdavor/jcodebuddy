@@ -55,7 +55,7 @@ test('the scenarios overlap: one merge, several shapes, all codes carried', () =
   assert.deepEqual(tagsOf('one-sided-insertion-java'), ['mct003', 'mct004'])
   assert.deepEqual(tagsOf('statement-insertion-java'), ['mct003'])
   // A case's boundary variant claims the refusal shape beside the shape it studies: the tags
-  // are defined by id, and mcc0033's two-disjuncts variant names both in its id.
+  // are defined by id, and mcc0009's two-disjuncts variant names both in its id.
   assert.deepEqual(
     EXAMPLES.find((example) => example.variant === 'two-disjuncts-refusal')?.tags,
     ['mct003', 'mct010'], 'the refusal variant carries both shapes it is')

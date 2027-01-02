@@ -209,7 +209,10 @@ export const STRATEGY_PURPOSE = {
     purpose: 'Composes statements both branches inserted at the same spot in one body, keeping branch 1\'s then branch 2\'s, so an add/add git stops on still merges.',
   },
   NEW_CONTAINER_UNION: {
-    purpose: 'Unions a newly introduced container or implements list, keeping branch 1\'s order and adding only what branch 2 contributes.',
+    purpose: 'Unions a newly introduced container or implements list, keeping branch 1\'s order and adding only what branch 2 contributes. '
+      + 'The literal `implements` keyword exists only in java, jsharp and typescript - javascript has no such keyword, and c# and c3 spell '
+      + 'the parent list as a colon inheritance, python as base classes, zig has no implements syntax - so the union is claimed where the '
+      + 'keyword exists, and the J# telling carries its own scenario (mcc0009) beside the java/typescript one (mcc0008).',
   },
   ENUM_CONSTANT_UNION: {
     purpose: 'Unions the constants two branches added to one enum, keeping branch 1\'s list style and each name once.',
@@ -362,7 +365,7 @@ export const formattingAdditionExamples = byScenarios(['formatting-add'])
 export const additiveDeclarationExamples = byScenarios(['additive-declarations'])
 export const oneSidedInsertionExamples = byScenarios(['one-sided-insertion'])
 export const statementInsertionExamples = byScenarios(['statement-insertion'])
-export const newContainerExamples = byScenarios(['new-container-implements', 'new-container-jsharp-implements'])
+export const newContainerExamples = byScenarios(['new-container-implements'])
 export const keyedEntryExamples = byScenarios(['keyed-entry'])
 export const grammarFieldExamples = byScenarios(['grammar-field-return-and-parameter', 'grammar-field-jsharp-return-and-parameter'])
 export const documentationExamples = byScenarios(['documentation'])

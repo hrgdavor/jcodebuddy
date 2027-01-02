@@ -100,7 +100,7 @@ test('the menu carries one entry per mcc code and the detail shows one scenario 
     }
   }
   // Tabs exist only for cases that carry variants, and inside them one tab per shape: the
-  // language folder's own fixture included (mcc0033 shows one per language and shape). A
+  // language folder's own fixture included (mcc0009 shows one per language and shape). A
   // variant-less case carries no tab row at all; panels stay one per catalog entry.
   const variantScenarioKeys = new Set(
     EXAMPLES.filter((example) => example.variant).map((example) => mergeScenarioKey(example)))
@@ -110,9 +110,9 @@ test('the menu carries one entry per mcc code and the detail shows one scenario 
   const mcc0002 = html.slice(html.indexOf('id="scenario-mcc0002"'), html.indexOf('id="scenario-mcc0003"'))
   assert.ok(mcc0002.includes('data-has-variants="false"'), 'a case without variants says so')
   assert.ok(!mcc0002.includes('class="language-tab"'), 'a case without variants carries no tab row')
-  const mcc0033Section = html.slice(html.indexOf('id="scenario-mcc0033"'), html.indexOf('</main>'))
-  assert.ok(mcc0033Section.includes('data-has-variants="true"'), 'the variants case says so')
-  assert.ok(mcc0033Section.includes('class="language-tabs"'), 'the variants case carries its tab row')
+  const mcc0009Section = html.slice(html.indexOf('id="scenario-mcc0009"'), html.indexOf('</main>'))
+  assert.ok(mcc0009Section.includes('data-has-variants="true"'), 'the variants case says so')
+  assert.ok(mcc0009Section.includes('class="language-tabs"'), 'the variants case carries its tab row')
   // The tab row and the content box are ONE folder, not two floating pieces: the row carries the
   // shelf rule the tabs sit on, the selected tab drops a white bottom edge 1px over that rule so
   // its white runs into the card's white, and the card hangs from the row — square top corners,
@@ -138,12 +138,12 @@ test('a case with variants shows each variant as its own labelled card and its o
     assert.ok(html.includes(`data-variant="${example.variant}"`), example.id)
     assert.ok(html.includes(`variant · ${example.variantLabel}`), example.id)
   }
-  // The tabs are the variants: mcc0033's variants are three shapes in each of the eight
+  // The tabs are the variants: mcc0009's variants are three shapes in each of the eight
   // languages - twenty-four tabs, each naming the shape it studies, each with its own panel.
   assert.equal((html.match(/data-tabpanel="java\|raw-term"/g) ?? []).length, 1,
-    'mcc0033 carries its raw-term variant as its own tab panel')
+    'mcc0009 carries its raw-term variant as its own tab panel')
   assert.equal((html.match(/data-tabpanel="java\|two-disjuncts-refusal"/g) ?? []).length, 1,
-    'mcc0033 carries its boundary variant as its own tab panel')
+    'mcc0009 carries its boundary variant as its own tab panel')
   assert.ok(html.includes('>fold by named clause</button>'),
     'the first shape tab names its shape, not its language')
   assert.ok(html.includes('>raw-term fold</button>'), 'the variant tab names its shape, not its language')
@@ -152,12 +152,12 @@ test('a case with variants shows each variant as its own labelled card and its o
   assert.doesNotMatch(html, /Java · /, 'no tab carries a language name')
   // The dots belong to each TAB: exactly one per tab, the level its own variant decides, and no
   // combined dot row anywhere - the menu row holds the union, each card its one dot.
-  const mcc0033 = html.slice(html.indexOf('id="scenario-mcc0033"'), html.indexOf('</main>'))
-  const tabRow = (mcc0033.match(/<div class="language-tabs"[\s\S]*?<\/div>/) ?? [''])[0]
+  const mcc0009 = html.slice(html.indexOf('id="scenario-mcc0009"'), html.indexOf('</main>'))
+  const tabRow = (mcc0009.match(/<div class="language-tabs"[\s\S]*?<\/div>/) ?? [''])[0]
   assert.ok(!tabRow.includes('section-levels'), 'the tab row carries no combined dot row')
   const tabButtons = tabRow.match(/<button[\s\S]*?<\/button>/g) ?? []
-  assert.equal(tabButtons.length, EXAMPLES.filter((example) => example.code === 'mcc0033').length,
-    'mcc0033 carries one tab per language and shape')
+  assert.equal(tabButtons.length, EXAMPLES.filter((example) => example.code === 'mcc0009').length,
+    'mcc0009 carries one tab per language and shape')
   for (const tab of tabButtons) {
     assert.equal((tab.match(/class="level-icon"/g) ?? []).length, 1, 'each tab carries exactly one dot')
   }
@@ -242,7 +242,7 @@ test('the menu is one flat list ordered by case number with a search box', () =>
   assert.doesNotMatch(html, /border-top: 2px solid var\(--ink\)/, 'no rule above the section header')
   assert.doesNotMatch(html, /<header class="family-header">\s*<p class="eyebrow">/,
     'the header carries no eyebrow above the title')
-  assert.match(html, /<h2 id="scenario-mcc0033-title"><span class="section-code">mcc0033<\/span>/,
+  assert.match(html, /<h2 id="scenario-mcc0009-title"><span class="section-code">mcc0009<\/span>/,
     'the code is the title\'s first words')
   assert.match(html, /\.family-header h2 \.section-code \{ color: var\(--muted\); \}/,
     'the code inside the title is gray')
@@ -278,15 +278,15 @@ test('the menu is one flat list ordered by case number with a search box', () =>
 test('every case row and section header carries the resolution levels the case reaches', () => {
   // The icons are the categorization: a row shows every level its variants and language variants
   // reach, so a case that automerges in one language and stays manual in another shows both
-  // dots. mcc0033 is the pinned example: its variants fold (SUGGESTION) and refuse (MANUAL).
+  // dots. mcc0009 is the pinned example: its variants fold (SUGGESTION) and refuse (MANUAL).
   const menuHtml = html.slice(0, html.indexOf('</nav>'))
-  const mcc0033Row = (menuHtml.match(/class="menu-example" data-code="mcc0033"[\s\S]*?<\/button>/) ?? [''])[0]
-  assert.ok(mcc0033Row.includes('data-code="mcc0033"'), 'the row exists')
-  assert.equal((mcc0033Row.match(/class="level-icon"/g) ?? []).length, 2,
+  const mcc0009Row = (menuHtml.match(/class="menu-example" data-code="mcc0009"[\s\S]*?<\/button>/) ?? [''])[0]
+  assert.ok(mcc0009Row.includes('data-code="mcc0009"'), 'the row exists')
+  assert.equal((mcc0009Row.match(/class="level-icon"/g) ?? []).length, 2,
     'the refactored-condition case shows both levels it reaches')
-  assert.ok(mcc0033Row.includes('title="Suggested: A candidate merge is proposed; a human accepts it."'),
+  assert.ok(mcc0009Row.includes('title="Suggested: A candidate merge is proposed; a human accepts it."'),
     'the suggested level\'s icon carries its meaning')
-  assert.ok(mcc0033Row.includes('title="Left to a human: No compiler-free rule claims it; a human resolves it."'),
+  assert.ok(mcc0009Row.includes('title="Left to a human: No compiler-free rule claims it; a human resolves it."'),
     'the manual level\'s icon carries its meaning')
   const scenarioCount = new Set(EXAMPLES.map(mergeScenarioKey)).size
   const rows = menuHtml.match(/class="menu-example"[\s\S]*?<\/button>/g) ?? []

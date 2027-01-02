@@ -458,8 +458,8 @@ token survives in order. Both inserted runs start with `implements` and contain 
 comma-separated list of identifiers or dotted identifiers; base has no list and the next
 base token is `{`. The candidate is rebuilt from branch 1, reparsed, and its complete
 token sequence is checked against the expected union. Repeating an interface name from
-branch 1 is not duplicated. The examples are `new-container-implements` (Java and TypeScript) and
-`new-container-jsharp-implements`; extra tests cover branch-1 order, de-duplication, an
+branch 1 is not duplicated. The examples are `new-container-implements` (Java, TypeScript and J#); extra tests cover
+branch-1 order, de-duplication, an
 existing `extends Base` header, and the refusal boundaries.
 
 **Not claimed.** Generic type arguments, annotations, array types, comments inside the

@@ -22,10 +22,14 @@ import { EXAMPLES, mergeScenarioKey } from '../examples/cases.js'
  *  with the enum-constant union scenario (1 scenario, appended at the end).
  *
  *  Appended after the enum-constants union: the refactored-condition-addition scenario, the
- *  structural fold of an incoming condition term onto a locally refactored condition (mcc0033).
+ *  structural fold of an incoming condition term onto a locally refactored condition (mcc0009).
  *
  *  The variant support (2027-01-02) added no scenario: a case's variants live inside its own
  *  folders (variants/<slug>/) and share the case's code and scenario identity, pinned below.
+ *
+ *  2027-01-02: the J# implements telling joined new-container-implements as a language -
+ *  its separate scenario is gone - and refactored-condition-addition moved into the freed
+ *  mcc0009 slot, so mcc0033 is the new empty slot at the end.
  *
  *  2026-12-29 (consolidation): two scenarios that told a story another scenario already told were
  *  removed - formatting-overlap (the same "both branches reformat the same region" merge as
@@ -43,7 +47,6 @@ const FROZEN = {
   'one-sided-insertion': 'mcc0006',
   'statement-insertion': 'mcc0007',
   'new-container-implements': 'mcc0008',
-  'new-container-jsharp-implements': 'mcc0009',
   'keyed-entry': 'mcc0010',
   'grammar-field-return-and-parameter': 'mcc0011',
   'grammar-field-jsharp-return-and-parameter': 'mcc0012',
@@ -67,7 +70,7 @@ const FROZEN = {
   'classic-git-both-add-imports': 'mcc0030',
   'classic-git-formatting-vs-change': 'mcc0031',
   'enum-constants': 'mcc0032',
-  'refactored-condition-addition': 'mcc0033',
+  'refactored-condition-addition': 'mcc0009',
 }
 
 test("every example carries its scenario's frozen code", () => {

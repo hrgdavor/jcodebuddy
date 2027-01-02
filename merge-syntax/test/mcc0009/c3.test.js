@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 /**
- * Contract test for mcc0033 (refactored-condition-addition) in C3.
- * Generated from the example tree at examples/cases/mcc0033/c3/: the
+ * Contract test for mcc0009 (refactored-condition-addition) in C3.
+ * Generated from the example tree at examples/cases/mcc0009/c3/: the
  * fixtures and the expected outcomes live there, one folder per variant — the
  * language folder itself is the case's first variant, and variants/<slug>/
  * holds the rest. This file runs the current resolver against every variant
@@ -19,8 +19,8 @@ import { join } from 'node:path'
 import { EXAMPLES } from '../../examples/cases.js'
 import { parseDocument, resolveMerge } from '../../src/index.js'
 
-const caseDir = join(import.meta.dirname, '..', '..', 'examples', 'cases', 'mcc0033', 'c3')
-const variants = EXAMPLES.filter((example) => example.code === 'mcc0033' && example.language === 'c3')
+const caseDir = join(import.meta.dirname, '..', '..', 'examples', 'cases', 'mcc0009', 'c3')
+const variants = EXAMPLES.filter((example) => example.code === 'mcc0009' && example.language === 'c3')
 
 for (const example of variants) {
   const dir = join(caseDir, example.variant ? 'variants' : '', example.variant ?? '')

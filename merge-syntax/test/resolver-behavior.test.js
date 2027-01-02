@@ -9,8 +9,9 @@ import { test } from 'bun:test'
 import assert from 'node:assert/strict'
 import { parseDocument, resolveMerge } from '../src/index.js'
 
-// New-container union details (the family's catalog cases live under test/mcc0008/ and
-// test/mcc0009/): the union's order and the shapes the plain-name rule must NOT claim.
+// New-container union details (the family's catalog cases live under test/mcc0008/; the J#
+// telling joined it as a language): the union's order and the shapes the plain-name rule
+// must NOT claim.
 
 test('new-container union keeps branch 1 order and adds only missing branch 2 names', async () => {
   const result = await resolveMerge({

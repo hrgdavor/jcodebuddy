@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 /**
- * Contract test for mcc0033 (refactored-condition-addition) in Python.
- * Generated from the example tree at examples/cases/mcc0033/python/: the
+ * Contract test for mcc0009 (refactored-condition-addition) in C#.
+ * Generated from the example tree at examples/cases/mcc0009/csharp/: the
  * fixtures and the expected outcomes live there, one folder per variant — the
  * language folder itself is the case's first variant, and variants/<slug>/
  * holds the rest. This file runs the current resolver against every variant
@@ -19,8 +19,8 @@ import { join } from 'node:path'
 import { EXAMPLES } from '../../examples/cases.js'
 import { parseDocument, resolveMerge } from '../../src/index.js'
 
-const caseDir = join(import.meta.dirname, '..', '..', 'examples', 'cases', 'mcc0033', 'python')
-const variants = EXAMPLES.filter((example) => example.code === 'mcc0033' && example.language === 'python')
+const caseDir = join(import.meta.dirname, '..', '..', 'examples', 'cases', 'mcc0009', 'csharp')
+const variants = EXAMPLES.filter((example) => example.code === 'mcc0009' && example.language === 'csharp')
 
 for (const example of variants) {
   const dir = join(caseDir, example.variant ? 'variants' : '', example.variant ?? '')
@@ -32,7 +32,7 @@ for (const example of variants) {
   const checks = expected.checks ?? {}
 
   test(example.testName, async () => {
-    const result = await resolveMerge({ language: 'python', base, ours, theirs })
+    const result = await resolveMerge({ language: 'csharp', base, ours, theirs })
     assert.equal(result.kind, expected.expectedKind, result.explanation)
     assert.equal(result.strategy, expected.expectedStrategy)
     if (expected.expectedText !== undefined) assert.equal(result.text, expected.expectedText)
@@ -40,11 +40,11 @@ for (const example of variants) {
     if (checks.oursEqualsBase) assert.equal(base, ours, 'the untouched branch must match base')
     if (checks.theirsDiffersBase) assert.notEqual(base, theirs, 'branch 2 must reformat')
     if (checks.parseInputs) {
-      assert.equal((await parseDocument('python', ours)).ok, true)
-      assert.equal((await parseDocument('python', theirs)).ok, true)
+      assert.equal((await parseDocument('csharp', ours)).ok, true)
+      assert.equal((await parseDocument('csharp', theirs)).ok, true)
     }
     if (checks.parseResult && result.text !== null) {
-      assert.equal((await parseDocument('python', result.text)).ok, true)
+      assert.equal((await parseDocument('csharp', result.text)).ok, true)
     }
     if (expected.contains) {
       for (const fragment of expected.contains) {
@@ -52,14 +52,14 @@ for (const example of variants) {
       }
     }
     if (expected.expectedDocs) {
-      const reparsed = await parseDocument('python', result.text)
+      const reparsed = await parseDocument('csharp', result.text)
       const byName = new Map(reparsed.units.map((unit) => [unit.name, unit]))
       for (const doc of expected.expectedDocs) {
         assert.equal(byName.get(doc.unit).docs[0].text, doc.text)
       }
     }
     if (checks.imports) {
-      const parsed = await parseDocument('python', result.text)
+      const parsed = await parseDocument('csharp', result.text)
       assert.equal(parsed.ok, true)
       assert.equal(parsed.imports.length, checks.imports.count)
     }

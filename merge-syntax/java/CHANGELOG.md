@@ -403,6 +403,25 @@
   207 -> 228. The resolver header records the structural twin - the AST parsers sit beside
   the rule, and which of the two is suited as the tester is a measured future comparison,
   not an assumption - while the current textual approach stays.
+- **2027-01-02 - the catalog now says why mcc0009 is a J#-only telling.** The implements-union
+  row looked arbitrary as a single-language case, but the merge is not J#-exclusive: java and
+  typescript carry it as mcc0008 (new-container-implements), and the resolver claims the
+  literal `implements` keyword in exactly java, jsharp and typescript. JavaScript has no such
+  keyword - the rule's own comment says it is deliberately absent - and c# and c3 spell the
+  parent list as a colon inheritance, python as base classes, zig has no implements syntax,
+  so those five cannot carry this shape. The J# telling keeps its own scenario, the way
+  mcc0012 mirrors mcc0011 for grammar fields. The NEW_CONTAINER_UNION purpose in the catalog
+  now states the language claim beside the strategy, so the gallery explains the row instead
+  of leaving it strange.
+- **2027-01-02 - the J# implements telling joined mcc0008, and mcc0033 moved into the
+  freed mcc0009 slot.** The jsharp-only scenario was the same merge mcc0008 already told in
+  java and typescript, so jsharp joined it as a third language (fixtures moved to
+  mcc0008/jsharp, the test to test/mcc0008/jsharp.test.js, the separate scenario removed)
+  and refactored-condition-addition took the freed mcc0009 slot: its example and test
+  folders renamed, the frozen map updated, every other code untouched - mcc0033 is now the
+  empty slot at the end, 32 scenarios and 228 files as before. The catalog export narrowed
+  to the one scenario, and the three docs naming it (language coverage, resolver inventory,
+  expansion proposal) now say java, typescript and J# carry the union in one case.
 - **2027-01-01 - a removal-vs-keep collision gets its own type: `DELETE_VS_KEEP` (handling
   `MANUAL`).** Measured on a real merge the same day: one branch relocated a group of methods to
   another class, the other kept them in place, and the line merge cut the group as a one-sided
