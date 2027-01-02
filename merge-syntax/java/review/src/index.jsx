@@ -31,6 +31,7 @@ import { DetailBar, FileSection, FileShell } from './components/Detail.jsx'
 import { ExportBar } from './components/ExportBar.jsx'
 import { Launcher } from './components/Launcher.jsx'
 import { MergePrep } from './components/MergePrep.jsx'
+import { MovesView } from './components/MovesView.jsx'
 import { Summary, SummaryFiles } from './components/Summary.jsx'
 
 function App() {
@@ -99,11 +100,12 @@ function App() {
   const $view = signal(
     normalizeView(initialRoute.view) ?? (exampleMode ? 'detail' : initialView(files, initialRoute.file)),
   )
-  const refs = { init: null, summary: null, detail: null, detailbar: null }
+  const refs = { init: null, summary: null, moves: null, detail: null, detailbar: null }
   const paintViews = () => {
     const view = $view()
     if (refs.init) refs.init.style.display = view === 'init' ? '' : 'none'
     if (refs.summary) refs.summary.style.display = view === 'summary' ? '' : 'none'
+    if (refs.moves) refs.moves.style.display = view === 'moves' ? '' : 'none'
     if (refs.detail) refs.detail.style.display = view === 'detail' ? '' : 'none'
     // The top bar's detail controls belong to detail and to no other view.
     if (refs.detailbar) refs.detailbar.style.display = view === 'detail' ? '' : 'none'
@@ -175,6 +177,10 @@ function App() {
             {navButton('summary', 'summary')}
           </>
         )}
+        {/* The moves view is the move map's triage page: it exists only when the report carries a
+            preparation run, so the nav button appears only then - a view with nothing to triage is
+            an empty promise. */}
+        {report.mergePrep?.preparations?.length ? navButton('moves', 'moves') : null}
         {navButton('detail', 'detail')}
         <span
           class="topbar-detailwrap"
@@ -249,6 +255,15 @@ function App() {
         ) : (
           <div class="note">No files in this report.</div>
         )}
+      </div>
+      <div
+        class="view view-moves"
+        oncreate={(el) => {
+          refs.moves = el
+          el.style.display = $view() === 'moves' ? '' : 'none'
+        }}
+      >
+        <MovesView />
       </div>
       <div
         class="view view-detail"

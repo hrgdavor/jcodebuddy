@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
 /**
- * merge-prep.js — the mechanical move-preparation pass for a real repository: undo, declare, prepare, one command.
+ * merge-prep.js — the mechanical move-preparation pass for a real repository: gate on the state
+ * the undo leaves, prepare the declared moves, one command.
  *
  *   bun run merge-syntax/java/scripts/merge-report/merge-prep.js <repoRoot> --theirs <ref> [options]
  *
@@ -8,7 +9,10 @@
  * (methods, fields, whole files) while the other kept it, so the conflicts are removal-vs-keep
  * blocks the module cannot solve on its own. The mechanical recovery is:
  *
- *   1. undo the merge (`git merge --abort`, when one is in progress - the default here; `--no-undo` keeps it);
+ *   1. the human undoes the merge (`git merge --abort`): automatic undo was removed by decision on
+ *      2027-01-01, because the undo is the reviewer's step and a tool that performs it hides the
+ *      state question instead of asking it. This wrapper gates on the state that step leaves:
+ *      no merge in progress, and a clean working tree;
  *   2. run the preparation pass: the human-authored move map at `<repoRoot>/.jcodebuddy/merge-moves.json`
  *      is read, `MovePreparer` places the other side's change in the moved content on the three trees,
  *      and the manifest lands at `<repoRoot>/.jcodebuddy/merge-prep.json`;
@@ -18,11 +22,11 @@
  * Options:
  *   --theirs <ref>   the ref being merged in (required: after an undo, git no longer remembers it)
  *   --ours <ref>     our side (default: HEAD)
- *   --no-undo        do not abort an in-progress merge
  *   --help           this text
  *
  * Exit status: MovePrepTool's own (0 prepared or nothing to prepare - a map entry the trees
- * contradict is data, not a failure; 1 a repository failure; 2 this script's misuse). A repository
+ * contradict is data, not a failure; 1 a repository failure; 2 the script refused the run: its own
+ * misuse, or the state gate saying a merge is in progress or the tree is not clean). A repository
  * without the move map prepares nothing and says so, because the map is the human's declaration.
  */
 import { existsSync, readFileSync } from 'node:fs'
@@ -57,7 +61,7 @@ const valueOf = (flag, fallback = null) => {
 const positional = args.filter((arg, i) => !arg.startsWith('--') && !(i > 0 && args[i - 1].startsWith('--')))
 const target = positional[0]
 if (!target) {
-  console.error('usage: merge-prep.js <repoRoot> --theirs <ref> [--ours <ref>] [--no-undo]')
+  console.error('usage: merge-prep.js <repoRoot> --theirs <ref> [--ours <ref>]')
   process.exit(2)
 }
 const repoRootDir = resolve(target)
@@ -68,17 +72,34 @@ if (!theirs) {
 }
 const ours = valueOf('--ours', 'HEAD')
 
-// 1. Undo, when a merge is in progress. This is the flow's first step, so it is the default; the
-// abort is git's own, and --no-undo keeps the merge for a reviewer who is mid-resolution.
-if (existsSync(join(repoRootDir, '.git', 'MERGE_HEAD')) && !args.includes('--no-undo')) {
-  console.log('[merge-prep] a merge is in progress: undoing it (git merge --abort)')
-  const aborted = run('git', ['merge', '--abort'], { cwd: repoRootDir })
-  if ((aborted.status ?? 1) !== 0) {
-    console.error('[merge-prep] git merge --abort failed; the merge was left in place')
-    process.exit(aborted.status ?? 1)
+// 1. The state gate. Preparation reads the refs, but the flow it serves starts from the tree the
+// next merge begins with: no merge in progress, no half-applied resolution. The undo is the
+// human's step, so a merge in progress or a dirty tree is complained about with the facts rather
+// than papered over - a preparation run against state nobody meant to prepare from is worse than
+// none. The map and the manifest are this tool's own untracked files: they are not dirt.
+if (existsSync(join(repoRootDir, '.git', 'MERGE_HEAD'))) {
+  console.error('[merge-prep] a merge is in progress: undo it first (git merge --abort), '
+    + 'then run this again')
+  process.exit(2)
+}
+const status = run('git', ['status', '--porcelain'], { cwd: repoRootDir, stdio: 'pipe' })
+if ((status.status ?? 1) !== 0) {
+  console.error(`[merge-prep] git status failed (exit ${status.status ?? 1}): `
+    + `${(status.stderr || status.stdout || '').trim()}`)
+  process.exit(status.status ?? 1)
+}
+const entries = (status.stdout ?? '')
+  .split('\n')
+  .map((line) => line.trimEnd())
+  .filter((line) => line.trim())
+  .filter((line) => !line.slice(3).replace(/\/+$/, '').startsWith('.jcodebuddy'))
+if (entries.length) {
+  console.error(`[merge-prep] the working tree is not clean (${entries.length} entries): `
+    + 'undo, commit or stash first. First entries:')
+  for (const entry of entries.slice(0, 10)) {
+    console.error(`  ${entry}`)
   }
-} else if (existsSync(join(repoRootDir, '.git', 'MERGE_HEAD'))) {
-  console.log('[merge-prep] a merge is in progress and --no-undo was given: leaving it in place')
+  process.exit(2)
 }
 
 // 2. The move map is the human's declaration: its absence is a fact, not a failure.

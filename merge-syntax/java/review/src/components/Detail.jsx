@@ -1,4 +1,4 @@
-import { subscribe } from '@jsx6/signal'
+import { subscribe, signal } from '@jsx6/signal'
 import { blocksOf } from '../blocks.js'
 import {
   CLEAN_NO_CHANGES_NOTE,
@@ -6,7 +6,7 @@ import {
   changesFor,
   hunkCardId,
   hunkLabel,
-  hunkLines,
+  hunkOps,
 } from '../changes.js'
 import { CLASS_LABELS, classCounts } from '../classes.js'
 import { creditLabel, isActionable } from '../decisions.js'
@@ -20,9 +20,9 @@ import {
   setAlignment,
   setDimming,
   setRenderMode,
-  setScrollLayout,
 } from '../codeEditor.js'
-import { DEFAULT_LAYOUT, LAYOUTS, normalizeLayout, setClass } from '../views.js'
+import { LAYOUTS } from '../views.js'
+import { LAYOUT_ICONS, applyLayout } from '../layoutControls.js'
 import {
   $accepted,
   $change,
@@ -30,19 +30,34 @@ import {
   closeJumpDrop,
   detailLayout,
   exampleMode,
-  layoutGen,
-  setDetailLayout,
   toggleJumpDrop,
 } from '../store.js'
 import { CLASS_HINTS } from './classHints.js'
-import { Actions, BlockActions, ParamAddPanel } from './CardActions.jsx'
+import { Actions, BlockActions, MovePrepPanel, ParamAddPanel } from './CardActions.jsx'
 import { attachSectionSlot, EditorSet, SelectionEditorSet } from './EditorSets.jsx'
+import { DiffPane } from './DiffPane.jsx'
+
+// The strip's per-change reading overrides: the key is the hunk's label plus the change run's
+// head line, the value the reading the reviewer chose for this change alone; null drops it.
+// Module-level so a selection change - which rebuilds the section - does not forget them.
+const $hunkOverrides = signal({})
+const setHunkOverride = (key, next) => {
+  const current = { ...$hunkOverrides() }
+  if (next == null) {
+    delete current[key]
+  } else {
+    current[key] = next
+  }
+  $hunkOverrides(current)
+}
 
 /**
  * One hunk of what git merged: its header (the kind and the line ranges on each side, from
- * `hunkLabel`) and its lines — the ours side marked −, the theirs side marked +, monospace, no
- * context dimming (the strip is about the changes, not about a file's surroundings; the rules
- * that shape it live in `changes.js`, tested without a DOM).
+ * `hunkLabel`) and its lines as the page's diff component reads them - the hunk's ops through
+ * {@link DiffPane}, so the hunk carries the same reading control in its head, the same per-change
+ * icons on its change heads, and the same intra-line markup on its rows as every other diff on
+ * the page. The structural lens is off here: a hunk is a fragment of a file, and block structure
+ * read off a fragment would misname the block the fragment sits in.
  *
  * <p>The hunk is also a SELECTOR: with an `onPick` it is clickable, and clicking it selects the
  * change in the detail view's one editor set (Task-5) — the selected hunk carries the `selected`
@@ -58,15 +73,15 @@ function Hunk({ change, filePath, index, onPick = null, selected = false }) {
       tabindex="-1"
       onclick={clickable ? () => onPick(index) : null}
     >
-      <div class="hunkhead">{hunkLabel(change)}</div>
-      <div class="hunklines">
-        {hunkLines(change).map((line, lineIndex) => (
-          <div class={`hunkline ${line.marker === '−' ? 'del' : 'add'}`} key={lineIndex}>
-            <span class="hunkmarker">{line.marker}</span>
-            <span class="hunktext">{line.text}</span>
-          </div>
-        ))}
-      </div>
+      <DiffPane
+        title={hunkLabel(change)}
+        ops={hunkOps(change)}
+        collapse={false}
+        lens={false}
+        cap={false}
+        overrides={$hunkOverrides}
+        onOverride={setHunkOverride}
+      />
     </div>
   )
 }
@@ -215,6 +230,7 @@ function ChangeActionBar({ file, entry }) {
                 Diagnostics: {resolution.diagnostics.join('; ')}
               </div>
               <ParamAddPanel conflict={conflict} />
+              <MovePrepPanel conflict={conflict} />
             </>
           ))}
           <div class="note">
@@ -242,6 +258,7 @@ function ChangeActionBar({ file, entry }) {
             </div>
             <Actions x-if={isActionable(resolution)} filePath={filePath} resolution={resolution} conflict={conflict} />
             <ParamAddPanel conflict={conflict} />
+            <MovePrepPanel conflict={conflict} />
           </div>
         ))}
       </div>
@@ -293,20 +310,6 @@ function ChangeActionBar({ file, entry }) {
  * `detailLayout` stays a plain variable (a pane-to-pane switch must not rebuild the top bar),
  * so the buttons' active state moves by hand in {@link applyLayout}.</p>
  */
-/**
- * The picker's icons, one per layout, as static SVG markup set through `oncreate`: stroke
- * `currentColor` so the active button's colour carries into the icon, 16px boxes that read at
- * the bar's height. Each mirrors its layout: columns = three vertical bars, rows = three
- * horizontal bars, grid = ours and theirs side by side over the full-width result, diff = the
- * two panes with a removed line on one side and an added one on the other.
- */
-const LAYOUT_ICONS = {
-  columns: '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2" y="2.5" width="3.2" height="11" rx="0.8"/><rect x="6.4" y="2.5" width="3.2" height="11" rx="0.8"/><rect x="10.8" y="2.5" width="3.2" height="11" rx="0.8"/></svg>',
-  rows: '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2" y="2" width="12" height="3.2" rx="0.8"/><rect x="2" y="6.4" width="12" height="3.2" rx="0.8"/><rect x="2" y="10.8" width="12" height="3.2" rx="0.8"/></svg>',
-  grid: '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2" y="2" width="5.4" height="4.8" rx="0.8"/><rect x="8.6" y="2" width="5.4" height="4.8" rx="0.8"/><rect x="2" y="8.6" width="12" height="5.4" rx="0.8"/></svg>',
-  diff: '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><rect x="1.8" y="2" width="5.4" height="12" rx="0.9"/><rect x="8.8" y="2" width="5.4" height="12" rx="0.9"/><path d="M3.4 6.2h2.2M10.2 6.2h2.2M11.3 5.1v2.2"/></svg>',
-}
-
 export function DetailBar({ file }) {
   const entries = jumpEntries(file)
   // The decisions taken on the file's changes, as the dropdown's suffixes (Task-5): "· accepted"
@@ -314,48 +317,6 @@ export function DetailBar({ file }) {
   // the two signals here subscribes this computed: a decision re-renders the top bar, which is
   // exactly when the suffix must move.
   const suffixes = changeSuffixes(file, $accepted(), $rejected())
-  const applyLayout = (value) => {
-    const next = normalizeLayout(value) ?? DEFAULT_LAYOUT
-    const prev = detailLayout
-    if (prev === next) return
-    // detailLayout is store-owned: the import binding is read-only, so the write goes through
-    // the store's setter (store.js).
-    setDetailLayout(next)
-    // The horizontal sync's grid exception reads the layout at scroll time: write it through so
-    // the rule moves with the picker (codeEditor.setScrollLayout).
-    setScrollLayout(next)
-    if ((prev === 'diff') !== (next === 'diff')) {
-      // Across the boundary the editor set HIDES — it is never deleted: the editors stay
-      // mounted with their documents and scroll positions (FileShell's docstring, and the
-      // ask of 2026-12-25 — a toggle must not re-create the views). The section re-evaluates
-      // (the strip appears or goes, the action bar stays). Nothing unmounts, so no prune pass
-      // runs here — the old deletion's cleanup went with the deletion.
-      // Both editor frames exist as stable nodes and `x-if` hides the one that does not apply, so
-      // the display pass moves EVERY mounted set: the hidden one stays hidden by its attribute,
-      // the visible one carries the boundary's display.
-      for (const el of document.querySelectorAll('.panes.editor-set')) {
-        el.style.display = next === 'diff' ? 'none' : ''
-      }
-      layoutGen(layoutGen() + 1)
-    } else {
-      // Pane-to-pane: repaint the mounted panes containers directly — the editors stay mounted,
-      // only their boxes change shape — and cards built later read detailLayout at construction.
-      // The class must carry the set's pane count exactly as the set's own render computes it
-      // (`two` for a two-pane set): repainting with the bare layout class dropped `two`, leaving
-      // a two-pane set on the three-pane tracks — a collapsed/empty track the reviewer read as a
-      // missing editor (Task-8, bug 2).
-      for (const el of document.querySelectorAll('.panes-body')) {
-        el.className = setClass(next, el.querySelectorAll('.pane').length)
-      }
-    }
-    // The buttons' own state is imperative like the rest of the bar: `detailLayout` is a plain
-    // variable, so nothing re-renders the picker — the active class and aria-pressed move here.
-    for (const btn of document.querySelectorAll('.layout-picker .layout-btn')) {
-      const active = btn.dataset.layout === next
-      btn.classList.toggle('active', active)
-      btn.setAttribute('aria-pressed', active ? 'true' : 'false')
-    }
-  }
   // The dropdown is the selection's control now (Task-5): picking an entry selects that change —
   // the editor set re-decorates around it — instead of scrolling a card into view. Picking the
   // entry that is ALREADY selected changes nothing: a second rebuild for the same selection would

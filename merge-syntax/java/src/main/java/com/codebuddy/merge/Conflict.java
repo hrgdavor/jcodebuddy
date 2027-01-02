@@ -79,6 +79,17 @@ public final class Conflict {
     private final MovePreparation movePreparation;
 
     /**
+     * The block-level summary of what the move map declared about this file's content: how many
+     * members left, how many the preparation placed, and which the other side changed but
+     * preparation left behind. Filled by {@link MergeFileTool} at kickoff beside the single
+     * {@link #movePreparation} stamp: the block is the unit the reviewer decides on, and one entry
+     * neither names the move's scope nor warns about the change that stays behind. The same
+     * posture as the stamps beside it, and deliberately outside {@link #equals} and
+     * {@link #hashCode}.
+     */
+    private final MoveBlockSummary moveBlockSummary;
+
+    /**
      * What kind of change this conflict is, beside what it is about (plan step 4.12).
      *
      * <p>{@link ConflictType#UNKNOWN_UNSET} is not a shape: the default is {@link ConflictShape#UNKNOWN}, which
@@ -170,6 +181,21 @@ public final class Conflict {
                     String methodName, ParamAddInfo paramAddInfo, java.util.List<CallSite> callSites,
                     java.util.List<String> baseFileLines, CountConstant countConstant,
                     MovePreparation movePreparation) {
+        this(type, filePath, description, baseCode, branch1Code, branch2Code, region, typeContext,
+            shape, methodName, paramAddInfo, callSites, baseFileLines, countConstant,
+            movePreparation, null);
+    }
+
+    /**
+     * The full constructor, also carrying the block-level move summary ({@link #moveBlockSummary})
+     * the kickoff stamped beside the single entry; every constructor but this one leaves it null.
+     */
+    public Conflict(ConflictType type, String filePath, String description,
+                    String baseCode, String branch1Code, String branch2Code, Region region,
+                    TypeContext typeContext, ConflictShape shape,
+                    String methodName, ParamAddInfo paramAddInfo, java.util.List<CallSite> callSites,
+                    java.util.List<String> baseFileLines, CountConstant countConstant,
+                    MovePreparation movePreparation, MoveBlockSummary moveBlockSummary) {
         this.type = Objects.requireNonNull(type, "type");
         this.filePath = filePath == null ? "<unknown>" : filePath;
         this.description = description == null ? "" : description;
@@ -185,6 +211,7 @@ public final class Conflict {
         this.baseFileLines = baseFileLines == null ? null : java.util.List.copyOf(baseFileLines);
         this.countConstant = countConstant;
         this.movePreparation = movePreparation;
+        this.moveBlockSummary = moveBlockSummary;
     }
 
     /**
@@ -259,7 +286,7 @@ public final class Conflict {
     public Conflict withShape(ConflictShape newShape) {
         return new Conflict(type, filePath, description, baseCode, branch1Code, branch2Code,
             region, typeContext, newShape, methodName, paramAddInfo, callSites, baseFileLines,
-            countConstant, movePreparation);
+            countConstant, movePreparation, moveBlockSummary);
     }
 
     /**
@@ -268,7 +295,7 @@ public final class Conflict {
     public Conflict withFilePath(String newFilePath) {
         return new Conflict(type, newFilePath, description, baseCode, branch1Code, branch2Code,
             region, typeContext, shape, methodName, paramAddInfo, callSites, baseFileLines,
-            countConstant, movePreparation);
+            countConstant, movePreparation, moveBlockSummary);
     }
 
     /**
@@ -281,7 +308,7 @@ public final class Conflict {
     public Conflict withRegion(Region newRegion) {
         return new Conflict(type, filePath, description, baseCode, branch1Code, branch2Code,
             newRegion, typeContext, shape, methodName, paramAddInfo, callSites, baseFileLines,
-            countConstant, movePreparation);
+            countConstant, movePreparation, moveBlockSummary);
     }
 
     /**
@@ -290,7 +317,7 @@ public final class Conflict {
     public Conflict withTypeContext(TypeContext newTypeContext) {
         return new Conflict(type, filePath, description, baseCode, branch1Code, branch2Code,
             region, newTypeContext, shape, methodName, paramAddInfo, callSites, baseFileLines,
-            countConstant, movePreparation);
+            countConstant, movePreparation, moveBlockSummary);
     }
 
     /**
@@ -302,7 +329,7 @@ public final class Conflict {
                                   java.util.List<CallSite> newCallSites) {
         return new Conflict(type, filePath, description, baseCode, branch1Code, branch2Code,
             region, typeContext, shape, newMethodName, newParamAddInfo, newCallSites, baseFileLines,
-            countConstant, movePreparation);
+            countConstant, movePreparation, moveBlockSummary);
     }
 
     /**
@@ -313,7 +340,7 @@ public final class Conflict {
     public Conflict withBaseEvidence(java.util.List<String> newBaseFileLines) {
         return new Conflict(type, filePath, description, baseCode, branch1Code, branch2Code,
             region, typeContext, shape, methodName, paramAddInfo, callSites, newBaseFileLines,
-            countConstant, movePreparation);
+            countConstant, movePreparation, moveBlockSummary);
     }
 
     /**
@@ -324,7 +351,7 @@ public final class Conflict {
     public Conflict withCountConstant(CountConstant newCountConstant) {
         return new Conflict(type, filePath, description, baseCode, branch1Code, branch2Code,
             region, typeContext, shape, methodName, paramAddInfo, callSites, baseFileLines,
-            newCountConstant);
+            newCountConstant, movePreparation, moveBlockSummary);
     }
 
     /**
@@ -336,7 +363,17 @@ public final class Conflict {
     public Conflict withMovePreparation(MovePreparation newMovePreparation) {
         return new Conflict(type, filePath, description, baseCode, branch1Code, branch2Code,
             region, typeContext, shape, methodName, paramAddInfo, callSites, baseFileLines,
-            countConstant, newMovePreparation);
+            countConstant, newMovePreparation, moveBlockSummary);
+    }
+
+    /**
+     * Return a copy of this conflict carrying the block-level move summary the kickoff stamped
+     * beside the single entry: the tally of what the move map declared about this file's content.
+     */
+    public Conflict withMoveBlockSummary(MoveBlockSummary newMoveBlockSummary) {
+        return new Conflict(type, filePath, description, baseCode, branch1Code, branch2Code,
+            region, typeContext, shape, methodName, paramAddInfo, callSites, baseFileLines,
+            countConstant, movePreparation, newMoveBlockSummary);
     }
 
     /**
@@ -349,14 +386,14 @@ public final class Conflict {
     public Conflict withType(ConflictType newType) {
         return new Conflict(newType, filePath, description, baseCode, branch1Code, branch2Code,
             region, typeContext, shape, methodName, paramAddInfo, callSites, baseFileLines,
-            countConstant, movePreparation);
+            countConstant, movePreparation, moveBlockSummary);
     }
 
     /** Return a copy of this conflict carrying a different description. */
     public Conflict withDescription(String newDescription) {
         return new Conflict(type, filePath, newDescription, baseCode, branch1Code, branch2Code,
             region, typeContext, shape, methodName, paramAddInfo, callSites, baseFileLines,
-            countConstant, movePreparation);
+            countConstant, movePreparation, moveBlockSummary);
     }
 
     /** The enclosing method's name for a PARAM_ADD conflict, or {@code null} when it could not be named. */
@@ -397,6 +434,17 @@ public final class Conflict {
      */
     public MovePreparation getMovePreparation() {
         return movePreparation;
+    }
+
+    /**
+     * The block-level summary of the move map's declaration about this file's content, or
+     * {@code null} when no manifest entry covers it: the preparation did not run, or its map did
+     * not name this content. Filled by {@link MergeFileTool} at kickoff beside
+     * {@link #getMovePreparation()}, so the resolver and the page read the move's scope and the
+     * changes preparation left behind off one fact.
+     */
+    public MoveBlockSummary getMoveBlockSummary() {
+        return moveBlockSummary;
     }
 
     /**

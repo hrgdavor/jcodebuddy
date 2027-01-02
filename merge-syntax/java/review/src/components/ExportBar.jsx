@@ -5,8 +5,9 @@ import { signal, $C } from '@jsx6/signal'
 // one-click apply.
 import { report, repoRoot } from 'review-report-data'
 import { acceptAllResolved, buildDecisions, fileNameFor, mergeAccepted } from '../decisions.js'
+import { moveChangesPayload, moveDecisionsPayload } from '../moves.js'
 import { applyDecisions, isServed, saveDecisions } from '../save.js'
-import { $accepted, $rejected } from '../store.js'
+import { $accepted, $moveDecisions, $rejected } from '../store.js'
 
 /**
  * Deliver the payload by whichever transport this document has (plan step 4.13, deliverable 3): a POST when
@@ -46,6 +47,14 @@ export function ExportBar(props) {
     accepted: $accepted(),
     rejected: $rejected(),
     repoPath: repoRoot,
+    // The moves view's decisions ride the same document: one export, one trip to the recorder.
+    // Read at click time like the rest, so it reflects every toggle made since the page opened.
+    moveDecisions: moveDecisionsPayload(report.mergePrep?.preparations ?? [], $moveDecisions()),
+    // The per-member record of the incoming changes: one row per declaration (ambiguous names carry
+    // one per candidate) with both sides' member text and the effective decision. This is what
+    // outlives the merge page - after it a human or an agent reads the rows by meaning, per member,
+    // and decides whether to port by hand or through an agent.
+    moveChanges: moveChangesPayload(report.mergePrep, $moveDecisions()),
   })
   return (
     // `x-if` is a host-tag directive, so a component that callers show or hide takes it as a prop
@@ -90,7 +99,8 @@ export function ExportBar(props) {
       </button>
       <span class="note" x-if={served}>
         the server records them with DecisionRecorder; Apply to files writes the accepted blocks
-        into the repository — blocks nobody decided keep their markers
+        into the repository — blocks nobody decided keep their markers, and confirmed
+        prepared-patch move decisions are written at their destinations
       </span>
       <span class="note" x-if={!served}>
         then: bun run merge-syntax/java/scripts/merge-report/review-file.js &lt;your file&gt; --apply-decisions

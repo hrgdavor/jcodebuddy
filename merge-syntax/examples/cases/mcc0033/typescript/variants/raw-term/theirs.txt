@@ -1,0 +1,15 @@
+function retryDue(record: CallRecord): boolean {
+    const previousAttempt = record.getPreviousAttempt();
+    const callbackDue = record.getCallbackDue();
+    const state = stateOf(record);
+    if (state !== State.OPEN) {
+        return false;
+    } else if (isBlocked(record)) {
+        return false;
+    } else if ((previousAttempt !== null && previousAttempt.plusMinutes(retryDelay).isAfter(now)
+            && record.getPriority() >= urgentThreshold)
+            || (callbackDue !== null && callbackDue.isAfter(now))) {
+        return false;
+    }
+    return true;
+}

@@ -1,0 +1,12 @@
+{
+  "id": "refactored-condition-addition-zig",
+  "title": "Our side refactored the retry condition into named variables; theirs added a clause to it",
+  "variantLabel": "fold by named clause",
+  "expectedKind": "MANUAL",
+  "expectedStrategy": "NO_COMPILER_FREE_RULE",
+  "testName": "REFACTORED_CONDITION_ADDITION per language: zig",
+  "checks": {
+    "textNull": true,
+    "parseInputs": true
+  }
+}

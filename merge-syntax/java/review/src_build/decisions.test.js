@@ -115,6 +115,27 @@ test('the export is JSON the recorder can parse, and its name identifies the bra
   assert.equal(fileNameFor(''), 'decisions-branch.json')
 })
 
+test('the moves decisions ride the export additively, and empty stays absent', () => {
+  const withMoves = buildDecisions({
+    branchName: 'b',
+    accepted: [],
+    moveDecisions: [{
+      kind: 'member', name: 'getNext', from: 'A.java', to: 'B.java',
+      status: 'UNRESOLVABLE', theirChangeRanges: 1, confirmed: false, destination: 'hand',
+    }],
+  })
+
+  assert.equal(withMoves.schemaVersion, SCHEMA_VERSION, 'additive: the version does not move')
+  assert.equal(withMoves.moveDecisions.length, 1)
+  assert.equal(withMoves.moveDecisions[0].destination, 'hand')
+  assert.equal(JSON.parse(toJson(withMoves)).moveDecisions[0].confirmed, false)
+
+  // No moves at all - no preparation run, or a triage pass that chose nothing - leaves the key
+  // out: an empty list would claim a decision document the moves view never filled.
+  assert.ok(!('moveDecisions' in buildDecisions({ branchName: 'b', accepted: [] })))
+  assert.ok(!('moveDecisions' in buildDecisions({ branchName: 'b', accepted: [], moveDecisions: [] })))
+})
+
 test('a resolution with no sides still produces a payload, with empty sides', () => {
   const decision = buildDecisions({
     branchName: 'b',

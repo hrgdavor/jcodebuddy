@@ -1,0 +1,14 @@
+pub fn retryDue(record: CallRecord) bool {
+    const previousAttempt = record.getPreviousAttempt();
+    const callbackDue = record.getCallbackDue();
+    const state = stateOf(record);
+    if (state != State.OPEN) {
+        return false;
+    } else if (isBlocked(record)) {
+        return false;
+    } else if ((previousAttempt != null and previousAttempt.plusMinutes(retryDelay).isAfter(now))
+            or (callbackDue != null and callbackDue.isAfter(now))) {
+        return false;
+    }
+    return true;
+}

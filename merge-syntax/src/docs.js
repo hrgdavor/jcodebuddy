@@ -64,6 +64,113 @@ export function escapeHtml(value) {
   })[character])
 }
 
+/**
+ * The resolution levels: what the resolver DECIDED about a merge, each level standing for by a
+ * coloured dot icon. A case reaches several levels - its variants and language variants decide
+ * differently (the same import merge automerges in Java and stays manual in Python, where
+ * ordering is part of the meaning) - so the gallery shows every icon a case allows, on its menu
+ * row and its section header, while each card shows its own. Exported so the review GUI speaks
+ * the same vocabulary instead of inventing a second one.
+ */
+export const RESOLUTION_LEVELS = [
+  { kind: 'AUTO', label: 'Auto-merged', color: 'var(--auto)', hint: 'The resolver proves the merge from the syntax tree.' },
+  { kind: 'SUGGESTION', label: 'Suggested', color: 'var(--suggestion)', hint: 'A candidate merge is proposed; a human accepts it.' },
+  { kind: 'REVIEW', label: 'Review', color: 'var(--review)', hint: 'The resolver asks for a reviewer\'s eyes on it.' },
+  { kind: 'MANUAL', label: 'Left to a human', color: 'var(--manual)', hint: 'No compiler-free rule claims it; a human resolves it.' },
+  { kind: 'UNSUPPORTED', label: 'Unsupported', color: 'var(--unsupported)', hint: 'The engine does not support this shape.' },
+]
+
+/**
+ * The language logos' glyph fallback: one glyph per language, used when the icon tree
+ * (src/icons/language-icons, inlined below) carries no svg for a language. The primary mark is
+ * the inlined svg - the collapsed selector, the list and the ask dialog all carry it - and the
+ * glyph is the stated fallback, not the design: build-docs.js reports a missing mark rather
+ * than letting one pass in silence.
+ */
+export const LANGUAGE_LOGOS = {
+  java: '☕',
+  javascript: '🟨',
+  typescript: '🟦',
+  python: '🐍',
+  csharp: '🟣',
+  c3: '🅲',
+  zig: '⚡',
+  jsharp: '🟧',
+}
+
+/**
+ * The language marks the icon tree carries: src/icons/language-icons/<language>.svg, inlined at
+ * build time so the page stays self-contained. The glyphs above are the fallback for a language
+ * the tree carries no mark for - which build-docs.js reports rather than hides.
+ */
+const LANGUAGE_ICON_DIR = join(dirname(fileURLToPath(import.meta.url)), 'icons', 'language-icons')
+
+/** The inlined SVG mark for one language, or '' when the tree carries none for it. */
+export function languageIconSvg(language) {
+  try {
+    const svg = readFileSync(join(LANGUAGE_ICON_DIR, `${language}.svg`), 'utf8').trim()
+    return svg.length > 0 ? svg : ''
+  } catch {
+    return ''
+  }
+}
+
+/** Languages the icon tree carries no mark for: the gallery falls back to a glyph for them. */
+export function missingLanguageIcons(languages) {
+  return languages.filter((language) => !languageIconSvg(language))
+}
+
+/** The logo markup for one language: its inlined mark, or the glyph fallback. */
+function languageLogoMarkup(language) {
+  const svg = languageIconSvg(language)
+  return svg
+    ? `<span class="language-logo">${svg}</span>`
+    : `<span class="language-logo language-glyph">${LANGUAGE_LOGOS[language] ?? ''}</span>`
+}
+
+const LEVEL_BY_KIND = new Map(RESOLUTION_LEVELS.map((level) => [level.kind, level]))
+
+/** The home item's icon: a house silhouette, inlined like the language marks. */
+const HOME_ICON_SVG = '<svg viewBox="0 0 24 24"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>'
+
+/** One resolution level's coloured dot: the hover title states what the level means. The menu
+ *  rows pass the languages that reach it, so the scope can narrow a row's dots to its language. */
+function levelIcon(kind, langs) {
+  const level = LEVEL_BY_KIND.get(kind)
+  if (!level) return ''
+  return `<span class="level-icon"`
+    + `${langs && langs.length ? ` data-langs="${escapeHtml(langs.join(','))}"` : ''}`
+    + ` style="background: ${level.color}"`
+    + ` title="${escapeHtml(`${level.label}: ${level.hint}`)}"`
+    + ` aria-label="${escapeHtml(level.label)}" role="img"></span>`
+}
+
+/** Every icon a set of kinds allows, in level order, each shown once. */
+function levelRow(kinds) {
+  const present = RESOLUTION_LEVELS.filter((level) => kinds.includes(level.kind))
+  return `<span class="level-row">${present.map((level) => levelIcon(level.kind)).join('')}</span>`
+}
+
+/** The menu row's dots: every level the case reaches in ANY language, each dot carrying the
+ *  languages that reach it, so the chosen language narrows the row to the levels its own
+ *  variants decide - a single-language test shows a single dot, not the whole scenario's union. */
+function menuLevelRow(variants) {
+  const kindsByLang = new Map()
+  for (const example of variants) {
+    const kinds = kindsByLang.get(example.language) ?? new Set()
+    kinds.add(example.expectedKind)
+    kindsByLang.set(example.language, kinds)
+  }
+  const present = RESOLUTION_LEVELS
+    .filter((level) => variants.some((example) => example.expectedKind === level.kind))
+  return `<span class="menu-levels">${present.map((level) => {
+    const langs = [...kindsByLang.entries()]
+      .filter(([, kinds]) => kinds.has(level.kind))
+      .map(([language]) => language)
+    return levelIcon(level.kind, langs)
+  }).join('')}</span>`
+}
+
 function codePanel(label, text, className = '', language = '') {
   // The language rides the code element the way microlighter reads it (data-language), so the
   // inlined highlighter colours the panel without the page knowing anything about grammars.
@@ -331,15 +438,22 @@ ${purposeLine}`
       return tag ? `${tag.code} ${tag.name}` : code
     })
     .join(' · ')
+  // A variant card names itself: the case carries several merge shapes under one scenario code,
+  // and the badge is what tells the reader which shape this card is.
+  const variantBadge = example.variant
+    ? `<p class="variant-line"><span class="variant-badge" title="A variant of this case: the same scenario code, a different merge shape">variant · ${escapeHtml(example.variantLabel ?? example.variant)}</span></p>`
+    : ''
   return `<article class="example" id="${escapeHtml(example.id)}"
   data-family="${escapeHtml(example.family)}" data-language="${escapeHtml(example.language)}"
-  data-code="${escapeHtml(example.code ?? '')}" data-tags="${escapeHtml(tags.join(','))}">
+  data-code="${escapeHtml(example.code ?? '')}" data-variant="${escapeHtml(example.variant ?? '')}" data-tags="${escapeHtml(tags.join(','))}">
   <header class="example-header">
     <div>
       <p class="eyebrow">${escapeHtml(example.code ?? '')} · ${escapeHtml(example.familyLabel)} · ${escapeHtml(languageName)}</p>
       <h2>${escapeHtml(example.title)}</h2>
+      ${variantBadge}
     </div>
     <div class="result-badges">
+      ${levelRow([result.kind])}
       <span class="kind kind-${escapeHtml(result.kind.toLowerCase())}">${escapeHtml(result.kind)}</span>
       <code class="strategy">${escapeHtml(result.strategy)}</code>
       <a class="live-link" href="${escapeHtml(liveHref)}" target="_blank" rel="noopener"
@@ -408,10 +522,14 @@ const STYLE = `
 :root {
   /* Palette borrowed from the inject-examples / jsx6 marketing page: a light neutral ground,
      white cards lifted by a soft shadow, near-black headings, gray body copy, and a golden-amber
-     accent standing in for the old blue. Semantic outcome colours stay distinct from the accent. */
+     accent standing in for the old blue. The outcome hues are separated by hue AND by lightness,
+     not by hue alone: at dot size two warm hues at equal lightness read as one mark (the old
+     orange suggestion sat beside the red manual at the same lightness, 26 degrees of hue apart),
+     so the warm band holds a single bright yellow and suggestion takes blue - green, blue,
+     yellow, red, grey, every neighbouring pair apart on both axes. */
   --bg: #f9fafb; --panel: #ffffff; --ink: #111827; --muted: #6b7280;
-  --line: #e5e7eb; --auto: #15803d; --suggestion: #b45309;
-  --review: #a16207; --manual: #b91c1c; --unsupported: #4b5563;
+  --line: #e5e7eb; --auto: #15803d; --suggestion: #2563eb;
+  --review: #eab308; --manual: #b91c1c; --unsupported: #4b5563;
   --code-bg: #f3f4f6; --accent: #ca8a04; --accent-bright: #eab308;
   --accent-tint: #fdf6e0; --card-shadow: 0 1px 2px rgba(17, 24, 39, .05), 0 10px 30px rgba(17, 24, 39, .07);
 }
@@ -430,16 +548,64 @@ a { color: var(--accent); }
 button, select { font: inherit; color: inherit; background: var(--panel);
   border: 1px solid var(--line); border-radius: 7px; padding: 5px 10px; }
 button { cursor: pointer; }
-/* The default-language chooser: one card in one home — the floating icon's popover, on every
-   page including the intro. */
-.language-preference { border: 1px solid var(--line); border-radius: 14px; padding: 14px;
-  background: var(--panel); margin-top: 4px; box-shadow: var(--card-shadow); }
-.language-preference label { display: block; font-size: 13px; font-weight: 700; margin-bottom: 5px; }
-.language-preference select { width: 100%; }
-.language-preference p { margin: 7px 0 0; font-size: 12px; line-height: 1.4; }
+/* The language selector at the menu top: it narrows the WHOLE gallery to one language - rows,
+   the icons they carry, and the tabs inside every case. There is no label above it: the
+   selection and its name ARE the label now, larger to take the space the label had. */
+.menu-language { position: relative; margin: 0 6px 12px; }
+/* The language control is a custom dropdown, not a native select element: it cannot render
+   an image inside its options or in its collapsed face. The button shows the chosen language's
+   mark and name; the list below carries the mark beside every name. */
+.language-select { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--ink);
+  padding: 11px 12px; font-weight: 700; font-size: 15px; }
+.language-select .language-logo svg { width: 18px; height: 18px; }
+.language-select:hover { background: #f3f4f6; }
+.language-current { flex: 1; }
+.language-caret { color: var(--muted); font-size: 11px; }
+/* The list carries every language at full height: no scrollbar, ever - eight rows fit the
+   selector's face stack without one. */
+.language-list { position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 30;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+  box-shadow: var(--card-shadow); padding: 4px; }
+.language-list[hidden] { display: none; }
+/* The popover rows carry the button face's style and size - same mark size, same weight, same
+   padding - so the list reads as a stack of the selector's own face. */
+.language-list button, .row-languages button { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left;
+  border: none; background: none; border-radius: 7px; padding: 11px 12px; font-weight: 700;
+  font-size: 15px; color: var(--ink); }
+.language-list .language-logo svg, .row-languages .language-logo svg { width: 18px; height: 18px; }
+.language-list button:hover, .language-list button[aria-selected="true"],
+.row-languages button:hover { background: var(--accent-tint); }
+/* The shown scenario narrows the list too: a language with no case for it recedes to gray, its
+   mark desaturated. Clicking one still works - it says so and redirects to the introduction. */
+.language-list button.language-option-receded, .row-languages button.language-option-receded { color: var(--muted); }
+.language-list button.language-option-receded .language-logo,
+.row-languages button.language-option-receded .language-logo { filter: grayscale(1); opacity: .55; }
+/* The row-anchored popover: a gray menu row opens it beside its row - above or below, whichever
+   the viewport has room for - carrying the selector's face, gray for the languages that hold no
+   case for the row and navigable for the ones that do. */
+.row-languages { position: fixed; z-index: 61; background: var(--panel); border: 1px solid var(--line);
+  border-radius: 10px; box-shadow: var(--card-shadow); padding: 4px; }
+.row-languages[hidden] { display: none; }
+/* The notice a receded pick writes: a toast at the TOP OF THE SCREEN - no test for the shown
+   scenario in the chosen language, and the redirect to the introduction in it - gone after a few
+   seconds, never a sticky panel under the selector. */
+.language-notice { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); z-index: 60;
+  margin: 0; max-width: min(560px, calc(100vw - 36px)); font-size: 13px; line-height: 1.45;
+  color: var(--muted); background: var(--accent-tint); border: 1px solid var(--line);
+  border-radius: 9px; padding: 9px 14px; box-shadow: var(--card-shadow); }
+.language-logo { display: inline-flex; align-items: center; line-height: 1; }
+.language-logo svg { width: 16px; height: 16px; }
+.language-glyph { font-size: 15px; }
+/* Language-scope hiding: a row, group, tab or panel the chosen language excludes. */
+.scope-hidden { display: none !important; }
 .scenario-section { margin: 30px 0 42px; }
-.family-header { border-top: 2px solid var(--ink); padding-top: 16px; }
+/* The section header carries no rule above it and no eyebrow above the title any more: the h2
+   opens with the mcc code itself, in gray, and the family label rides the cards' eyebrows and
+   the byline count instead. */
 .family-header h2 { margin: 0; font-size: clamp(1.5rem, 2.6vw, 2rem); letter-spacing: -.02em; }
+/* The code inside the title: the muted gray, at the title's own size and weight. */
+.family-header h2 .section-code { color: var(--muted); }
 /* The tab row and the content box are ONE folder, not two floating pieces: the row carries the
    shelf rule the tabs sit on, and the selected tab drops a white bottom edge 1px over that rule
    (margin-bottom: -1px, drawn above it) so its white runs straight into the card's white below.
@@ -465,15 +631,35 @@ button { cursor: pointer; }
 .eyebrow { margin: 0 0 5px; color: var(--accent); text-transform: uppercase;
   letter-spacing: .09em; font-size: 12px; font-weight: 700; }
 .example h2 { margin: 0; font-size: clamp(1.25rem, 2vw, 1.55rem); }
+/* A variant card names the shape it studies: the case's variants stack inside one language
+   panel, so a card below the first keeps its own rounded frame instead of hanging from the tab
+   row like the panel's first card does. */
+.variant-line { margin: 7px 0 0; }
+.variant-badge { display: inline-block; border: 1px solid var(--accent); color: var(--accent);
+  border-radius: 999px; padding: 1px 9px; font-size: 12px; font-weight: 600; }
+.language-panel > .example + .example { border-radius: 16px; margin-top: 16px; }
 .result-badges { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
 .kind, .strategy { display: inline-block; border-radius: 999px; padding: 3px 9px;
   font: 700 12px/1.6 ui-monospace, monospace; white-space: nowrap; }
 .kind { color: white; }
 .kind-auto { background: var(--auto); }
 .kind-suggestion { background: var(--suggestion); }
-.kind-review { background: var(--review); }
+/* The yellow pill carries dark ink: white on #eab308 fails contrast, the other pills keep white. */
+.kind-review { background: var(--review); color: #422006; }
 .kind-manual { background: var(--manual); }
 .kind-unsupported { background: var(--unsupported); }
+/* The resolution-level icons: one coloured dot per level, the shared vocabulary of what the
+   resolver decided. The menu rows carry every level a case reaches (the union), each variant tab
+   carries the single level its own variant decides, and each card one beside its kind pill. */
+.level-icon { display: inline-block; width: 10px; height: 10px; border-radius: 999px;
+  vertical-align: middle; }
+/* A narrowed-out dot takes no space: the author display above would otherwise beat the UA
+   hidden rule, so the hidden state is restated here. */
+.level-icon[hidden] { display: none; }
+.level-row { display: inline-flex; gap: 4px; align-items: center; }
+.result-badges .level-icon { width: 12px; height: 12px; }
+/* The tab's own dot leads its label; there is no combined dot row anywhere. */
+.language-tab .level-icon { margin-right: 6px; }
 .strategy { background: var(--code-bg); color: var(--muted); border: 1px solid var(--line); }
 .live-link { display: inline-block; border: 1px solid var(--accent); border-radius: 7px;
   padding: 3px 9px; background: var(--panel); color: var(--accent); font: 600 12px/1.6 ui-sans-serif, sans-serif;
@@ -568,9 +754,14 @@ button { cursor: pointer; }
 .sidebar-title { margin: 0 6px 12px; font: 700 12px/1.4 ui-sans-serif, sans-serif;
   letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
 /* The top-level "intro" menu item: the page's introduction lives behind it and only there. */
-.menu-top { display: block; width: 100%; text-align: left; font-weight: 700; font-size: 13px;
+/* The top-level "home" menu item: the page's introduction lives behind it and only there, and
+   its house icon rides the name. */
+.menu-top { display: inline-flex; align-items: center; gap: 7px; width: 100%; text-align: left;
+  font-weight: 700; font-size: 13px;
   border: none; background: none; padding: 7px 8px; border-radius: 8px; color: var(--ink);
   margin-bottom: 6px; border-bottom: 1px solid var(--line); border-radius: 0 0 8px 8px; }
+.menu-home-icon { display: inline-flex; }
+.menu-home-icon svg { width: 15px; height: 15px; fill: currentColor; }
 .menu-top:hover { background: #f3f4f6; }
 .menu-top.active { background: var(--accent-tint); color: var(--accent); }
 /* The hamburger and its backdrop exist only on small screens: on desktop the rail is always
@@ -578,17 +769,18 @@ button { cursor: pointer; }
 .menu-burger { display: none; }
 .menu-backdrop { display: none; }
 .content { min-width: 0; padding: 0 clamp(20px, 4vw, 48px) 48px; }
-.menu-group { margin-bottom: 4px; }
-/* The outcome group head: a LABEL, not a button. The groups describe what the resolver decided
-   about the merges below them; a scenario is reached through its row and nothing else. */
-.menu-outcome { display: block; padding: 7px 8px; border-radius: 8px; font-weight: 700;
-  font-size: 13px; color: var(--accent); }
-.menu-group.active .menu-outcome { background: var(--accent-tint); }
+/* The search box above the flat case list: it filters the rows by title, code or language name. */
+.menu-search { margin: 0 6px 10px; }
+.menu-search input { width: 100%; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--panel); color: var(--ink); padding: 7px 9px; font-size: 13px; }
+.menu-empty { margin: 4px 8px; font-size: 12.5px; color: var(--muted); }
 .menu-examples { list-style: none; margin: 2px 0 8px; padding: 0 0 0 4px; }
-/* One row per scenario: the case name wraps across the row, its mcc code floating in the
-   row's bottom-right corner. The row of the scenario currently shown carries the active tint —
-   clicking a menu row highlights the page it opens, not only the group. */
-.menu-example { position: relative; display: block; width: 100%; text-align: left; border: none; background: none;
+/* One row per scenario, in case-number order: the case name wraps across the row, and its corner -
+   the mcc code with the resolution-level dots LEFT of it - floats in the row's bottom-right
+   corner. The row of the scenario currently shown carries the active tint — clicking a menu row
+   highlights the page it opens. */
+.menu-example { position: relative; display: block; width: 100%;
+  text-align: left; border: none; background: none;
   padding: 5px 8px 19px; border-radius: 7px; font-size: 12.5px; color: var(--ink); }
 .menu-example:hover { background: #f3f4f6; }
 .menu-example.active { background: var(--accent-tint); }
@@ -597,11 +789,24 @@ button { cursor: pointer; }
    eye lands on names first; the active row swaps it to the accent. It wraps across as many lines
    as the name needs — nothing truncates it. */
 .menu-title { color: #030712; font-weight: 600; }
+/* The row's corner: ONE space at the row's bottom-right holding the resolution-level icons and
+   the mcc code, the dots left of the code. The icons are every level the case reaches across its
+   variants; the set shrinks to the chosen language's variants when one is picked at the menu top. */
+.menu-meta { position: absolute; right: 8px; bottom: 4px; display: inline-flex;
+  align-items: center; gap: 6px; }
+/* The row's resolution-level icons: every level the case reaches across its variants. A case the
+   scoped language does not carry hides them - the disabled row shows no dots at all. */
+.menu-levels { display: inline-flex; gap: 3px; flex: none; }
+.menu-levels[hidden] { display: none; }
 /* The mcc code is metadata and recedes further — a lighter grey than the page's muted text — so
-   it never competes: it floats in the row's bottom-right corner, clear of the text by the row's
-   deeper bottom padding. */
-.menu-code { position: absolute; right: 8px; bottom: 3px; font: 500 10.5px/1.5 ui-monospace, monospace;
-  color: #9ca3af; }
+   it never competes: it shares the corner with the dots, clear of the text by the row's deeper
+   bottom padding. */
+.menu-code { font: 500 10.5px/1.5 ui-monospace, monospace; color: #9ca3af; }
+/* Disabled cases - no language chosen yet, or the scoped language does not carry the case:
+   their names recede to the muted grey. A click with no language chosen opens the language
+   selection; a click on a case the scoped language does not carry does nothing. */
+.menu-example[aria-disabled="true"] .menu-title { color: var(--muted); }
+.menu-example[aria-disabled="true"] .menu-code { color: #d1d5db; }
 .detail { min-width: 0; }
 .scenario-section[hidden], .intro-page[hidden] { display: none; }
 .intro-page { background: var(--panel); border: 1px solid var(--line); border-radius: 16px;
@@ -611,13 +816,7 @@ button { cursor: pointer; }
    and stacks on narrow viewports via the shared media rule. */
 .intro-col-text { margin: 0; color: var(--muted); }
 .intro-col-text + .intro-col-text { margin-top: 8px; }
-/* The floating default-language icon and its popover, shown on every page but the intro. */
-.float-menu { position: fixed; top: 14px; right: 18px; z-index: 40; width: 38px; height: 38px;
-  border-radius: 999px; background: var(--panel); box-shadow: var(--card-shadow);
-  font-size: 17px; line-height: 1; padding: 0; }
-.float-menu:hover { background: var(--accent-tint); }
-.float-popover { position: fixed; top: 60px; right: 18px; z-index: 40; width: 280px; }
-.float-popover .language-preference { margin-top: 0; }
+
 /* The measured git failure: the conflict markers tinted so the point of the family reads at a
    glance — blue where our side was dropped into the marker, amber at the separator, green where
    theirs was. */
@@ -695,78 +894,188 @@ button { cursor: pointer; }
     background: rgba(17, 24, 39, .35); }
   /* The live review UI is a desktop affordance: its button leaves the card on small screens. */
   .live-link { display: none; }
-  .float-popover { left: 18px; width: auto; }
 }
 `
 
-/** localStorage key for the header's preferred language. */
-export const DEFAULT_LANGUAGE_STORAGE_KEY = 'merge-syntax.docs.defaultLanguage'
-
 const SCRIPT = `
-const STORAGE_KEY = ${JSON.stringify(DEFAULT_LANGUAGE_STORAGE_KEY)}
-const defaultLanguage = document.getElementById('default-language')
+const languageButton = document.getElementById('menu-language')
+const languageList = document.getElementById('language-list')
+const languageLogo = document.getElementById('menu-language-logo')
+const languageCurrent = document.getElementById('menu-language-current')
+const languageNotice = document.getElementById('language-notice')
+let languageNoticeTimer = 0
+const languageLogos = document.getElementById('language-logos')
+const rowLanguages = document.getElementById('row-languages')
+let rowLanguagesCode = ''
+const LANGUAGES = ${JSON.stringify(Object.keys(LANGUAGE_NAMES))}
+const LANGUAGE_LABELS = ${JSON.stringify(LANGUAGE_NAMES)}
+let selectedLanguage = ''
 const sections = [...document.querySelectorAll('.scenario-section')]
-const menuGroups = [...document.querySelectorAll('.menu-group')]
 const menuRows = [...document.querySelectorAll('.menu-example')]
+const menuSearch = document.getElementById('menu-search')
+const menuEmpty = document.getElementById('menu-empty')
 const introPage = document.getElementById('intro-page-view')
 const menuIntroPage = document.getElementById('menu-intro-page')
-const floatMenu = document.getElementById('float-menu')
-const floatPopover = document.getElementById('float-popover')
 
-function activate(section, language) {
-  const tabs = [...section.querySelectorAll('[data-language-tab]')]
-  if (!tabs.length) return
-  const wanted = tabs.some((tab) => tab.dataset.languageTab === language)
-    ? language
-    : tabs[0].dataset.languageTab
-  for (const tab of tabs) {
-    const selected = tab.dataset.languageTab === wanted
+// Activate a section's tab by its key, falling back to the first tab the language scope leaves
+// visible. The tabs are the case's variants; the scope hiding (a language picked at the menu
+// top) decides which of them count.
+function activate(section, wantedTab) {
+  const panels = [...section.querySelectorAll('[data-tabpanel]')]
+  if (section.dataset.hasVariants !== 'true') {
+    // A case without variants carries no tab row: the panel is the one the language scope
+    // leaves standing, and the card sits directly under the section header.
+    const visible = panels.filter((panel) => !panel.classList.contains('scope-hidden'))
+    const wanted = visible[0]
+    for (const panel of panels) panel.hidden = panel !== wanted
+    section.dataset.activeTab = wanted ? wanted.dataset.tabpanel : ''
+    return
+  }
+  const visible = [...section.querySelectorAll('[data-tab]')]
+    .filter((tab) => !tab.classList.contains('scope-hidden'))
+  if (!visible.length) return
+  const wanted = visible.some((tab) => tab.dataset.tab === wantedTab)
+    ? wantedTab
+    : visible[0].dataset.tab
+  for (const tab of section.querySelectorAll('[data-tab]')) {
+    const selected = tab.dataset.tab === wanted
     tab.setAttribute('aria-selected', String(selected))
     tab.tabIndex = selected ? 0 : -1
   }
-  for (const panel of section.querySelectorAll('[data-language-panel]')) {
-    panel.hidden = panel.dataset.languagePanel !== wanted
+  for (const panel of panels) panel.hidden = panel.dataset.tabpanel !== wanted
+  section.dataset.activeTab = wanted
+}
+
+// The language scope at the menu top: the chosen language narrows the WHOLE gallery - the rows
+// and the icons they carry, and the tabs inside every case. The empty value is the not-chosen
+// state: the cases stay disabled and a click on one opens the selection. The search box filters
+// the same flat list by title, code or language name; both filters ride one pass.
+function applyMenuFilter() {
+  const query = menuSearch.value.trim().toLowerCase()
+  let visible = 0
+  for (const row of menuRows) {
+    // Search hides the rows it does not match; the language scope hides NOTHING - a case the
+    // scoped language does not carry stays on the rail, disabled and WITHOUT its level dots, so
+    // the rail always shows the whole catalog's shape and the scope only disables.
+    const searchOk = query === '' || row.dataset.search.includes(query)
+    row.classList.toggle('scope-hidden', !searchOk)
+    if (searchOk) visible += 1
+    const available = selectedLanguage !== '' && row.dataset.languages.split(',').includes(selectedLanguage)
+    row.setAttribute('aria-disabled', String(!available))
+    // The row's dots narrow to the chosen language: only the levels its own variants reach stay
+    // visible, so a single-language test shows a single dot instead of the scenario's union.
+    const levels = row.querySelector('.menu-levels')
+    if (levels) {
+      levels.hidden = !available
+      for (const icon of levels.querySelectorAll('.level-icon')) {
+        icon.hidden = !icon.dataset.langs.split(',').includes(selectedLanguage)
+      }
+    }
   }
-  section.dataset.activeLanguage = wanted
+  menuEmpty.hidden = visible > 0
 }
 
-function applyDefault(language) {
-  for (const section of sections) activate(section, language)
+function applyLanguageScope(language) {
+  applyMenuFilter()
+  for (const section of sections) {
+    const inScope = language === '' || section.dataset.languages.split(',').includes(language)
+    section.classList.toggle('scope-hidden', !inScope)
+    for (const tab of section.querySelectorAll('[data-tab]')) {
+      tab.classList.toggle('scope-hidden', language !== '' && tab.dataset.languageTab !== language)
+    }
+    for (const panel of section.querySelectorAll('[data-tabpanel]')) {
+      panel.classList.toggle('scope-hidden', language !== '' && panel.dataset.languagePanel !== language)
+    }
+    if (inScope) activate(section)
+  }
 }
 
-function markActiveGroup(outcome) {
-  for (const group of menuGroups) group.classList.toggle('active', group.dataset.outcome === outcome)
+// The language control is a custom dropdown: a native select element cannot render an image
+// inside its options or in its collapsed face, so the button face is rendered here - the chosen
+// language's inlined mark (cloned from the hidden logos div) and name - and the list carries
+// the mark beside every name.
+function renderLanguageButton() {
+  const source = selectedLanguage
+    ? document.querySelector('#language-logos [data-language="' + selectedLanguage + '"]')
+    : null
+  languageLogo.innerHTML = source ? source.innerHTML : ''
+  languageCurrent.textContent = selectedLanguage
+    ? (LANGUAGE_LABELS[selectedLanguage] ?? selectedLanguage)
+    : 'Choose a language'
+  for (const option of languageList.querySelectorAll('[data-language]')) {
+    option.setAttribute('aria-selected', String(option.dataset.language === selectedLanguage))
+  }
 }
 
-// The row of the scenario currently shown carries the highlight too: clicking a menu row marks
-// the page it opens, not only its group. Any view that is not a scenario clears the row mark.
+// The scope without the address write: the button face, the gallery narrowing. The choice that
+// also carries the address goes through chooseLanguage.
+function setLanguageScope(language) {
+  selectedLanguage = language
+  renderLanguageButton()
+  applyLanguageScope(language)
+}
+
+// The choice: scope, and the address that carries it. Nothing is saved in the browser - a load
+// without a language in the address forces the selection again.
+function chooseLanguage(language) {
+  setLanguageScope(language)
+  // The choice rides the address: the shown scenario's hash carries it as its segment - plus the
+  // variant tab that is selected inside it - and the bare language names the introduction view.
+  const visible = sections.find((section) => !section.hidden)
+  var langHash = '#' + language
+  if (visible) {
+    var activeKey = visible.dataset.activeTab || ''
+    var variant = activeKey.includes('|') ? activeKey.slice(activeKey.indexOf('|') + 1) : ''
+    langHash = '#' + visible.dataset.code + '/' + language + (variant ? '/' + variant : '')
+  }
+  writeViewHash(langHash)
+}
+
+// The shown scenario narrows the list too: the languages with no case for it recede to gray.
+// With the introduction showing, every language is offered at full strength.
+function refreshLanguageOptions() {
+  const visible = sections.find((section) => !section.hidden)
+  const languages = visible ? visible.dataset.languages.split(',') : null
+  for (const option of languageList.querySelectorAll('[data-language]')) {
+    option.classList.toggle('language-option-receded',
+      Boolean(languages) && !languages.includes(option.dataset.language))
+  }
+}
+
 function markActiveRow(code) {
   for (const row of menuRows) row.classList.toggle('active', row.dataset.code === code)
 }
 
 // One scenario — one mcc code — shows at a time, chosen from the left menu: exactly one scenario
-// section is visible, so the right pane shows ONLY that merge, with a tab per language variant.
+// section is visible, so the right pane shows ONLY that merge, with a tab per variant.
 function selectScenario(code, options = {}) {
   for (const section of sections) section.hidden = section.dataset.code !== code
   introPage.hidden = true
   menuIntroPage.classList.remove('active')
   const section = sections.find((candidate) => candidate.dataset.code === code)
   if (!section) return
-  markActiveGroup(section.dataset.outcome)
   markActiveRow(code)
-  // The address bar carries the shown scenario: an explicit click writes #mccXXXX (the language
-  // tab appends /<language>), so any row can be linked and a case being worked on opens straight
-  // to it. Callers that were FOLLOWING a hash (initial load, an incoming link) pass hash: false
-  // and never rewrite it.
+  refreshLanguageOptions()
+  if (options.language && LANGUAGES.includes(options.language) && selectedLanguage !== options.language) {
+    setLanguageScope(options.language)
+  }
+  activate(section, options.tab)
+  // The address bar carries the shown scenario, its language scope AND the variant tab that is
+  // selected: an explicit click writes #mccXXXX/<language>[/<variant>], so any row can be linked
+  // and a case being worked on opens straight to the variant it was left on. Callers that were
+  // FOLLOWING a hash (initial load, an incoming link) pass hash: false and never rewrite it.
   if (options.hash !== false) {
-    var scenarioHash = '#' + code + (options.language ? '/' + options.language : '')
+    var scenarioLanguage = options.language || selectedLanguage
+    var scenarioHash = '#' + code + (scenarioLanguage ? '/' + scenarioLanguage : '')
+    var activeKey = section.dataset.activeTab || ''
+    var variant = activeKey.includes('|') ? activeKey.slice(activeKey.indexOf('|') + 1) : ''
+    if (variant) scenarioHash += '/' + variant
     try {
       history.pushState(null, '', scenarioHash)
     } catch {
       location.hash = scenarioHash.slice(1)
     }
   }
-  if (options.language) activate(section, options.language)
   if (options.scrollTo) {
     const card = document.getElementById(options.scrollTo)
     if (card) card.scrollIntoView({ block: 'start' })
@@ -778,11 +1087,9 @@ function selectScenario(code, options = {}) {
 function showIntroPage(options = {}) {
   for (const section of sections) section.hidden = true
   introPage.hidden = false
-  floatPopover.hidden = true
-  floatMenu.setAttribute('aria-expanded', 'false')
   menuIntroPage.classList.add('active')
-  markActiveGroup('')
   markActiveRow('')
+  refreshLanguageOptions()
   writeViewHash('#intro', options)
 }
 
@@ -799,11 +1106,12 @@ function writeViewHash(hash, options) {
 }
 
 // Hash navigation home: the live review UI's "← docs" back link lands here at #<example-id>, so
-// select that example's scenario, activate its language tab (its card may sit in a hidden panel)
-// and scroll to the card. "Come back to the main page" then returns the reader to the exact
-// example they were reviewing, not the gallery top. A hash that matches no card is ignored, and
-// the function says so: it returns whether it revealed anything, so a load with no usable hash
-// can fall through to the introduction instead.
+// select that example's scenario, widen the language scope if the card sits outside it, activate
+// the card's variant tab (its card may sit in a hidden panel) and scroll to the card. "Come back
+// to the main page" then returns the reader to the exact example they were reviewing, not the
+// gallery top. A hash that matches no card is ignored, and the function says so: it returns
+// whether it revealed anything, so a load with no usable hash can fall through to the
+// introduction instead.
 function revealHash() {
   const id = decodeURIComponent(location.hash.slice(1))
   if (!id) return false
@@ -811,15 +1119,32 @@ function revealHash() {
   if (!card || !card.classList.contains('example')) return false
   const section = card.closest('.scenario-section')
   if (!section) return false
-  selectScenario(section.dataset.code, { language: card.dataset.language, scrollTo: id, hash: false })
+  const language = card.dataset.language
+  if (selectedLanguage !== '' && selectedLanguage !== language) {
+    setLanguageScope(language)
+  }
+  const wanted = [...section.querySelectorAll('[data-tab]')].find((tab) =>
+    tab.dataset.languageTab === language && (tab.dataset.variant || '') === (card.dataset.variant || ''))
+  selectScenario(section.dataset.code, {
+    tab: wanted ? wanted.dataset.tab : undefined,
+    scrollTo: id,
+    hash: false,
+  })
   return true
 }
 
 // The hash readers: an edited address, a shared link, back and forward all land on the view the
 // hash names — a scenario or the introduction — without rewriting it.
 function scenarioFromHash() {
-  const match = /^#(mcc\\d{4})(?:\\/([a-z]+))?$/.exec(location.hash)
-  return match ? { code: match[1], language: match[2] ?? '' } : null
+  const match = /^#(mcc\\d{4})(?:\\/([a-z]+))?(?:\\/([a-z-]+))?$/.exec(location.hash)
+  return match ? { code: match[1], language: match[2] ?? '', variant: match[3] ?? '' } : null
+}
+// The bare-language hash: the address naming only the language scope (#java), landing on the
+// introduction in that language. An example-id hash never matches it: ids carry hyphens or
+// digits, and "intro" is not a language.
+function languageFromHash() {
+  const match = /^#([a-z]+)$/.exec(location.hash)
+  return match && LANGUAGES.includes(match[1]) ? match[1] : ''
 }
 // The non-scenario view hash: the introduction. Anything else the address bar can name is a
 // scenario (#mccXXXX) or an example id (the live UI's back link); an unrecognized hash is
@@ -830,7 +1155,27 @@ function viewFromHash() {
 function followHash() {
   setMenuOpen(false)
   const scenario = scenarioFromHash()
-  if (scenario) return selectScenario(scenario.code, { language: scenario.language, hash: false })
+  if (scenario) {
+    // The hash's language segment is the scope the reader shared: the selector moves with it,
+    // and its variant segment picks the variant tab inside the scenario.
+    if (scenario.language && LANGUAGES.includes(scenario.language)) {
+      setLanguageScope(scenario.language)
+    }
+    const section = sections.find((candidate) => candidate.dataset.code === scenario.code)
+    let tab
+    if (section && scenario.variant) {
+      const match = [...section.querySelectorAll('[data-tab]')].find((candidate) =>
+        candidate.dataset.variant === scenario.variant
+        && (!scenario.language || candidate.dataset.languageTab === scenario.language))
+      tab = match ? match.dataset.tab : undefined
+    }
+    return selectScenario(scenario.code, { tab, hash: false })
+  }
+  const language = languageFromHash()
+  if (language) {
+    setLanguageScope(language)
+    return showIntroPage({ hash: false })
+  }
   if (viewFromHash()) return showIntroPage({ hash: false })
   return revealHash()
 }
@@ -855,41 +1200,48 @@ document.addEventListener('keydown', (event) => {
 })
 
 // The left menu wires to the scenario selection: one row per mcc code picks its scenario and
-// scrolls to its card, and closes the mobile drawer on the way. The outcome group heads are
-// labels, not links — a scenario has exactly one menu link on the page, so no merge is
-// reachable through two places.
-for (const group of menuGroups) {
-  for (const row of group.querySelectorAll('.menu-example')) {
-    row.addEventListener('click', () => {
-      selectScenario(row.dataset.code, { scrollTo: row.dataset.target })
-      setMenuOpen(false)
-    })
-  }
+// scrolls to the first card the language scope leaves visible, and closes the mobile drawer on
+// the way. A row clicked with no language chosen opens the selection instead. The search box
+// filters the same flat list; a scenario has exactly one menu link on the page.
+for (const row of menuRows) {
+  row.addEventListener('click', (event) => {
+    // No language chosen yet: the case is disabled and the click opens the language
+    // selection instead of the case. A case the scoped language does not carry is disabled
+    // too, and its click opens the row-anchored language popover instead.
+    if (!selectedLanguage) {
+      // Stop the click on the row: the document's click-outside handler would otherwise
+      // close the selection again on the very click that opened it.
+      event.stopPropagation()
+      setListOpen(true)
+      return
+    }
+    if (!row.dataset.languages.split(',').includes(selectedLanguage)) {
+      // A case the scoped language does not carry: the click opens the language popover
+      // anchored to this row - gray for the languages without the case, navigable for the ones
+      // that carry it - so it serves viewing and navigation at once.
+      event.stopPropagation()
+      setListOpen(false)
+      openRowLanguages(row)
+      return
+    }
+    const section = sections.find((candidate) => candidate.dataset.code === row.dataset.code)
+    const cards = section ? [...section.querySelectorAll('.example')] : []
+    const visible = cards.find((card) => !card.closest('[hidden]') && !card.closest('.scope-hidden'))
+    selectScenario(row.dataset.code, { scrollTo: visible ? visible.id : row.dataset.target })
+    setMenuOpen(false)
+  })
 }
+menuSearch.addEventListener('input', applyMenuFilter)
 
-// The top-level intro item and the floating default-language icon: the icon opens its popover
-// with the chooser — the same home on every page, the intro included — and any selection
-// closes it.
+// The top-level intro item: the page's own introduction lives behind it and only there.
 menuIntroPage.addEventListener('click', () => {
   showIntroPage()
   setMenuOpen(false)
 })
-floatMenu.addEventListener('click', () => {
-  const open = floatPopover.hidden
-  floatPopover.hidden = !open
-  floatMenu.setAttribute('aria-expanded', String(open))
-})
-document.addEventListener('click', (event) => {
-  if (floatPopover.hidden) return
-  if (!floatPopover.contains(event.target) && !floatMenu.contains(event.target)) {
-    floatPopover.hidden = true
-    floatMenu.setAttribute('aria-expanded', 'false')
-  }
-})
 
-// The git merge view's diff modes: the choice is remembered (saved like the language preference)
-// and applied to EVERY panel the moment it changes — moving through examples keeps the view the
-// reader picked, markers, unified or side-by-side.
+// The git merge view's diff modes: the choice is remembered in this browser and applied to
+// EVERY panel the moment it changes — moving through examples keeps the view the reader picked,
+// markers, unified or side-by-side.
 const GIT_MODE_KEY = 'merge-syntax.docs.gitMode'
 const gitPanels = [...document.querySelectorAll('.git-panel')]
 function setGitMode(mode, persist) {
@@ -924,11 +1276,14 @@ setGitMode(gitPanels.some((panel) => [...panel.querySelectorAll('.git-mode')]
   .some((button) => button.dataset.mode === savedGitMode)) ? savedGitMode : 'side-by-side', false)
 
 for (const section of sections) {
-  const tabs = [...section.querySelectorAll('[data-language-tab]')]
-  // A language tab also refines the hash (#mccXXXX/<language>), replaceState-style: switching
-  // tabs must not pile history entries, but the address then names exactly the variant shown.
-  const rememberTab = (language) => {
-    var tabHash = '#' + section.dataset.code + '/' + language
+  const tabs = [...section.querySelectorAll('[data-tab]')]
+  // A variant tab refines the hash to its language scope AND its own slug
+  // (#mccXXXX/<language>[/<variant>]), replaceState-style: switching tabs must not pile history
+  // entries, and the address then names exactly the variant shown.
+  const rememberTab = (tab) => {
+    var variant = tab.dataset.variant || ''
+    var tabHash = '#' + section.dataset.code + '/' + tab.dataset.languageTab
+      + (variant ? '/' + variant : '')
     try {
       history.replaceState(null, '', tabHash)
     } catch {
@@ -937,83 +1292,159 @@ for (const section of sections) {
   }
   tabs.forEach((tab, index) => {
     tab.addEventListener('click', () => {
-      activate(section, tab.dataset.languageTab)
-      rememberTab(tab.dataset.languageTab)
+      activate(section, tab.dataset.tab)
+      rememberTab(tab)
     })
     tab.addEventListener('keydown', (event) => {
+      const visible = tabs.filter((candidate) => !candidate.classList.contains('scope-hidden'))
+      const position = visible.findIndex((candidate) => candidate === tab)
       let next = -1
-      if (event.key === 'ArrowRight') next = (index + 1) % tabs.length
-      else if (event.key === 'ArrowLeft') next = (index - 1 + tabs.length) % tabs.length
+      if (event.key === 'ArrowRight') next = (position + 1) % visible.length
+      else if (event.key === 'ArrowLeft') next = (position - 1 + visible.length) % visible.length
       else if (event.key === 'Home') next = 0
-      else if (event.key === 'End') next = tabs.length - 1
-      if (next < 0) return
+      else if (event.key === 'End') next = visible.length - 1
+      if (next < 0 || position < 0) return
       event.preventDefault()
-      tabs[next].focus()
-      activate(section, tabs[next].dataset.languageTab)
-      rememberTab(tabs[next].dataset.languageTab)
+      visible[next].focus()
+      activate(section, visible[next].dataset.tab)
+      rememberTab(visible[next])
     })
   })
 }
 
-let saved = ''
-try {
-  saved = localStorage.getItem(STORAGE_KEY) || ''
-} catch {
-  // localStorage can be unavailable for a file:// document; the default still works.
+// The language comes from the address or nowhere: a load without a language in the hash forces
+// the selection - the cases stay disabled and a click on one opens the selection - so no saved
+// browser value ever skips it. The choice rides the address from then on.
+const incomingScenario = scenarioFromHash()
+const incomingLanguage = (incomingScenario && incomingScenario.language) || languageFromHash()
+if (incomingLanguage && LANGUAGES.includes(incomingLanguage)) {
+  selectedLanguage = incomingLanguage
 }
-if (saved && [...defaultLanguage.options].some((option) => option.value === saved)) {
-  defaultLanguage.value = saved
-}
-applyDefault(defaultLanguage.value)
+renderLanguageButton()
+applyLanguageScope(selectedLanguage)
 // Land on the introduction: nothing is remembered between loads, so a load without a hash the
 // reader did not leave themselves shows the intro, every time. An incoming hash still wins: an
-// mcc hash selects its scenario, #intro opens the introduction, an example-id hash (the live
-// UI's back link) reveals its card. None of these rewrites the hash.
+// mcc hash selects its scenario, #<language> opens the introduction in that language, an
+// example-id hash (the live UI's back link) reveals its card. None of these rewrites the hash.
 if (scenarioFromHash()) followHash()
 else if (viewFromHash()) followHash()
 else if (!revealHash()) showIntroPage({ hash: false })
 
-defaultLanguage.addEventListener('change', () => {
-  const language = defaultLanguage.value
-  try {
-    if (language) localStorage.setItem(STORAGE_KEY, language)
-    else localStorage.removeItem(STORAGE_KEY)
-  } catch {
-    // Keep the selection usable for this page even when storage is denied.
+// The dropdown: the button toggles the list, an option dismisses it and then picks through
+// chooseLanguage (scope and the address carrying it), and Escape, a click on the list's own
+// padding, or a click outside the dropdown closes it.
+function setListOpen(open) {
+  if (open) {
+    refreshLanguageOptions()
+    closeRowLanguages()
   }
-  applyDefault(language)
+  languageList.hidden = !open
+  languageButton.setAttribute('aria-expanded', String(open))
+}
+
+// The gray-row popover: the languages for one case, gray for the ones that hold no test for it
+// and navigable for the ones that do, so the popover serves viewing and navigation at once. It
+// anchors to the clicked row - below it when the viewport has room, above when it does not.
+function openRowLanguages(row) {
+  rowLanguagesCode = row.dataset.code
+  const langs = row.dataset.languages.split(',')
+  rowLanguages.innerHTML = LANGUAGES.map((language) => {
+    const has = langs.includes(language)
+    return '<button type="button" role="option" data-language="' + language + '"'
+      + (has ? '' : ' class="language-option-receded"') + ' aria-selected="false">'
+      + (LANGUAGE_LABELS[language] ?? language) + '</button>'
+  }).join('')
+  // The marks come from the hidden logos div the collapsed button clones from.
+  for (const option of rowLanguages.querySelectorAll('[data-language]')) {
+    const source = languageLogos.querySelector('span[data-language="' + option.dataset.language + '"]')
+    if (source && source.firstElementChild) option.prepend(source.firstElementChild.cloneNode(true))
+  }
+  for (const option of rowLanguages.querySelectorAll('[data-language]')) {
+    option.addEventListener('click', () => {
+      const has = langs.includes(option.dataset.language)
+      // The code is captured BEFORE the close: closing clears it, and navigating with the
+      // cleared value would hide every section and write no hash.
+      const code = rowLanguagesCode
+      clearTimeout(languageNoticeTimer)
+      languageNotice.hidden = true
+      closeRowLanguages()
+      if (!has) {
+        // Viewing: the case carries no test in that language. Say so - no redirect, the reader
+        // is browsing which languages support the case, not switching scenarios.
+        const label = LANGUAGE_LABELS[option.dataset.language] ?? option.dataset.language
+        languageNotice.textContent = 'No test for ' + code + ' in ' + label + '.'
+        languageNotice.hidden = false
+        languageNoticeTimer = setTimeout(() => { languageNotice.hidden = true }, 4000)
+        return
+      }
+      // Navigation: switch the scope and select the case in that language, scrolling to the
+      // card the scope leaves standing.
+      selectScenario(code, { language: option.dataset.language })
+      const section = sections.find((candidate) => candidate.dataset.code === code)
+      const cards = section ? [...section.querySelectorAll('.example')] : []
+      const visible = cards.find((card) => !card.closest('[hidden]') && !card.closest('.scope-hidden'))
+      if (visible) visible.scrollIntoView({ block: 'start' })
+    })
+  }
+  rowLanguages.hidden = false
+  const rect = row.getBoundingClientRect()
+  const height = rowLanguages.offsetHeight
+  const below = rect.bottom + 4
+  rowLanguages.style.top = (below + height <= window.innerHeight ? below : Math.max(8, rect.top - 4 - height)) + 'px'
+  rowLanguages.style.left = rect.left + 'px'
+  rowLanguages.style.width = rect.width + 'px'
+}
+function closeRowLanguages() {
+  rowLanguages.hidden = true
+  rowLanguages.innerHTML = ''
+  rowLanguagesCode = ''
+}
+languageButton.addEventListener('click', () => setListOpen(languageList.hidden))
+document.addEventListener('click', (event) => {
+  // Anything that is not the toggle button or an option dismisses the list: a click on the
+  // list's own padding, on a menu row, or anywhere outside the dropdown closes it.
+  const onToggle = event.target.closest('.language-select')
+  const onOption = event.target.closest('.language-list button')
+  if (!languageList.hidden && !onToggle && !onOption) setListOpen(false)
+  if (!rowLanguages.hidden && !event.target.closest('#row-languages')) closeRowLanguages()
 })
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') {
+    setListOpen(false)
+    closeRowLanguages()
+  }
+})
+for (const option of languageList.querySelectorAll('[data-language]')) {
+  option.addEventListener('click', () => {
+    // The click's first job is to dismiss the popover; the choice lands after it, so a pick
+    // always closes the list even if applying the choice were to throw.
+    setListOpen(false)
+    clearTimeout(languageNoticeTimer)
+    languageNotice.hidden = true
+    const visible = sections.find((section) => !section.hidden)
+    if (visible && !visible.dataset.languages.split(',').includes(option.dataset.language)) {
+      // A receded pick: the shown scenario carries no test in the chosen language. Say so, take
+      // the language as the scope, and land on the introduction in it. The toast rides the top
+      // of the screen and disappears after a few seconds - never sticky.
+      const label = LANGUAGE_LABELS[option.dataset.language] ?? option.dataset.language
+      languageNotice.textContent = 'No test for ' + visible.dataset.code + ' in ' + label
+        + '. Opening the introduction in ' + label + '.'
+      languageNotice.hidden = false
+      languageNoticeTimer = setTimeout(() => { languageNotice.hidden = true }, 4000)
+      setLanguageScope(option.dataset.language)
+      showIntroPage({ hash: false })
+      writeViewHash('#' + option.dataset.language)
+      return
+    }
+    chooseLanguage(option.dataset.language)
+  })
+}
 `
 
-/**
- * The menu's groups: what the resolver DECIDED about the merge, in the order a reader cares.
- * Family names and merge-shape tags describe a merge; they are not menu groups (the ask of
- * 2026-12-29) — the tags ride the card footer, the menu groups by outcome. A scenario lands in
- * the group of its leading variant's kind (the language its tabs open on), so one merge never
- * appears under two outcomes and every mcc code has exactly one menu link.
- */
-const OUTCOME_GROUPS = [
-  {
-    key: 'auto',
-    label: 'Auto-merged',
-    kinds: ['AUTO'],
-    hint: 'The resolver proves the merge from the syntax tree and applies it.',
-  },
-  {
-    key: 'suggestion',
-    label: 'Suggested merge',
-    kinds: ['SUGGESTION'],
-    hint: 'The resolver proposes a candidate merge; a human accepts it.',
-  },
-  {
-    key: 'human',
-    label: 'Left to a human',
-    kinds: ['REVIEW', 'MANUAL', 'UNSUPPORTED'],
-    hint: 'No compiler-free rule claims these; the resolver reports and stops.',
-  },
-]
-const OUTCOME_BY_KIND = new Map(
-  OUTCOME_GROUPS.flatMap((group) => group.kinds.map((kind) => [kind, group.key])))
+// The menu's groups are the resolver families (see renderDocsPage) and the menu's icons are the
+// RESOLUTION_LEVELS vocabulary above: outcome is not the grouping any more, because a case's
+// automerge ability varies by variant and by language - what varies is what the row shows, as
+// the set of level icons the case reaches, not where the row sits.
 
 /**
  * How classic git fails on each strategy's shape — the second column of every card. Without it
@@ -1078,6 +1509,13 @@ const GIT_FAILS = {
   GRAMMAR_FIELD_MERGE: 'A field\'s return type edited on one side and its parameters on the other: '
     + 'line-wise, two conflicting edits to the same declaration. Read as one unit — type plus '
     + 'parameters — the field is simply evolving on two axes, not conflicting.',
+  REFACTORED_CONDITION_ADDITION: 'One branch rewrote the condition into named variables — the '
+    + 'condition\'s lines are gone from it — while the other added a clause to the condition as '
+    + 'the base carried it. Git reads lines: it flags the whole condition region as a both-sides '
+    + 'change, or takes one side silently and loses the other\'s change, because the added clause '
+    + 'names atoms the refactored side no longer writes inline. Read as structure the conflict is '
+    + 'one added conjunct: the rule folds it into the declaration the refactor named the atoms '
+    + 'after, and the refactored if stays as it was written.',
   DOCUMENTATION_ATTACHMENT: 'A doc comment is a separate region from the code it documents: when '
     + 'the code moves or changes, git detaches the doc from its unit, flags doc and code as '
     + 'separate conflicts, or — clean textually — leaves a doc describing the old code. The rule '
@@ -1101,8 +1539,16 @@ const GIT_FAILS = {
  */
 export function renderDocsPage(examples, results) {
   const languages = [...new Set(examples.map((example) => example.language))]
-  const languageOptions = languages.map((language) =>
-    `<option value="${escapeHtml(language)}">${escapeHtml(LANGUAGE_NAMES[language] ?? language)}</option>`).join('')
+  // The language control is a custom dropdown, not a native select element: it cannot render
+  // an image inside its options or in its collapsed face, and the ask is that every entry -
+  // list and selection alike - carries the language's mark. The marks are inlined from the
+  // icon tree; the hidden logos div is what the collapsed button clones its logo from.
+  const languageName = (language) => escapeHtml(LANGUAGE_NAMES[language] ?? language)
+  const languageListItems = languages.map((language) =>
+    `<button type="button" role="option" id="language-option-${escapeHtml(language)}" data-language="${escapeHtml(language)}" aria-selected="false">`
+    + `${languageLogoMarkup(language)} ${languageName(language)}</button>`).join('\n        ')
+  const languageLogosSpans = languages.map((language) =>
+    `<span data-language="${escapeHtml(language)}" hidden>${languageLogoMarkup(language)}</span>`).join('\n      ')
   // One entry per merge scenario: the language variants of one merge are tabs of that one
   // entry, not rows of their own.
   const scenarios = new Map()
@@ -1114,13 +1560,14 @@ export function renderDocsPage(examples, results) {
     scenarios.get(scenario).variants.push(example)
   }
   const indexById = new Map(examples.map((example, index) => [example.id, index]))
-  // The menu groups by OUTCOME (OUTCOME_GROUPS): what the resolver decided, in the order a
-  // reader cares. Catalog order holds within each group.
-  const scenariosByOutcome = new Map(OUTCOME_GROUPS.map((group) => [group.key, []]))
-  for (const [scenario, entry] of scenarios) {
-    const outcome = OUTCOME_BY_KIND.get(entry.variants[0].expectedKind) ?? 'human'
-    scenariosByOutcome.get(outcome).push([scenario, entry])
-  }
+  // The family is no longer the menu's grouping - the rail is ONE flat list ordered by case
+  // number - but it still counts in the byline. Outcome is deliberately not the grouping either:
+  // a case's automerge ability varies by variant and by language (the same import merge
+  // automerges in Java and stays manual in Python, where ordering is meaning), so a row carries
+  // the coloured icon of every resolution level the case reaches in the chosen language instead,
+  // each dot carrying the languages that reach it so the scope narrows the row to its language.
+  const families = new Set()
+  for (const entry of scenarios.values()) families.add(entry.variants[0].family)
   // The menu row's label: the full title for a single-language merge; for a multi-language one the
   // title with its trailing language name stripped, because the right pane's tabs name the language
   // per variant and the row must read as the merge, not one spelling of it.
@@ -1143,58 +1590,74 @@ export function renderDocsPage(examples, results) {
     (example) => example.code === 'mcc0015'
       && example.gitMerge?.conflicted && heroResultFor(example)?.text)
   const hero = heroExample ? renderHero(heroExample, heroResultFor(heroExample)) : ''
-  // The left menu rail: one group per outcome — a label head and ONE row per mcc code: the case
-  // name wraps across the row, its code floating in the bottom-right corner. No family heads, no
-  // why links, no language badges: every scenario has exactly one menu link on the page.
-  const menu = OUTCOME_GROUPS.map((group) => {
-    const rows = (scenariosByOutcome.get(group.key) ?? []).map(([scenario, entry]) => {
-      return `<li><button type="button" class="menu-example" data-code="${escapeHtml(entry.code)}"
-            data-outcome="${escapeHtml(group.key)}" data-target="${escapeHtml(entry.variants[0].id)}">
+  // The left menu rail: ONE FLAT LIST ordered by case number - no grouping heads, no why links,
+  // no language badges - with a search box above it filtering by title, code or language name.
+  // Every scenario has exactly one link on the page.
+  const orderedEntries = [...scenarios.values()].sort((a, b) => a.code.localeCompare(b.code))
+  const menuSearchText = (entry) => {
+    const languages = entry.variants.map((example) => LANGUAGE_NAMES[example.language] ?? example.language)
+    return `${rowLabel(entry)} ${entry.code} ${languages.join(' ')}`.toLowerCase()
+  }
+  const menu = orderedEntries.map((entry) => {
+    const languages = [...new Set(entry.variants.map((example) => example.language))].join(',')
+    return `<li><button type="button" class="menu-example" data-code="${escapeHtml(entry.code)}"
+            data-languages="${escapeHtml(languages)}" data-search="${escapeHtml(menuSearchText(entry))}" data-target="${escapeHtml(entry.variants[0].id)}">
             <span class="menu-title">${escapeHtml(rowLabel(entry))}</span>
-            <span class="menu-code">${escapeHtml(entry.code)}</span></button></li>`
-    })
-    return `<div class="menu-group" data-outcome="${escapeHtml(group.key)}">
-      <span class="menu-outcome" title="${escapeHtml(group.hint)}">${escapeHtml(group.label)}</span>
-      <ul class="menu-examples">${rows.join('')}</ul>
-    </div>`
-  }).join('\n')
-  // The right pane: ONE section per mcc code, in menu order (outcome groups, catalog order
-  // within), showing only that merge — its language tabs and one card per variant. Hidden until
-  // its menu row picks it.
+            <span class="menu-meta">
+              ${menuLevelRow(entry.variants)}
+              <span class="menu-code">${escapeHtml(entry.code)}</span>
+            </span></button></li>`
+  }).join('')
+  // The right pane: ONE section per mcc code in the SAME order as the menu, showing only that
+  // merge. Its tabs are its VARIANTS - the language selector at the menu top narrows which of
+  // them show - and each tab holds that variant's card. The header carries every resolution-level
+  // icon the case allows, so the case's full reach is visible before a single tab is picked.
+  // Hidden until its menu row picks it.
   let firstScenario = true
-  const sections = OUTCOME_GROUPS.flatMap((group) =>
-    (scenariosByOutcome.get(group.key) ?? []).map(([scenario, entry]) => {
+  const sections = orderedEntries.map((entry) => {
       const code = entry.code
-      const tabs = entry.variants.map((example, index) => {
-        const key = `${code}-${example.language}`
-        return `<button type="button" class="language-tab" role="tab" id="tab-${escapeHtml(key)}"
-          aria-controls="panel-${escapeHtml(key)}" aria-selected="${index === 0}"
-          tabindex="${index === 0 ? 0 : -1}" data-language-tab="${escapeHtml(example.language)}">${
-          escapeHtml(LANGUAGE_NAMES[example.language] ?? example.language)}</button>`
-      }).join('\n        ')
+      // The tabs are the case's VARIANTS and only its variants: a case without variants carries
+      // no tab row at all, and its card sits directly under the header. A tab is named by the
+      // SHAPE it studies, never by its language - the scope already says the language - and each
+      // tab carries the single level dot its own variant decides: the combined dot row is gone,
+      // the menu row holds the union and each card its one dot beside its pill.
+      const hasVariants = entry.variants.some((example) => example.variant)
+      const tabLabel = (example) => example.variantLabel ?? example.variant
+        ?? (LANGUAGE_NAMES[example.language] ?? example.language)
+      const tabKey = (example) => example.variant
+        ? `${example.language}|${example.variant}`
+        : example.language
+      const tabs = hasVariants ? entry.variants.map((example, index) => {
+        return `<button type="button" class="language-tab" role="tab" id="tab-${escapeHtml(code)}-${index}"
+          aria-controls="panel-${escapeHtml(code)}-${index}" aria-selected="${index === 0}"
+          tabindex="${index === 0 ? 0 : -1}" data-tab="${escapeHtml(tabKey(example))}"
+          data-language-tab="${escapeHtml(example.language)}" data-variant="${escapeHtml(example.variant ?? '')}">${
+          levelIcon(example.expectedKind)}${escapeHtml(tabLabel(example))}</button>`
+      }).join('\n        ') : ''
       const panels = entry.variants.map((example, index) => {
-        const key = `${code}-${example.language}`
         const card = renderExample(example, results[indexById.get(example.id)])
-        return `<div class="language-panel" role="tabpanel" id="panel-${escapeHtml(key)}"
-          aria-labelledby="tab-${escapeHtml(key)}" data-language-panel="${escapeHtml(example.language)}"${
-          index === 0 ? '' : ' hidden'}>
+        return `<div class="language-panel"${hasVariants ? ` role="tabpanel" id="panel-${escapeHtml(code)}-${index}"
+          aria-labelledby="tab-${escapeHtml(code)}-${index}"` : ''} data-tabpanel="${escapeHtml(tabKey(example))}"
+          data-language-panel="${escapeHtml(example.language)}"${hasVariants && index !== 0 ? ' hidden' : ''}>
 ${card}
 </div>`
       }).join('\n')
       const hidden = firstScenario ? '' : ' hidden'
       firstScenario = false
-      return `<section class="scenario-section"${hidden} id="scenario-${escapeHtml(code)}" data-code="${escapeHtml(code)}" data-outcome="${escapeHtml(group.key)}"
+      return `<section class="scenario-section"${hidden} id="scenario-${escapeHtml(code)}" data-code="${escapeHtml(code)}"
+  data-family="${escapeHtml(entry.variants[0].family)}"
+  data-languages="${escapeHtml([...new Set(entry.variants.map((example) => example.language))].join(','))}"
+  data-has-variants="${hasVariants}"
   aria-labelledby="scenario-${escapeHtml(code)}-title">
   <header class="family-header">
-    <p class="eyebrow">${escapeHtml(code)} · ${escapeHtml(entry.variants[0].familyLabel)}</p>
-    <h2 id="scenario-${escapeHtml(code)}-title">${escapeHtml(entry.variants[0].title)}</h2>
+    <h2 id="scenario-${escapeHtml(code)}-title"><span class="section-code">${escapeHtml(code)}</span> ${escapeHtml(entry.variants[0].title)}</h2>
   </header>
-  <div class="language-tabs" role="tablist" aria-label="${escapeHtml(code)} examples by language">
+  ${hasVariants ? `<div class="language-tabs" role="tablist" aria-label="${escapeHtml(code)} examples by variant">
         ${tabs}
-  </div>
+  </div>` : ''}
   ${panels}
 </section>`
-    })).join('\n')
+  }).join('\n')
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -1204,13 +1667,36 @@ ${card}
   <style>${STYLE}</style>
 </head>
 <body>
+<p class="language-notice" id="language-notice" hidden role="status"></p>
+<div class="row-languages" id="row-languages" role="listbox" aria-label="Languages for this case" hidden></div>
 <button type="button" class="menu-burger" id="menu-burger" aria-controls="site-menu" aria-expanded="false">☰ menu</button>
 <div class="menu-backdrop" id="menu-backdrop"></div>
 <div class="shell">
-  <nav class="sidebar" id="site-menu" aria-label="Merge outcomes and examples">
+  <nav class="sidebar" id="site-menu" aria-label="Resolver families and examples">
     <p class="sidebar-title">merge-syntax examples</p>
-    <button type="button" class="menu-top" id="menu-intro-page">intro</button>
-${menu}
+    <button type="button" class="menu-top" id="menu-intro-page"><span class="menu-home-icon" aria-hidden="true">${HOME_ICON_SVG}</span>home</button>
+    <div class="menu-language">
+      <button type="button" class="language-select" id="menu-language" aria-haspopup="listbox"
+        aria-expanded="false">
+        <span class="language-logo" id="menu-language-logo"></span>
+        <span class="language-current" id="menu-language-current">Choose a language</span>
+        <span class="language-caret" aria-hidden="true">▾</span>
+      </button>
+      <div class="language-list" id="language-list" role="listbox" aria-label="Language" hidden>
+        ${languageListItems}
+      </div>
+    </div>
+    <div class="language-logos" id="language-logos" hidden>
+      ${languageLogosSpans}
+    </div>
+    <div class="menu-search">
+      <input type="search" id="menu-search" placeholder="Search cases" aria-label="Search cases"
+        autocomplete="off">
+    </div>
+    <ul class="menu-examples">
+      ${menu}
+    </ul>
+    <p class="menu-empty" id="menu-empty" hidden>No cases match.</p>
   </nav>
   <div class="content">
     <main class="detail">
@@ -1239,33 +1725,22 @@ ${sections}
   <p>Each card is generated by running the current compiler-free resolver against the
   same input fixture used by its contract test. The outcome badge, strategy, explanation,
   evidence, and candidate text below are actual result fields, not hand-written claims.</p>
-  <p>The left menu lists one entry per merge scenario, its mcc code floating in the row's
-  bottom-right corner, grouped by what the resolver decided: Auto-merged where the merge is
-  proven, Suggested merge where a
-  candidate awaits a human, and Left to a human where no rule claims it. Picking an entry shows
-  only that merge on the right, with a tab per language it exists in. The default-language
-  setting lives behind the floating ⚙ icon on every page, saved in this browser with
-  <code>localStorage</code>.</p>
+  <p>The left menu is one flat list in case-number order, one row per case, its mcc code
+  floating in the row's bottom-right corner. A row carries the coloured icon of every resolution
+  level the case reaches in the chosen language: green where the resolver proves the merge, blue
+  where it proposes one, yellow where it asks a reviewer's eyes, red where a human is left with it
+  — a case whose variants decide differently shows every icon its variants in that language allow.
+  Picking a row shows only that case on
+  the right; its tabs are its variants, each carrying the single icon its own variant decides. The
+  gallery shows one language at a time: the selector at the menu top narrows it, the choice
+  rides the page address, and a load without a language in the address opens on this introduction
+  with the cases disabled - clicking one opens the language selection instead.</p>
   <p>Every card also has an <strong>Open live UI</strong> button. It opens that exact example in
   the real review app's jsx6 three-pane interface, in an explicitly read-only example mode so
   nothing can be accepted or exported as a Java add-on decision.</p>
-  <p class="byline">${examples.length} executed examples · ${scenarios.size} merge scenarios · ${OUTCOME_GROUPS.length} outcome groups · ${languages.length} languages · regenerated by <code>bun run docs:build</code></p>
+  <p class="byline">${examples.length} executed examples · ${scenarios.size} merge scenarios · ${families.size} resolver families · ${languages.length} languages · regenerated by <code>bun run docs:build</code></p>
 </section>
     </main>
-  </div>
-</div>
-<button type="button" class="float-menu" id="float-menu" aria-label="Default language"
-  aria-expanded="false" title="Default language">⚙</button>
-<div class="float-popover" id="float-popover" hidden>
-  <div class="float-slot" id="float-slot">
-    <div class="language-preference" id="language-preference">
-      <label for="default-language">Default language</label>
-      <select id="default-language">
-        <option value="">First available</option>${languageOptions}
-      </select>
-      <p>Applied to every scenario when this page opens. Saved in this browser with
-      <code>localStorage</code>.</p>
-    </div>
   </div>
 </div>
 <script>${SCRIPT}</script>

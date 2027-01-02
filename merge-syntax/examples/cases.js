@@ -9,6 +9,11 @@
  *   examples/cases/mccNNNN/<lang>/ours.txt
  *   examples/cases/mccNNNN/<lang>/theirs.txt
  *   examples/cases/mccNNNN/<lang>/example.json the language's expected outcome and its folded-in checks
+ *   examples/cases/mccNNNN/<lang>/variants/<slug>/  the case's further variants: the same three
+ *     inputs and example.json shape as the language folder itself. A variant is the same scenario
+ *     under a different merge shape - a fold carrying the raw term instead of a named clause, a
+ *     conflict wider than the rule claims - so it shares the scenario key, the mcc code and the
+ *     language's contract test file, and carries its own id, fixtures and expected outcome.
  *
  * This module walks that tree and re-exposes the catalog exactly as before — EXAMPLES, the named
  * per-family exports, the scenario/code/tag machinery — so tests and the generated docs consume
@@ -44,12 +49,13 @@ const EXTENSIONS = {
 
 /**
  * The stable file path under which a generated live-UI report exposes this example: the tree's
- * own identity — scenario folder, language subfolder — so a report key names where the merge
- * lives on disk.
+ * own identity — scenario folder, language subfolder, variant subfolder when there is one — so a
+ * report key names where the merge lives on disk.
  */
 export function liveFilePathFor(example) {
   const code = codeForExample(example) ?? mergeScenarioKey(example)
-  return `examples/${code}/${example.language}/example.${EXTENSIONS[example.language] ?? 'txt'}`
+  const variantSegment = example.variant ? `/variants/${example.variant}` : ''
+  return `examples/${code}/${example.language}${variantSegment}/example.${EXTENSIONS[example.language] ?? 'txt'}`
 }
 
 function loadExamples() {
@@ -81,27 +87,43 @@ function loadExamples() {
     }
     for (const language of meta.languages) {
       const langDir = join(CASES_DIR, code, language)
-      const spec = JSON.parse(readFileSync(join(langDir, 'example.json'), 'utf8'))
-      const example = {
-        id: spec.id,
-        family: meta.family,
-        familyLabel: meta.familyLabel,
-        title: spec.title,
-        language,
-        base: readFileSync(join(langDir, 'base.txt'), 'utf8'),
-        ours: readFileSync(join(langDir, 'ours.txt'), 'utf8'),
-        theirs: readFileSync(join(langDir, 'theirs.txt'), 'utf8'),
-        expectedKind: spec.expectedKind,
-        expectedStrategy: spec.expectedStrategy,
-        testFile: `test/${code}/${language}.test.js`,
-        testName: spec.testName,
+      // The language folder's own fixtures are the case's first variant; `variants/<slug>/`
+      // folders beside them are the rest. A variant without a variants folder is the only
+      // example, exactly as the catalog was before variants existed.
+      const variantsDir = join(langDir, 'variants')
+      const variantDirs = existsSync(variantsDir)
+        ? readdirSync(variantsDir)
+          .filter((name) => !name.startsWith('.') && existsSync(join(variantsDir, name, 'example.json')))
+          .sort()
+          .map((slug) => join(variantsDir, slug))
+        : []
+      for (const dir of [langDir, ...variantDirs]) {
+        const variant = dir === langDir ? null : dir.slice(variantsDir.length + 1)
+        const spec = JSON.parse(readFileSync(join(dir, 'example.json'), 'utf8'))
+        const example = {
+          id: spec.id,
+          scenario: meta.scenario,
+          variant,
+          variantLabel: spec.variantLabel ?? null,
+          family: meta.family,
+          familyLabel: meta.familyLabel,
+          title: spec.title,
+          language,
+          base: readFileSync(join(dir, 'base.txt'), 'utf8'),
+          ours: readFileSync(join(dir, 'ours.txt'), 'utf8'),
+          theirs: readFileSync(join(dir, 'theirs.txt'), 'utf8'),
+          expectedKind: spec.expectedKind,
+          expectedStrategy: spec.expectedStrategy,
+          testFile: `test/${code}/${language}.test.js`,
+          testName: spec.testName,
+        }
+        if (spec.expectedText !== undefined) example.expectedText = spec.expectedText
+        if (spec.expectedDocs !== undefined) example.expectedDocs = spec.expectedDocs
+        if (spec.contains !== undefined) example.contains = spec.contains
+        if (spec.gitNote !== undefined) example.gitNote = spec.gitNote
+        if (companion) example.gitCompanion = companion
+        loaded.push(example)
       }
-      if (spec.expectedText !== undefined) example.expectedText = spec.expectedText
-      if (spec.expectedDocs !== undefined) example.expectedDocs = spec.expectedDocs
-      if (spec.contains !== undefined) example.contains = spec.contains
-      if (spec.gitNote !== undefined) example.gitNote = spec.gitNote
-      if (companion) example.gitCompanion = companion
-      loaded.push(example)
     }
   }
   return loaded
@@ -110,15 +132,20 @@ function loadExamples() {
 export const EXAMPLES = loadExamples()
 
 /**
- * The merge scenario an example belongs to: its id with a trailing language token stripped, so
- * the language variants of one merge share one identity. The reference code is per SCENARIO, not
- * per language: the same merge spelled in another language is the same merge and carries the
- * same code (the ask of 2026-12-29: one code per merge, not one per language spelling of it).
+ * The merge scenario an example belongs to. The loader states it from the case's metadata.json -
+ * the scenario is the folder's declared identity, and a variant shares it whatever its id spells.
+ * For an example loaded without that field, the id with a trailing language token stripped is the
+ * fallback. The reference code is per SCENARIO, not per language and not per variant: the same
+ * merge spelled in another language, or under a variant shape, is the same merge and carries the
+ * same code (the ask of 2026-12-29: one code per merge, not one per spelling of it).
  *
  * @param {object} example one EXAMPLES entry
  * @returns {string} the scenario key
  */
 export function mergeScenarioKey(example) {
+  if (typeof example.scenario === 'string' && example.scenario.length > 0) {
+    return example.scenario
+  }
   const id = example.id
   const language = example.language ?? ''
   return language.length > 0 && id.endsWith(`-${language}`)
@@ -187,6 +214,9 @@ export const STRATEGY_PURPOSE = {
   ENUM_CONSTANT_UNION: {
     purpose: 'Unions the constants two branches added to one enum, keeping branch 1\'s list style and each name once.',
   },
+  REFACTORED_CONDITION_ADDITION: {
+    purpose: 'Folds the incoming condition term into the declaration the local refactor named the atoms after, so an addition on a refactored condition merges instead of conflicting.',
+  },
   KEYED_ENTRY_MERGE: {
     purpose: 'Merges keyed map entries by key rather than by line position, so two sides adding different keys compose.',
   },
@@ -237,7 +267,7 @@ export const MERGE_TAGS = [
     code: 'mct003',
     name: 'addition',
     description: 'One side adds members, declarations or statements the other side does not carry.',
-    idPatterns: ['additive', 'insertion', 'add-', 'enum'],
+    idPatterns: ['additive', 'insertion', 'add-', 'enum', 'addition'],
   },
   {
     code: 'mct004',

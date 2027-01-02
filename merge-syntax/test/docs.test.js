@@ -3,7 +3,7 @@ import { test } from 'bun:test'
 import assert from 'node:assert/strict'
 
 import { EXAMPLES, liveFilePathFor, mergeScenarioKey } from '../examples/cases.js'
-import { escapeHtml, renderExample } from '../src/docs.js'
+import { escapeHtml, renderExample, LANGUAGE_LOGOS, languageIconSvg } from '../src/docs.js'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -42,7 +42,18 @@ test('menu clicks write a linkable mcc hash and incoming hashes select their sce
   // incoming mcc hash — shared link, edited address, back/forward — selects without rewriting.
   assert.ok(html.includes("history.pushState(null, '', scenarioHash)"), 'selection writes the hash')
   assert.ok(html.includes('function scenarioFromHash'), 'the mcc hash is parsed')
-  assert.ok(html.includes('/^#(mcc\\d{4})(?:\\/([a-z]+))?$/'), 'the hash grammar is pinned: #mccXXXX[/lang]')
+  assert.ok(html.includes('/^#(mcc\\d{4})(?:\\/([a-z]+))?(?:\\/([a-z-]+))?$/'),
+    'the hash grammar is pinned: #mccXXXX[/lang][/variant]')
+  // The language choice rides the address too: a bare #<language> names the scope and the
+  // introduction view, and a pick rewrites the shown scenario's segment.
+  assert.ok(html.includes('/^#([a-z]+)$/'), 'a bare language hash is parsed')
+  assert.ok(html.includes('function languageFromHash'), 'the bare language hash has a reader')
+  assert.ok(
+    html.includes("langHash = '#' + visible.dataset.code + '/' + language + (variant ? '/' + variant : '')"),
+    'the language choice rides the address, the selected variant included')
+  assert.ok(html.includes("scenarioHash += '/' + variant"), 'the selected variant rides the address')
+  assert.ok(html.includes('candidate.dataset.variant === scenario.variant'),
+    'an incoming variant hash picks its tab')
   assert.ok(html.includes("window.addEventListener('hashchange', followHash)"), 'edited hashes follow')
   assert.ok(html.includes("window.addEventListener('popstate', followHash)"), 'back and forward follow')
   assert.ok(html.includes("history.replaceState(null, '', tabHash)"),
@@ -56,13 +67,17 @@ test('menu clicks write a linkable mcc hash and incoming hashes select their sce
 })
 
 test('the menu carries one entry per mcc code and the detail shows one scenario at a time', () => {
-  // The menu has ONE row per scenario code (grouped by outcome, never by language variant), and
-  // the right pane has ONE section per code with a tab per language variant of that merge.
+  // The menu is ONE FLAT row per scenario code in case-number order, and the right pane has ONE
+  // section per code with a tab per language variant of that merge.
   const scenarios = new Map()
   for (const example of EXAMPLES) {
     const scenario = mergeScenarioKey(example)
-    if (!scenarios.has(scenario)) scenarios.set(scenario, { code: example.code, langs: new Set() })
-    scenarios.get(scenario).langs.add(example.language)
+    if (!scenarios.has(scenario)) {
+      scenarios.set(scenario, { code: example.code, langs: new Set(), variants: false })
+    }
+    const entry = scenarios.get(scenario)
+    entry.langs.add(example.language)
+    entry.variants = entry.variants || Boolean(example.variant)
   }
   assert.equal((html.match(/class="menu-example"/g) ?? []).length, scenarios.size,
     'one menu row per mcc code, never one per language variant')
@@ -77,13 +92,27 @@ test('the menu carries one entry per mcc code and the detail shows one scenario 
     assert.equal((html.match(new RegExp(`id="scenario-${entry.code}" data-code="${entry.code}"`, 'g')) ?? []).length, 1,
       `${entry.code}: one section`)
     for (const language of entry.langs) {
-      assert.ok(html.includes(`data-language-tab="${language}"`), `${scenario}:${language} tab`)
       assert.ok(html.includes(`data-language-panel="${language}"`), `${scenario}:${language} panel`)
+      // Tabs exist only for variants: a variant-less case carries panels but no tabs.
+      if (entry.variants) {
+        assert.ok(html.includes(`data-language-tab="${language}"`), `${scenario}:${language} tab`)
+      }
     }
   }
-  // One tab per language variant, so one per example.
-  assert.equal((html.match(/class="language-tab"/g) ?? []).length, EXAMPLES.length)
+  // Tabs exist only for cases that carry variants, and inside them one tab per shape: the
+  // language folder's own fixture included (mcc0033 shows one per language and shape). A
+  // variant-less case carries no tab row at all; panels stay one per catalog entry.
+  const variantScenarioKeys = new Set(
+    EXAMPLES.filter((example) => example.variant).map((example) => mergeScenarioKey(example)))
+  assert.equal((html.match(/class="language-tab"/g) ?? []).length,
+    EXAMPLES.filter((example) => variantScenarioKeys.has(mergeScenarioKey(example))).length)
   assert.equal((html.match(/class="language-panel"/g) ?? []).length, EXAMPLES.length)
+  const mcc0002 = html.slice(html.indexOf('id="scenario-mcc0002"'), html.indexOf('id="scenario-mcc0003"'))
+  assert.ok(mcc0002.includes('data-has-variants="false"'), 'a case without variants says so')
+  assert.ok(!mcc0002.includes('class="language-tab"'), 'a case without variants carries no tab row')
+  const mcc0033Section = html.slice(html.indexOf('id="scenario-mcc0033"'), html.indexOf('</main>'))
+  assert.ok(mcc0033Section.includes('data-has-variants="true"'), 'the variants case says so')
+  assert.ok(mcc0033Section.includes('class="language-tabs"'), 'the variants case carries its tab row')
   // The tab row and the content box are ONE folder, not two floating pieces: the row carries the
   // shelf rule the tabs sit on, the selected tab drops a white bottom edge 1px over that rule so
   // its white runs into the card's white, and the card hangs from the row — square top corners,
@@ -95,6 +124,47 @@ test('the menu carries one entry per mcc code and the detail shows one scenario 
   assert.doesNotMatch(html, /class="family-section"/)
   assert.doesNotMatch(html, /data-family-filter=/)
   assert.doesNotMatch(html, /id="language-filter"/)
+})
+
+test('a case with variants shows each variant as its own labelled card and its own tab', () => {
+  // The variants are the scenario's shape studies: one scenario code, one mcc entry, a card
+  // each - and the badge is what tells the reader which shape the card underneath is. Every
+  // variant carries its own tab and panel; a case without variants carries neither.
+  const variants = EXAMPLES.filter((example) => example.variant)
+  assert.ok(variants.length > 0, 'the catalog carries at least one variant')
+  assert.equal((html.match(/class="variant-badge"/g) ?? []).length, variants.length,
+    'every variant card is labelled')
+  for (const example of variants) {
+    assert.ok(html.includes(`data-variant="${example.variant}"`), example.id)
+    assert.ok(html.includes(`variant · ${example.variantLabel}`), example.id)
+  }
+  // The tabs are the variants: mcc0033's variants are three shapes in each of the eight
+  // languages - twenty-four tabs, each naming the shape it studies, each with its own panel.
+  assert.equal((html.match(/data-tabpanel="java\|raw-term"/g) ?? []).length, 1,
+    'mcc0033 carries its raw-term variant as its own tab panel')
+  assert.equal((html.match(/data-tabpanel="java\|two-disjuncts-refusal"/g) ?? []).length, 1,
+    'mcc0033 carries its boundary variant as its own tab panel')
+  assert.ok(html.includes('>fold by named clause</button>'),
+    'the first shape tab names its shape, not its language')
+  assert.ok(html.includes('>raw-term fold</button>'), 'the variant tab names its shape, not its language')
+  assert.ok(html.includes('>boundary: two disjuncts</button>'),
+    'the boundary tab names its shape, not its language')
+  assert.doesNotMatch(html, /Java · /, 'no tab carries a language name')
+  // The dots belong to each TAB: exactly one per tab, the level its own variant decides, and no
+  // combined dot row anywhere - the menu row holds the union, each card its one dot.
+  const mcc0033 = html.slice(html.indexOf('id="scenario-mcc0033"'), html.indexOf('</main>'))
+  const tabRow = (mcc0033.match(/<div class="language-tabs"[\s\S]*?<\/div>/) ?? [''])[0]
+  assert.ok(!tabRow.includes('section-levels'), 'the tab row carries no combined dot row')
+  const tabButtons = tabRow.match(/<button[\s\S]*?<\/button>/g) ?? []
+  assert.equal(tabButtons.length, EXAMPLES.filter((example) => example.code === 'mcc0033').length,
+    'mcc0033 carries one tab per language and shape')
+  for (const tab of tabButtons) {
+    assert.equal((tab.match(/class="level-icon"/g) ?? []).length, 1, 'each tab carries exactly one dot')
+  }
+  assert.ok(tabButtons[0].includes('var(--suggestion)') && tabButtons[1].includes('var(--suggestion)')
+    && tabButtons[2].includes('var(--manual)'), 'each tab carries its own variant\'s level')
+  assert.match(html, /\.language-tab \.level-icon \{ margin-right: 6px; \}/,
+    'the tab dot leads its label')
 })
 
 test('the intro carries a hash url of its own', () => {
@@ -152,67 +222,200 @@ test('the intro page shows a genuine merge where git fails and the resolver fixe
   assert.ok(!hero.includes('data-language'), 'no language-tagged panels inside the hero')
 })
 
-test('the menu groups by outcome and every scenario has exactly one link', () => {
-  // The ask of 2026-12-29: the groups describe what the resolver DECIDED (Auto-merged, Suggested
-  // merge, Left to a human), not resolver families or merge-shape tags — the tags ride the card
-  // footer. The family views and why links are gone, so no scenario is reachable through two
-  // places: one row per mcc code, and the group heads are labels, not links.
-  assert.equal((html.match(/class="menu-group"/g) ?? []).length, 3, 'three outcome groups')
+test('the menu is one flat list ordered by case number with a search box', () => {
+  // The grouping heads are gone: the rail is ONE flat list in case-number order, one row per mcc
+  // code, with a search box above it filtering the rows by title, code or language name. The
+  // family still rides the cards' eyebrows and the byline count, not the menu.
   const menuHtml = html.slice(html.indexOf('<nav'), html.indexOf('</nav>'))
-  const groupOrder = [...menuHtml.matchAll(/class="menu-outcome"[^>]*>([^<]+)</g)].map((m) => m[1])
-  assert.deepEqual(groupOrder, ['Auto-merged', 'Suggested merge', 'Left to a human'],
-    'the outcome order a reader cares: proven, proposed, then left to a human')
+  assert.equal((menuHtml.match(/class="menu-group"/g) ?? []).length, 0, 'the group heads are gone')
+  assert.doesNotMatch(html, /class="menu-family"/, 'the family heads are gone')
+  const codes = [...menuHtml.matchAll(/class="menu-example" data-code="(mcc\d{4})"/g)].map((m) => m[1])
+  const expected = [...new Set(EXAMPLES.map((example) => example.code))].sort()
+  assert.deepEqual(codes, expected, 'one row per mcc code, ordered by case number')
+  assert.equal((menuHtml.match(/class="menu-example"/g) ?? []).length, codes.length,
+    'one row per mcc code, never one per variant')
+  // The right pane follows the same order: the menu row and its section never disagree.
+  const sectionCodes = [...html.matchAll(/id="scenario-(mcc\d{4})" data-code="(mcc\d{4})"/g)].map((m) => m[1])
+  assert.deepEqual(sectionCodes, expected, 'the sections follow the menu order')
+  // The section header has no rule above it and no amber eyebrow: the h2 opens with the mcc code
+  // as a gray span, and the family label rides only the cards' eyebrows and the byline.
+  assert.doesNotMatch(html, /border-top: 2px solid var\(--ink\)/, 'no rule above the section header')
+  assert.doesNotMatch(html, /<header class="family-header">\s*<p class="eyebrow">/,
+    'the header carries no eyebrow above the title')
+  assert.match(html, /<h2 id="scenario-mcc0033-title"><span class="section-code">mcc0033<\/span>/,
+    'the code is the title\'s first words')
+  assert.match(html, /\.family-header h2 \.section-code \{ color: var\(--muted\); \}/,
+    'the code inside the title is gray')
+  assert.ok(menuHtml.includes('id="menu-search"'), 'the search box rides above the list')
+  assert.ok(menuHtml.includes('id="menu-empty"'), 'the empty-list note exists')
+  // A non-empty query hides only the rows it does not match; the language scope hides NOTHING -
+  // unavailable cases stay on the rail disabled and without their level dots, and clicking one
+  // does nothing.
+  assert.ok(html.includes("row.classList.toggle('scope-hidden', !searchOk)"),
+    'search hides only the rows it does not match')
+  assert.ok(html.includes("const available = selectedLanguage !== '' && row.dataset.languages.split(',').includes(selectedLanguage)"),
+    'the scope decides availability, not visibility')
+  assert.ok(html.includes('levels.hidden = !available'), 'unavailable cases lose their dots')
+  assert.ok(html.includes("if (!row.dataset.languages.split(',').includes(selectedLanguage)) {")
+    && html.includes('openRowLanguages(row)'),
+    'a click on an unavailable case opens its language popover')
+  assert.match(html, /\.menu-levels\[hidden\] \{ display: none; \}/, 'hidden dots take no space')
+  // Every row carries its search text; the row label and its languages ride it.
+  for (const match of menuHtml.matchAll(/data-code="(mcc\d{4})"[\s\S]*?data-search="([^"]*)"/g)) {
+    assert.ok(match[2].includes(match[1]), `${match[1]}: the search text carries the code`)
+  }
+  const mcc0015Search = (menuHtml.match(/data-code="mcc0015"[\s\S]*?data-search="([^"]*)"/) ?? ['', ''])[1]
+  assert.ok(mcc0015Search.includes('both branches add imports'), 'the search text carries the row label')
+  assert.ok(mcc0015Search.includes('java'), 'the search text carries its languages')
+  assert.doesNotMatch(html, /class="menu-outcome"/, 'the outcome groups are gone')
+  assert.doesNotMatch(html, /data-outcome=/, 'no outcome data rides the menu any more')
   assert.doesNotMatch(html, /class="family-view"/, 'the family views are gone')
   assert.doesNotMatch(html, /class="menu-intro"/, 'the why links are gone')
-  assert.doesNotMatch(html, /class="menu-family"/, 'the family heads are gone')
   assert.doesNotMatch(html, /function showFamily/, 'the script no longer opens family views')
   assert.doesNotMatch(html, /function showIntro\(/, 'the script no longer opens family motivations')
-  // The grouping is reproducible from the catalog, not hand-picked: a scenario lands in the
-  // group of its leading variant's kind, catalog order held within each group.
-  const OUTCOME_OF_KIND = {
-    AUTO: 'auto', SUGGESTION: 'suggestion', REVIEW: 'human', MANUAL: 'human', UNSUPPORTED: 'human',
-  }
-  const expected = { auto: 0, suggestion: 0, human: 0 }
-  const seen = new Set()
-  for (const example of EXAMPLES) {
-    const scenario = mergeScenarioKey(example)
-    if (seen.has(scenario)) continue
-    seen.add(scenario)
-    expected[OUTCOME_OF_KIND[example.expectedKind] ?? 'human']++
-  }
-  const parts = menuHtml.split('<div class="menu-group" data-outcome="')
-  assert.equal(parts.length, 4, 'the menu carries exactly three groups')
-  const keys = ['auto', 'suggestion', 'human']
-  for (let i = 0; i < keys.length; i++) {
-    const rows = (parts[i + 1].match(/class="menu-example"/g) ?? []).length
-    assert.equal(rows, expected[keys[i]], `the ${keys[i]} group carries its scenarios`)
-  }
 })
 
-test('the intro lives behind a top-level menu item and the language chooser behind a floating icon', () => {
-  // The header is GONE from the examples: the page's introduction exists only behind the
-  // top-level "intro" menu item, and the default-language chooser is folded into the floating
-  // icon's popover on EVERY page — the intro included, which no longer inlines it.
-  assert.doesNotMatch(html, /class="hero"/, 'the always-on header is removed from the examples')
-  assert.ok(html.includes('id="menu-intro-page"'), 'the top-level intro menu item exists')
-  assert.ok(html.includes('class="intro-page" hidden id="intro-page-view"'), 'the intro page starts hidden')
-  assert.ok(html.includes('id="float-menu"'), 'the floating menu icon exists')
-  assert.ok(html.includes('id="float-popover"'), 'its popover exists')
-  // The chooser itself still persists with localStorage, wherever it currently sits.
-  assert.ok(html.includes('id="default-language"'))
-  assert.ok(html.includes('id="language-preference"'))
-  assert.match(html, /<option value="">First available<\/option>/)
-  for (const language of new Set(EXAMPLES.map((example) => example.language))) {
-    assert.match(html, new RegExp(`<option value="${language}">`))
+test('every case row and section header carries the resolution levels the case reaches', () => {
+  // The icons are the categorization: a row shows every level its variants and language variants
+  // reach, so a case that automerges in one language and stays manual in another shows both
+  // dots. mcc0033 is the pinned example: its variants fold (SUGGESTION) and refuse (MANUAL).
+  const menuHtml = html.slice(0, html.indexOf('</nav>'))
+  const mcc0033Row = (menuHtml.match(/class="menu-example" data-code="mcc0033"[\s\S]*?<\/button>/) ?? [''])[0]
+  assert.ok(mcc0033Row.includes('data-code="mcc0033"'), 'the row exists')
+  assert.equal((mcc0033Row.match(/class="level-icon"/g) ?? []).length, 2,
+    'the refactored-condition case shows both levels it reaches')
+  assert.ok(mcc0033Row.includes('title="Suggested: A candidate merge is proposed; a human accepts it."'),
+    'the suggested level\'s icon carries its meaning')
+  assert.ok(mcc0033Row.includes('title="Left to a human: No compiler-free rule claims it; a human resolves it."'),
+    'the manual level\'s icon carries its meaning')
+  const scenarioCount = new Set(EXAMPLES.map(mergeScenarioKey)).size
+  const rows = menuHtml.match(/class="menu-example"[\s\S]*?<\/button>/g) ?? []
+  assert.equal(rows.length, scenarioCount)
+  for (const row of rows) {
+    assert.ok((row.match(/class="level-icon"/g) ?? []).length >= 1, 'every row carries its levels')
   }
-  assert.ok(html.includes('merge-syntax.docs.defaultLanguage'))
-  assert.ok(html.includes('localStorage.getItem(STORAGE_KEY)'))
-  assert.ok(html.includes('localStorage.setItem(STORAGE_KEY, language)'))
-  // The chooser has ONE home: the floating popover, markup-side. The intro page no longer
-  // inlines it and the script no longer moves it.
+  // The menu row's dots narrow to the chosen language: every dot carries the languages that
+  // reach it and the filter hides the ones the scope excludes, so a single-language test shows a
+  // single dot instead of the scenario's union. mcc0015 is the pinned example: java, csharp and
+  // jsharp auto-merge it while the other five languages only suggest it.
+  assert.ok(html.includes("icon.hidden = !icon.dataset.langs.split(',').includes(selectedLanguage)"),
+    'the row dots narrow to the chosen language')
+  assert.match(html, /\.level-icon\[hidden\] \{ display: none; \}/, 'a narrowed-out dot takes no space')
+  const mcc0015Row = (menuHtml.match(/class="menu-example" data-code="mcc0015"[\s\S]*?<\/button>/) ?? [''])[0]
+  const dotLangs = (mcc0015Row.match(/data-langs="[^"]+"/g) ?? [])
+    .map((attr) => attr.slice('data-langs="'.length, -1).split(','))
+  assert.equal(dotLangs.length, 2, 'mcc0015 carries the union of the two levels it reaches')
+  assert.ok(dotLangs.some((langs) => langs.includes('java') && !langs.includes('javascript')),
+    'the auto dot is java\'s: java auto-merges mcc0015')
+  assert.ok(dotLangs.some((langs) => langs.includes('javascript') && !langs.includes('java')),
+    'the suggestion dot is javascript\'s: javascript only suggests mcc0015')
+  assert.equal((html.match(/class="section-levels"/g) ?? []).length, 0,
+    'the combined dot row is gone: the menu holds the union, tab and card one dot each')
+  // Cards: every card shows its own level icon beside its kind pill.
+  assert.equal((html.match(/class="result-badges">\s*<span class="level-row"><span class="level-icon"/g) ?? [])
+    .length, EXAMPLES.length)
+  // The outcome hues are separated by hue AND by lightness, so the dots never blur together:
+  // the warm band holds a single bright yellow (review) and suggestion takes blue out of it,
+  // leaving red alone in the warm-dark band. The yellow pill carries dark ink - white on
+  // yellow fails contrast - while the other pills keep white.
+  assert.match(html, /--suggestion: #2563eb;/, 'suggestion is blue, out of the warm band')
+  assert.match(html, /--review: #eab308;/, 'review is the warm band\'s single bright yellow')
+  assert.match(html, /--manual: #b91c1c;/, 'manual keeps its red')
+  assert.match(html, /\.kind-review \{ background: var\(--review\); color: #422006; \}/,
+    'the yellow pill carries dark ink')
+})
+
+test('the home item and the language selector sit at the menu top, cases disabled until a language', () => {
+  // The header is GONE from the examples: the page's introduction exists only behind the
+  // top-level HOME menu item, house icon and all. The language chooser sits at the MENU TOP
+  // with no label above it - the selection and its name are the label now, larger to take the
+  // space the label had - narrowing the whole gallery to one language.
+  assert.doesNotMatch(html, /class="hero"/, 'the always-on header is removed from the examples')
+  assert.ok(html.includes('id="menu-intro-page"><span class="menu-home-icon"'), 'the home item carries its icon')
+  assert.ok(html.includes('</span>home</button>'), 'the top-level item is named home')
+  assert.ok(html.includes('class="intro-page" hidden id="intro-page-view"'), 'the intro page starts hidden')
+  assert.ok(html.includes('id="menu-language"'), 'the language selector rides the menu top')
+  // The control is a custom dropdown, not a native select: a native select cannot render an
+  // image inside its options or in its collapsed face. The button face shows the chosen
+  // language's mark and name; the not-chosen face asks for one.
+  assert.ok(html.includes('class="language-select" id="menu-language"'), 'the selector is a dropdown button')
+  assert.ok(html.includes('id="menu-language-current">Choose a language<'), 'the not-chosen face asks')
+  assert.doesNotMatch(html, /<select/, 'the language control is not a native select')
+  assert.doesNotMatch(html, /menu-language-label/, 'the label above the selector is gone')
+  assert.match(html, /\.language-select \{[^}]*font-size: 15px; \}/, 'the selection and its name are larger')
+  // Every list entry and the collapsed button's logo source carry the language's mark - the
+  // icon tree's inlined svg, or the glyph fallback for a language the tree carries none for.
+  for (const language of new Set(EXAMPLES.map((example) => example.language))) {
+    assert.ok(html.includes(`id="language-option-${language}"`), `${language}: the list carries it`)
+    const mark = languageIconSvg(language)
+    const logo = mark
+      ? `<span class="language-logo">${mark}</span>`
+      : `<span class="language-logo language-glyph">${LANGUAGE_LOGOS[language] ?? ''}</span>`
+    assert.ok(html.includes(`<span data-language="${language}" hidden>${logo}`),
+      `${language}: the collapsed button clones its mark from here`)
+  }
+  // No covering modal: with no language chosen the page opens on the introduction with the
+  // cases DISABLED, and every click on one opens the language selection instead.
+  assert.doesNotMatch(html, /id="language-ask"/, 'the covering ask dialog is gone')
+  assert.ok(html.includes("row.setAttribute('aria-disabled', String(!available))"),
+    'the cases are disabled while no language is chosen or the case is unavailable')
+  assert.ok(html.includes('if (!selectedLanguage) {') && html.includes('setListOpen(true)')
+    && html.includes('event.stopPropagation()'),
+    'a click on a disabled case opens the language selection and keeps it open')
+  // Every click that is not the toggle button or an option dismisses the popover: the list's own
+  // padding included, and an option pick dismisses first and lands the choice after it.
+  assert.ok(html.includes("const onOption = event.target.closest('.language-list button')")
+    && html.includes('if (!languageList.hidden && !onToggle && !onOption) setListOpen(false)'),
+    'a click on the list padding, a row or outside dismisses the popover')
+  assert.ok(html.includes('setListOpen(false)\n    clearTimeout(languageNoticeTimer)'),
+    'the option pick dismisses the popover first')
+  // The popover rows carry the selector face's style and size; the shown scenario recedes the
+  // languages it lacks; a receded pick announces itself and lands on the introduction in the
+  // chosen language under #<language>.
+  assert.match(html, /\.language-list button, \.row-languages button \{[^}]*padding: 11px 12px; font-weight: 700;[\s\S]*?font-size: 15px;/,
+    'the popover rows carry the button face\'s size')
+  assert.match(html, /\.language-list \.language-logo svg, \.row-languages \.language-logo svg \{ width: 18px; height: 18px; \}/,
+    'the popover rows carry the button face\'s mark size')
+  assert.ok(html.includes('function refreshLanguageOptions') && html.includes('if (open) {\n    refreshLanguageOptions()'),
+    'the list narrows to the shown scenario on open and on scenario change')
+  assert.match(html, /\.language-list button\.language-option-receded, \.row-languages button\.language-option-receded \{ color: var\(--muted\); \}/,
+    'a language with no case for the shown scenario recedes to gray')
+  const menuLanguageBlock = html.slice(html.indexOf('<div class="menu-language">'), html.indexOf('<div class="language-logos"'))
+  assert.ok(!menuLanguageBlock.includes('language-notice'),
+    'the notice is a top-of-screen toast, not a sticky panel under the selector')
+  assert.match(html, /\.language-notice \{ position: fixed; top: 14px; left: 50%;/,
+    'the notice rides the top of the screen')
+  assert.ok(html.includes('setTimeout(() => { languageNotice.hidden = true }, 4000)'),
+    'the notice disappears after a few seconds')
+  assert.ok(html.includes("'No test for ' + visible.dataset.code + ' in ' + label"),
+    'the receded pick names the scenario and the language it redirects to')
+  assert.ok(html.includes("showIntroPage({ hash: false })\n      writeViewHash('#' + option.dataset.language)"),
+    'the receded pick lands on the introduction in the chosen language')
+  // A gray menu row opens a popover anchored to the row: gray for the languages that hold no
+  // case for it, navigable for the ones that do - viewing and navigation in one control.
+  assert.ok(html.includes('openRowLanguages(row)'), 'a gray row opens its language popover')
+  assert.ok(html.includes('function openRowLanguages') && html.includes('function closeRowLanguages'),
+    'the row popover has its open and close')
+  assert.match(html, /\.row-languages \{ position: fixed; z-index: 61;/, 'the row popover anchors to the viewport')
+  assert.ok(html.includes('const code = rowLanguagesCode')
+    && html.includes('selectScenario(code, { language: option.dataset.language })'),
+    'the row popover navigates to the chosen language, the code captured before the close')
+  assert.ok(html.includes("'No test for ' + code + ' in ' + label + '.'"),
+    'a gray pick in the row popover says the case has no test there')
+  // Neither list scrolls: eight rows fit the selector's face stack without a scrollbar, ever.
+  assert.doesNotMatch(html, /\.language-list \{[^}]*max-height/, 'the selector list carries no scrollbar')
+  assert.doesNotMatch(html, /\.row-languages \{[^}]*max-height/, 'the row popover carries no scrollbar')
+  assert.ok(html.includes("if (!rowLanguages.hidden && !event.target.closest('#row-languages')) closeRowLanguages()"),
+    'a click outside the row popover closes it')
+  assert.match(html, /\.menu-example\[aria-disabled="true"\] \.menu-title \{ color: var\(--muted\); \}/,
+    'the disabled cases recede to the muted grey')
+  // The choice is NOT saved in the browser: the hash is its only carrier, so a load without a
+  // language in the address forces the selection again.
+  assert.doesNotMatch(html, /merge-syntax\.docs\.defaultLanguage/, 'no browser-saved language')
+  assert.doesNotMatch(html, /localStorage\.getItem\(STORAGE_KEY\)/, 'nothing is read back on load')
   assert.doesNotMatch(html, /function placePreference/, 'the dual-home placement is gone')
-  assert.match(html, /<div class="float-slot" id="float-slot">\s*<div class="language-preference"/,
-    'the chooser rides the floating popover on every page')
+  assert.doesNotMatch(html, /id="float-menu"/, 'the floating icon is gone')
+  assert.doesNotMatch(html, /id="float-popover"/, 'the floating popover is gone')
   assert.doesNotMatch(html, /floatMenu\.hidden = intro/, 'the floating icon is never hidden')
 })
 
@@ -270,22 +473,26 @@ test('the menu row wraps its title and floats the mcc code in the bottom-right c
     'the language badge is gone from the menu rows')
   for (const row of menuHtml.match(/class="menu-example"[\s\S]*?<\/button>/g) ?? []) {
     assert.ok(row.indexOf('menu-title') < row.indexOf('menu-code'), 'the code badge follows the name')
+    // The dots and the code share the row's corner as ONE group, the dots left of the code.
+    assert.ok(row.indexOf('menu-meta') < row.indexOf('menu-levels'), 'the corner wraps dots and code')
+    assert.ok(row.indexOf('menu-levels') < row.indexOf('menu-code'), 'the dots sit left of the code')
   }
-  assert.match(html, /\.menu-code \{ position: absolute; right: 8px; bottom: 3px;[^}]*color: #9ca3af;/,
-    'the code floats in the bottom-right corner and recedes into a light grey')
+  assert.match(html, /\.menu-meta \{ position: absolute; right: 8px; bottom: 4px; display: inline-flex;\n  align-items: center; gap: 6px; \}/,
+    'the corner holds the dots and the code in one bottom-right group')
+  assert.match(html, /\.menu-code \{ font: 500 10\.5px\/1\.5 ui-monospace, monospace; color: #9ca3af; \}/,
+    'the code recedes into a light grey inside the corner')
   assert.doesNotMatch(html, /\.menu-title \{[^}]*white-space/, 'the title wraps across lines')
   assert.doesNotMatch(html, /\.menu-title \{[^}]*text-overflow/, 'the title is never truncated')
   assert.match(html, /\.menu-title \{[^}]*color: #030712; font-weight: 600; \}/,
     'the unselected title is dark and semi-bold')
 })
 
-test('clicking a menu row highlights the page it opens, not only the group', () => {
-  // The shown scenario's row carries the active tint alongside its outcome group's head tint —
-  // the click marks the page — and the intro page is the only view that clears the row mark.
+test('clicking a menu row highlights the page it opens', () => {
+  // The shown scenario's row carries the active tint — the click marks the page — and the intro
+  // page is the only view that clears the row mark. The group tinting is gone with the grouping.
   assert.ok(html.includes('function markActiveRow'), 'the script marks the shown row')
   assert.ok(html.includes('markActiveRow(code)'), 'selectScenario marks the clicked row')
-  assert.ok(html.includes('function markActiveGroup'), 'the script tints the outcome group too')
-  assert.ok(html.includes('markActiveGroup(section.dataset.outcome)'), 'selectScenario marks the group')
+  assert.doesNotMatch(html, /markActiveGroup/, 'the group tinting is gone with the grouping')
   assert.equal((html.match(/markActiveRow\(''\)/g) ?? []).length, 1,
     'the intro page is the only view that clears the row mark')
   assert.match(html, /\.menu-example\.active \{ background: var\(--accent-tint\); \}/, 'the active row is tinted')
@@ -310,7 +517,7 @@ test('the menu rides a hamburger on mobile and the live link leaves the card the
   assert.ok(html.includes("if (event.key === 'Escape') setMenuOpen(false)"), 'Escape closes the drawer')
   // The handler's own close is the `})` at its line indent — the selectScenario call inside
   // ends with `})` mid-line, which must not end the capture early.
-  const rowHandler = html.match(/row\.addEventListener\('click', \(\) => \{[\s\S]*?\n    \}\)/)[0]
+  const rowHandler = html.match(/row\.addEventListener\('click', \(event\) => \{[\s\S]*?\n    \}\)/)[0]
   assert.ok(rowHandler.includes('setMenuOpen(false)'), 'picking a row closes the drawer on the way')
   assert.match(html, /\.menu-burger \{ display: none; \}/, 'desktop hides the hamburger')
   assert.match(html, /@media \(max-width: 820px\) \{[\s\S]*?\.menu-burger \{ display: inline-flex;/,

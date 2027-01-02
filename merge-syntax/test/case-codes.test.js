@@ -21,6 +21,12 @@ import { EXAMPLES, mergeScenarioKey } from '../examples/cases.js'
  *  2026-12-29 with the classic-git motivation family (2 scenarios, appended at the end), then
  *  with the enum-constant union scenario (1 scenario, appended at the end).
  *
+ *  Appended after the enum-constants union: the refactored-condition-addition scenario, the
+ *  structural fold of an incoming condition term onto a locally refactored condition (mcc0033).
+ *
+ *  The variant support (2027-01-02) added no scenario: a case's variants live inside its own
+ *  folders (variants/<slug>/) and share the case's code and scenario identity, pinned below.
+ *
  *  2026-12-29 (consolidation): two scenarios that told a story another scenario already told were
  *  removed - formatting-overlap (the same "both branches reformat the same region" merge as
  *  formatting) and documentation-python-attributes (the same "both branches attach docs to one
@@ -61,6 +67,7 @@ const FROZEN = {
   'classic-git-both-add-imports': 'mcc0030',
   'classic-git-formatting-vs-change': 'mcc0031',
   'enum-constants': 'mcc0032',
+  'refactored-condition-addition': 'mcc0033',
 }
 
 test("every example carries its scenario's frozen code", () => {
@@ -86,6 +93,18 @@ test('the same merge in another language is the same code', () => {
   assert.equal(codesByScenario.get('one-sided-insertion').size, 1)
   assert.equal(codesByScenario.get('statement-insertion').size, 1)
   assert.equal(codesByScenario.get('formatting').size, 1)
+})
+
+test("a case's variants share the case: one code, one scenario identity", () => {
+  // A variant is the same merge scenario under a different shape, not a new merge: it carries
+  // the scenario's frozen code, whatever its id spells.
+  const variants = EXAMPLES.filter((example) => example.variant)
+  assert.ok(variants.length > 0, 'the catalog carries variants of at least one case')
+  for (const example of variants) {
+    const scenario = mergeScenarioKey(example)
+    assert.equal(example.code, FROZEN[scenario],
+      `${example.id}: a variant carries the scenario's frozen code, never one of its own`)
+  }
 })
 
 test('codes are well formed and sequential in catalog first-appearance order', () => {

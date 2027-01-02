@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url'
 
 import { EXAMPLES, liveFilePathFor } from '../examples/cases.js'
 import { parseDocument, resolveMerge } from '../src/index.js'
-import { renderDocsPage } from '../src/docs.js'
+import { missingLanguageIcons, renderDocsPage } from '../src/docs.js'
 import { buildLiveReport } from './live-report.js'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -27,6 +27,14 @@ const liveWorkDir = join(root, '.tmp', 'docs-live')
 const reviewRoot = join(repoRoot, 'merge-syntax', 'java', 'review')
 const reviewBuildScript = join(reviewRoot, 'src_build', 'build.js')
 const check = process.argv.includes('--check')
+
+// The gallery inlines every language's mark from src/icons/language-icons; a language the tree
+// carries no svg for falls back to a glyph, and the build says so rather than let it pass in
+// silence.
+const catalogLanguages = [...new Set(EXAMPLES.map((example) => example.language))]
+for (const language of missingLanguageIcons(catalogLanguages)) {
+  console.warn(`no icon for language "${language}" in src/icons/language-icons - the gallery falls back to a glyph`)
+}
 
 /**
  * The live page is the actual Java add-on review bundle, run in its explicit read-only
@@ -253,6 +261,8 @@ const snapshot = {
   examples: renderExamples.map((example, index) => ({
     id: example.id,
     code: example.code,
+    variant: example.variant ?? null,
+    variantLabel: example.variantLabel ?? null,
     tags: example.tags ?? [],
     family: example.family,
     gitMerge: example.gitMerge ?? null,

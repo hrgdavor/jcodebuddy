@@ -6,6 +6,8 @@
     {
       "id": "formatting",
       "code": "mcc0001",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct001"
       ],
@@ -44,6 +46,8 @@
     {
       "id": "formatting-javascript",
       "code": "mcc0001",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct001"
       ],
@@ -82,6 +86,8 @@
     {
       "id": "formatting-typescript",
       "code": "mcc0001",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct001"
       ],
@@ -120,6 +126,8 @@
     {
       "id": "formatting-python",
       "code": "mcc0001",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct001"
       ],
@@ -159,6 +167,8 @@
     {
       "id": "formatting-csharp",
       "code": "mcc0001",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct001"
       ],
@@ -197,6 +207,8 @@
     {
       "id": "formatting-c3",
       "code": "mcc0001",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct001"
       ],
@@ -235,6 +247,8 @@
     {
       "id": "formatting-zig",
       "code": "mcc0001",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct001"
       ],
@@ -273,6 +287,8 @@
     {
       "id": "formatting-jsharp",
       "code": "mcc0001",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct001"
       ],
@@ -311,6 +327,8 @@
     {
       "id": "formatting-disjoint",
       "code": "mcc0002",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct001"
       ],
@@ -349,6 +367,8 @@
     {
       "id": "formatting-disjoint-javascript",
       "code": "mcc0002",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct001"
       ],
@@ -387,6 +407,8 @@
     {
       "id": "formatting-disjoint-typescript",
       "code": "mcc0002",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct001"
       ],
@@ -425,6 +447,8 @@
     {
       "id": "formatting-disjoint-python",
       "code": "mcc0002",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct001"
       ],
@@ -463,6 +487,8 @@
     {
       "id": "formatting-disjoint-csharp",
       "code": "mcc0002",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct001"
       ],
@@ -501,6 +527,8 @@
     {
       "id": "formatting-disjoint-c3",
       "code": "mcc0002",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct001"
       ],
@@ -539,6 +567,8 @@
     {
       "id": "formatting-disjoint-zig",
       "code": "mcc0002",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct001"
       ],
@@ -577,6 +607,8 @@
     {
       "id": "formatting-disjoint-jsharp",
       "code": "mcc0002",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct001"
       ],
@@ -615,6 +647,8 @@
     {
       "id": "formatting-incoming-java",
       "code": "mcc0003",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct001",
         "mct002"
@@ -653,6 +687,8 @@
     {
       "id": "formatting-incoming-javascript",
       "code": "mcc0003",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct001",
         "mct002"
@@ -691,6 +727,8 @@
     {
       "id": "formatting-incoming-typescript",
       "code": "mcc0003",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct001",
         "mct002"
@@ -729,6 +767,8 @@
     {
       "id": "formatting-incoming-python",
       "code": "mcc0003",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct001",
         "mct002"
@@ -767,6 +807,8 @@
     {
       "id": "formatting-incoming-csharp",
       "code": "mcc0003",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct001",
         "mct002"
@@ -805,6 +847,8 @@
     {
       "id": "formatting-incoming-c3",
       "code": "mcc0003",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct001",
         "mct002"
@@ -843,6 +887,8 @@
     {
       "id": "formatting-incoming-zig",
       "code": "mcc0003",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct001",
         "mct002"
@@ -881,6 +927,8 @@
     {
       "id": "formatting-incoming-jsharp",
       "code": "mcc0003",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct001",
         "mct002"
@@ -919,6 +967,8 @@
     {
       "id": "formatting-add-java",
       "code": "mcc0004",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct001",
         "mct003"
@@ -957,6 +1007,8 @@
     {
       "id": "formatting-add-javascript",
       "code": "mcc0004",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct001",
         "mct003"
@@ -995,6 +1047,8 @@
     {
       "id": "formatting-add-typescript",
       "code": "mcc0004",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct001",
         "mct003"
@@ -1033,6 +1087,8 @@
     {
       "id": "formatting-add-python",
       "code": "mcc0004",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct001",
         "mct003"
@@ -1071,6 +1127,8 @@
     {
       "id": "formatting-add-csharp",
       "code": "mcc0004",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct001",
         "mct003"
@@ -1109,6 +1167,8 @@
     {
       "id": "formatting-add-c3",
       "code": "mcc0004",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct001",
         "mct003"
@@ -1147,6 +1207,8 @@
     {
       "id": "formatting-add-zig",
       "code": "mcc0004",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct001",
         "mct003"
@@ -1185,6 +1247,8 @@
     {
       "id": "formatting-add-jsharp",
       "code": "mcc0004",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct001",
         "mct003"
@@ -1223,6 +1287,8 @@
     {
       "id": "additive-declarations-java",
       "code": "mcc0005",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct003"
       ],
@@ -1262,6 +1328,8 @@
     {
       "id": "additive-declarations-javascript",
       "code": "mcc0005",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct003"
       ],
@@ -1301,6 +1369,8 @@
     {
       "id": "additive-declarations-typescript",
       "code": "mcc0005",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct003"
       ],
@@ -1340,6 +1410,8 @@
     {
       "id": "additive-declarations-python",
       "code": "mcc0005",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct003"
       ],
@@ -1379,6 +1451,8 @@
     {
       "id": "additive-declarations-csharp",
       "code": "mcc0005",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct003"
       ],
@@ -1418,6 +1492,8 @@
     {
       "id": "additive-declarations-c3",
       "code": "mcc0005",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct003"
       ],
@@ -1457,6 +1533,8 @@
     {
       "id": "additive-declarations-zig",
       "code": "mcc0005",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct003"
       ],
@@ -1496,6 +1574,8 @@
     {
       "id": "additive-declarations-jsharp",
       "code": "mcc0005",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct003"
       ],
@@ -1535,6 +1615,8 @@
     {
       "id": "one-sided-insertion-java",
       "code": "mcc0006",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct003",
         "mct004"
@@ -1574,6 +1656,8 @@
     {
       "id": "one-sided-insertion-jsharp",
       "code": "mcc0006",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct003",
         "mct004"
@@ -1613,6 +1697,8 @@
     {
       "id": "one-sided-insertion-javascript",
       "code": "mcc0006",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct003",
         "mct004"
@@ -1652,6 +1738,8 @@
     {
       "id": "one-sided-insertion-typescript",
       "code": "mcc0006",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct003",
         "mct004"
@@ -1691,6 +1779,8 @@
     {
       "id": "one-sided-insertion-python",
       "code": "mcc0006",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct003",
         "mct004"
@@ -1730,6 +1820,8 @@
     {
       "id": "one-sided-insertion-csharp",
       "code": "mcc0006",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct003",
         "mct004"
@@ -1769,6 +1861,8 @@
     {
       "id": "one-sided-insertion-c3",
       "code": "mcc0006",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct003",
         "mct004"
@@ -1808,6 +1902,8 @@
     {
       "id": "one-sided-insertion-zig",
       "code": "mcc0006",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct003",
         "mct004"
@@ -1847,6 +1943,8 @@
     {
       "id": "statement-insertion-java",
       "code": "mcc0007",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct003"
       ],
@@ -1886,6 +1984,8 @@
     {
       "id": "statement-insertion-jsharp",
       "code": "mcc0007",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct003"
       ],
@@ -1925,6 +2025,8 @@
     {
       "id": "statement-insertion-javascript",
       "code": "mcc0007",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct003"
       ],
@@ -1964,6 +2066,8 @@
     {
       "id": "statement-insertion-typescript",
       "code": "mcc0007",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct003"
       ],
@@ -2003,6 +2107,8 @@
     {
       "id": "statement-insertion-python",
       "code": "mcc0007",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct003"
       ],
@@ -2042,6 +2148,8 @@
     {
       "id": "statement-insertion-csharp",
       "code": "mcc0007",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct003"
       ],
@@ -2081,6 +2189,8 @@
     {
       "id": "statement-insertion-c3",
       "code": "mcc0007",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct003"
       ],
@@ -2120,6 +2230,8 @@
     {
       "id": "statement-insertion-zig",
       "code": "mcc0007",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct003"
       ],
@@ -2159,6 +2271,8 @@
     {
       "id": "new-container-implements",
       "code": "mcc0008",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct009"
       ],
@@ -2197,6 +2311,8 @@
     {
       "id": "new-container-implements-typescript",
       "code": "mcc0008",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct009"
       ],
@@ -2235,6 +2351,8 @@
     {
       "id": "new-container-jsharp-implements",
       "code": "mcc0009",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct009"
       ],
@@ -2273,6 +2391,8 @@
     {
       "id": "keyed-entry-javascript",
       "code": "mcc0010",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct007"
       ],
@@ -2317,6 +2437,8 @@
     {
       "id": "keyed-entry-typescript",
       "code": "mcc0010",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct007"
       ],
@@ -2361,6 +2483,8 @@
     {
       "id": "keyed-entry-python",
       "code": "mcc0010",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct007"
       ],
@@ -2405,6 +2529,8 @@
     {
       "id": "keyed-entry-csharp",
       "code": "mcc0010",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct007"
       ],
@@ -2449,6 +2575,8 @@
     {
       "id": "keyed-entry-zig",
       "code": "mcc0010",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct007"
       ],
@@ -2493,6 +2621,8 @@
     {
       "id": "grammar-field-return-and-parameter",
       "code": "mcc0011",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct008"
       ],
@@ -2537,6 +2667,8 @@
     {
       "id": "grammar-field-return-and-parameter-typescript",
       "code": "mcc0011",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct008"
       ],
@@ -2581,6 +2713,8 @@
     {
       "id": "grammar-field-return-and-parameter-python",
       "code": "mcc0011",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct008"
       ],
@@ -2625,6 +2759,8 @@
     {
       "id": "grammar-field-return-and-parameter-csharp",
       "code": "mcc0011",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct008"
       ],
@@ -2669,6 +2805,8 @@
     {
       "id": "grammar-field-return-and-parameter-c3",
       "code": "mcc0011",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct008"
       ],
@@ -2713,6 +2851,8 @@
     {
       "id": "grammar-field-return-and-parameter-zig",
       "code": "mcc0011",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct008"
       ],
@@ -2757,6 +2897,8 @@
     {
       "id": "grammar-field-jsharp-return-and-parameter",
       "code": "mcc0012",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct008"
       ],
@@ -2801,6 +2943,8 @@
     {
       "id": "documentation",
       "code": "mcc0013",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct005"
       ],
@@ -2836,6 +2980,8 @@
     {
       "id": "documentation-javascript",
       "code": "mcc0013",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct005"
       ],
@@ -2871,6 +3017,8 @@
     {
       "id": "documentation-typescript",
       "code": "mcc0013",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct005"
       ],
@@ -2906,6 +3054,8 @@
     {
       "id": "documentation-csharp",
       "code": "mcc0013",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct005"
       ],
@@ -2941,6 +3091,8 @@
     {
       "id": "documentation-c3",
       "code": "mcc0013",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct005"
       ],
@@ -2976,6 +3128,8 @@
     {
       "id": "documentation-zig",
       "code": "mcc0013",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct005"
       ],
@@ -3011,6 +3165,8 @@
     {
       "id": "documentation-jsharp",
       "code": "mcc0013",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct005"
       ],
@@ -3046,6 +3202,8 @@
     {
       "id": "documentation-python",
       "code": "mcc0013",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct005"
       ],
@@ -3081,6 +3239,8 @@
     {
       "id": "additive-declarations-python-attributes",
       "code": "mcc0014",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct003",
         "mct012"
@@ -3122,6 +3282,8 @@
     {
       "id": "imports-java",
       "code": "mcc0015",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct006"
       ],
@@ -3165,6 +3327,8 @@
     {
       "id": "imports-javascript",
       "code": "mcc0015",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct006"
       ],
@@ -3208,6 +3372,8 @@
     {
       "id": "imports-typescript",
       "code": "mcc0015",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct006"
       ],
@@ -3251,6 +3417,8 @@
     {
       "id": "imports-python",
       "code": "mcc0015",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct006"
       ],
@@ -3294,6 +3462,8 @@
     {
       "id": "imports-csharp",
       "code": "mcc0015",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct006"
       ],
@@ -3337,6 +3507,8 @@
     {
       "id": "imports-c3",
       "code": "mcc0015",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct006"
       ],
@@ -3380,6 +3552,8 @@
     {
       "id": "imports-zig",
       "code": "mcc0015",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct006"
       ],
@@ -3423,6 +3597,8 @@
     {
       "id": "imports-jsharp",
       "code": "mcc0015",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct006"
       ],
@@ -3466,6 +3642,8 @@
     {
       "id": "import-specifiers-typescript",
       "code": "mcc0016",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct006"
       ],
@@ -3508,6 +3686,8 @@
     {
       "id": "import-specifiers-javascript",
       "code": "mcc0016",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct006"
       ],
@@ -3550,6 +3730,8 @@
     {
       "id": "first-import-java",
       "code": "mcc0017",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct006"
       ],
@@ -3593,6 +3775,8 @@
     {
       "id": "first-import-javascript",
       "code": "mcc0017",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct006"
       ],
@@ -3636,6 +3820,8 @@
     {
       "id": "first-import-typescript",
       "code": "mcc0017",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct006"
       ],
@@ -3679,6 +3865,8 @@
     {
       "id": "first-import-python",
       "code": "mcc0017",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct006"
       ],
@@ -3722,6 +3910,8 @@
     {
       "id": "first-import-csharp",
       "code": "mcc0017",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct006"
       ],
@@ -3765,6 +3955,8 @@
     {
       "id": "first-import-c3",
       "code": "mcc0017",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct006"
       ],
@@ -3808,6 +4000,8 @@
     {
       "id": "first-import-zig",
       "code": "mcc0017",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct006"
       ],
@@ -3851,6 +4045,8 @@
     {
       "id": "first-import-jsharp",
       "code": "mcc0017",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct006"
       ],
@@ -3894,6 +4090,8 @@
     {
       "id": "refusal-doc-conflict",
       "code": "mcc0018",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct005",
         "mct010"
@@ -3930,6 +4128,8 @@
     {
       "id": "refusal-doc-conflict-javascript",
       "code": "mcc0018",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct005",
         "mct010"
@@ -3966,6 +4166,8 @@
     {
       "id": "refusal-doc-conflict-typescript",
       "code": "mcc0018",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct005",
         "mct010"
@@ -4002,6 +4204,8 @@
     {
       "id": "refusal-doc-conflict-python",
       "code": "mcc0018",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct005",
         "mct010"
@@ -4038,6 +4242,8 @@
     {
       "id": "refusal-doc-conflict-csharp",
       "code": "mcc0018",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct005",
         "mct010"
@@ -4074,6 +4280,8 @@
     {
       "id": "refusal-doc-conflict-c3",
       "code": "mcc0018",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct005",
         "mct010"
@@ -4110,6 +4318,8 @@
     {
       "id": "refusal-doc-conflict-zig",
       "code": "mcc0018",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct005",
         "mct010"
@@ -4146,6 +4356,8 @@
     {
       "id": "refusal-doc-conflict-jsharp",
       "code": "mcc0018",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct005",
         "mct010"
@@ -4182,6 +4394,8 @@
     {
       "id": "refusal-import-collision",
       "code": "mcc0019",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct006",
         "mct010"
@@ -4218,6 +4432,8 @@
     {
       "id": "refusal-import-collision-javascript",
       "code": "mcc0019",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct006",
         "mct010"
@@ -4254,6 +4470,8 @@
     {
       "id": "refusal-import-collision-typescript",
       "code": "mcc0019",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct006",
         "mct010"
@@ -4290,6 +4508,8 @@
     {
       "id": "refusal-import-collision-python",
       "code": "mcc0019",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct006",
         "mct010"
@@ -4326,6 +4546,8 @@
     {
       "id": "refusal-import-collision-csharp",
       "code": "mcc0019",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct006",
         "mct010"
@@ -4362,6 +4584,8 @@
     {
       "id": "refusal-import-collision-c3",
       "code": "mcc0019",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct006",
         "mct010"
@@ -4398,6 +4622,8 @@
     {
       "id": "refusal-import-collision-zig",
       "code": "mcc0019",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct006",
         "mct010"
@@ -4434,6 +4660,8 @@
     {
       "id": "refusal-import-collision-jsharp",
       "code": "mcc0019",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct006",
         "mct010"
@@ -4470,6 +4698,8 @@
     {
       "id": "refusal-keyed-entry-conflict-javascript",
       "code": "mcc0020",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct007",
         "mct010"
@@ -4508,6 +4738,8 @@
     {
       "id": "refusal-keyed-entry-conflict",
       "code": "mcc0020",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct007",
         "mct010"
@@ -4546,6 +4778,8 @@
     {
       "id": "refusal-keyed-entry-conflict-python",
       "code": "mcc0020",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct007",
         "mct010"
@@ -4584,6 +4818,8 @@
     {
       "id": "refusal-keyed-entry-conflict-csharp",
       "code": "mcc0020",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct007",
         "mct010"
@@ -4622,6 +4858,8 @@
     {
       "id": "refusal-keyed-entry-conflict-zig",
       "code": "mcc0020",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct007",
         "mct010"
@@ -4660,6 +4898,8 @@
     {
       "id": "refusal-grammar-field-conflict",
       "code": "mcc0021",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct008",
         "mct010"
@@ -4697,6 +4937,8 @@
     {
       "id": "refusal-grammar-field-conflict-typescript",
       "code": "mcc0021",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct008",
         "mct010"
@@ -4734,6 +4976,8 @@
     {
       "id": "refusal-grammar-field-conflict-python",
       "code": "mcc0021",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct008",
         "mct010"
@@ -4771,6 +5015,8 @@
     {
       "id": "refusal-grammar-field-conflict-csharp",
       "code": "mcc0021",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct008",
         "mct010"
@@ -4808,6 +5054,8 @@
     {
       "id": "refusal-grammar-field-conflict-c3",
       "code": "mcc0021",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct008",
         "mct010"
@@ -4845,6 +5093,8 @@
     {
       "id": "refusal-grammar-field-conflict-zig",
       "code": "mcc0021",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct008",
         "mct010"
@@ -4882,6 +5132,8 @@
     {
       "id": "refusal-python-indent",
       "code": "mcc0022",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct010",
         "mct012"
@@ -4921,6 +5173,8 @@
     {
       "id": "refusal-parse-error",
       "code": "mcc0023",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct010"
       ],
@@ -4958,6 +5212,8 @@
     {
       "id": "refusal-parse-error-javascript",
       "code": "mcc0023",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct010"
       ],
@@ -4996,6 +5252,8 @@
     {
       "id": "refusal-parse-error-typescript",
       "code": "mcc0023",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct010"
       ],
@@ -5034,6 +5292,8 @@
     {
       "id": "refusal-parse-error-python",
       "code": "mcc0023",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct010"
       ],
@@ -5071,6 +5331,8 @@
     {
       "id": "refusal-parse-error-csharp",
       "code": "mcc0023",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct010"
       ],
@@ -5108,6 +5370,8 @@
     {
       "id": "refusal-parse-error-c3",
       "code": "mcc0023",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct010"
       ],
@@ -5146,6 +5410,8 @@
     {
       "id": "refusal-parse-error-zig",
       "code": "mcc0023",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct010"
       ],
@@ -5183,6 +5449,8 @@
     {
       "id": "refusal-parse-error-jsharp",
       "code": "mcc0023",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct010"
       ],
@@ -5220,6 +5488,8 @@
     {
       "id": "refusal-unhandled-code",
       "code": "mcc0024",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct010"
       ],
@@ -5255,6 +5525,8 @@
     {
       "id": "refusal-unhandled-code-javascript",
       "code": "mcc0024",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct010"
       ],
@@ -5290,6 +5562,8 @@
     {
       "id": "refusal-unhandled-code-typescript",
       "code": "mcc0024",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct010"
       ],
@@ -5325,6 +5599,8 @@
     {
       "id": "refusal-unhandled-code-python",
       "code": "mcc0024",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct010"
       ],
@@ -5360,6 +5636,8 @@
     {
       "id": "refusal-unhandled-code-csharp",
       "code": "mcc0024",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct010"
       ],
@@ -5395,6 +5673,8 @@
     {
       "id": "refusal-unhandled-code-c3",
       "code": "mcc0024",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct010"
       ],
@@ -5430,6 +5710,8 @@
     {
       "id": "refusal-unhandled-code-zig",
       "code": "mcc0024",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct010"
       ],
@@ -5465,6 +5747,8 @@
     {
       "id": "refusal-unhandled-code-jsharp",
       "code": "mcc0024",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct010"
       ],
@@ -5500,6 +5784,8 @@
     {
       "id": "research-gap-add-imports-and-classes",
       "code": "mcc0025",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct003",
         "mct006",
@@ -5537,6 +5823,8 @@
     {
       "id": "research-gap-add-imports-and-classes-javascript",
       "code": "mcc0025",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct003",
         "mct006",
@@ -5574,6 +5862,8 @@
     {
       "id": "research-gap-add-imports-and-classes-typescript",
       "code": "mcc0025",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct003",
         "mct006",
@@ -5611,6 +5901,8 @@
     {
       "id": "research-gap-add-imports-and-classes-python",
       "code": "mcc0025",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct003",
         "mct006",
@@ -5648,6 +5940,8 @@
     {
       "id": "research-gap-add-imports-and-classes-csharp",
       "code": "mcc0025",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct003",
         "mct006",
@@ -5685,6 +5979,8 @@
     {
       "id": "research-gap-add-imports-and-classes-c3",
       "code": "mcc0025",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct003",
         "mct006",
@@ -5722,6 +6018,8 @@
     {
       "id": "research-gap-add-imports-and-classes-zig",
       "code": "mcc0025",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct003",
         "mct006",
@@ -5759,6 +6057,8 @@
     {
       "id": "research-gap-add-imports-and-classes-jsharp",
       "code": "mcc0025",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct003",
         "mct006",
@@ -5796,6 +6096,8 @@
     {
       "id": "research-gap-same-line-edits",
       "code": "mcc0026",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct011"
       ],
@@ -5831,6 +6133,8 @@
     {
       "id": "research-gap-same-line-edits-javascript",
       "code": "mcc0026",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct011"
       ],
@@ -5866,6 +6170,8 @@
     {
       "id": "research-gap-same-line-edits-typescript",
       "code": "mcc0026",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct011"
       ],
@@ -5901,6 +6207,8 @@
     {
       "id": "research-gap-same-line-edits-python",
       "code": "mcc0026",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct011"
       ],
@@ -5936,6 +6244,8 @@
     {
       "id": "research-gap-same-line-edits-csharp",
       "code": "mcc0026",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct011"
       ],
@@ -5971,6 +6281,8 @@
     {
       "id": "research-gap-same-line-edits-c3",
       "code": "mcc0026",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct011"
       ],
@@ -6006,6 +6318,8 @@
     {
       "id": "research-gap-same-line-edits-zig",
       "code": "mcc0026",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct011"
       ],
@@ -6041,6 +6355,8 @@
     {
       "id": "research-gap-same-line-edits-jsharp",
       "code": "mcc0026",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct011"
       ],
@@ -6076,6 +6392,8 @@
     {
       "id": "research-gap-rename-and-body-edit",
       "code": "mcc0027",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct011"
       ],
@@ -6111,6 +6429,8 @@
     {
       "id": "research-gap-rename-and-body-edit-javascript",
       "code": "mcc0027",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct011"
       ],
@@ -6146,6 +6466,8 @@
     {
       "id": "research-gap-rename-and-body-edit-typescript",
       "code": "mcc0027",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct011"
       ],
@@ -6181,6 +6503,8 @@
     {
       "id": "research-gap-rename-and-body-edit-python",
       "code": "mcc0027",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct011"
       ],
@@ -6216,6 +6540,8 @@
     {
       "id": "research-gap-rename-and-body-edit-csharp",
       "code": "mcc0027",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct011"
       ],
@@ -6251,6 +6577,8 @@
     {
       "id": "research-gap-rename-and-body-edit-c3",
       "code": "mcc0027",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct011"
       ],
@@ -6286,6 +6614,8 @@
     {
       "id": "research-gap-rename-and-body-edit-zig",
       "code": "mcc0027",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct011"
       ],
@@ -6321,6 +6651,8 @@
     {
       "id": "research-gap-rename-and-body-edit-jsharp",
       "code": "mcc0027",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct011"
       ],
@@ -6356,6 +6688,8 @@
     {
       "id": "research-gap-rename-and-new-caller",
       "code": "mcc0028",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct011"
       ],
@@ -6391,6 +6725,8 @@
     {
       "id": "research-gap-rename-and-new-caller-javascript",
       "code": "mcc0028",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct011"
       ],
@@ -6426,6 +6762,8 @@
     {
       "id": "research-gap-rename-and-new-caller-typescript",
       "code": "mcc0028",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct011"
       ],
@@ -6461,6 +6799,8 @@
     {
       "id": "research-gap-rename-and-new-caller-python",
       "code": "mcc0028",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct011"
       ],
@@ -6496,6 +6836,8 @@
     {
       "id": "research-gap-rename-and-new-caller-csharp",
       "code": "mcc0028",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct011"
       ],
@@ -6531,6 +6873,8 @@
     {
       "id": "research-gap-rename-and-new-caller-c3",
       "code": "mcc0028",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct011"
       ],
@@ -6566,6 +6910,8 @@
     {
       "id": "research-gap-rename-and-new-caller-zig",
       "code": "mcc0028",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct011"
       ],
@@ -6601,6 +6947,8 @@
     {
       "id": "research-gap-rename-and-new-caller-jsharp",
       "code": "mcc0028",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct011"
       ],
@@ -6636,6 +6984,8 @@
     {
       "id": "research-gap-add-next-to-modify",
       "code": "mcc0029",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct003",
         "mct011"
@@ -6672,6 +7022,8 @@
     {
       "id": "research-gap-add-next-to-modify-javascript",
       "code": "mcc0029",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct003",
         "mct011"
@@ -6708,6 +7060,8 @@
     {
       "id": "research-gap-add-next-to-modify-typescript",
       "code": "mcc0029",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct003",
         "mct011"
@@ -6744,6 +7098,8 @@
     {
       "id": "research-gap-add-next-to-modify-python",
       "code": "mcc0029",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct003",
         "mct011"
@@ -6780,6 +7136,8 @@
     {
       "id": "research-gap-add-next-to-modify-csharp",
       "code": "mcc0029",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct003",
         "mct011"
@@ -6816,6 +7174,8 @@
     {
       "id": "research-gap-add-next-to-modify-c3",
       "code": "mcc0029",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct003",
         "mct011"
@@ -6852,6 +7212,8 @@
     {
       "id": "research-gap-add-next-to-modify-zig",
       "code": "mcc0029",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct003",
         "mct011"
@@ -6888,6 +7250,8 @@
     {
       "id": "research-gap-add-next-to-modify-jsharp",
       "code": "mcc0029",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct003",
         "mct011"
@@ -6924,6 +7288,8 @@
     {
       "id": "classic-git-both-add-imports-java",
       "code": "mcc0030",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct003",
         "mct006"
@@ -6968,6 +7334,8 @@
     {
       "id": "classic-git-both-add-imports-javascript",
       "code": "mcc0030",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct003",
         "mct006"
@@ -7012,6 +7380,8 @@
     {
       "id": "classic-git-both-add-imports-typescript",
       "code": "mcc0030",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct003",
         "mct006"
@@ -7056,6 +7426,8 @@
     {
       "id": "classic-git-both-add-imports-python",
       "code": "mcc0030",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct003",
         "mct006"
@@ -7100,6 +7472,8 @@
     {
       "id": "classic-git-both-add-imports-csharp",
       "code": "mcc0030",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct003",
         "mct006"
@@ -7144,6 +7518,8 @@
     {
       "id": "classic-git-both-add-imports-c3",
       "code": "mcc0030",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct003",
         "mct006"
@@ -7188,6 +7564,8 @@
     {
       "id": "classic-git-both-add-imports-zig",
       "code": "mcc0030",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct003",
         "mct006"
@@ -7232,6 +7610,8 @@
     {
       "id": "classic-git-both-add-imports-jsharp",
       "code": "mcc0030",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct003",
         "mct006"
@@ -7276,6 +7656,8 @@
     {
       "id": "classic-git-formatting-vs-change-java",
       "code": "mcc0031",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct001"
       ],
@@ -7313,6 +7695,8 @@
     {
       "id": "classic-git-formatting-vs-change-javascript",
       "code": "mcc0031",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct001"
       ],
@@ -7350,6 +7734,8 @@
     {
       "id": "classic-git-formatting-vs-change-typescript",
       "code": "mcc0031",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct001"
       ],
@@ -7387,6 +7773,8 @@
     {
       "id": "classic-git-formatting-vs-change-python",
       "code": "mcc0031",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct001"
       ],
@@ -7424,6 +7812,8 @@
     {
       "id": "classic-git-formatting-vs-change-csharp",
       "code": "mcc0031",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct001"
       ],
@@ -7461,6 +7851,8 @@
     {
       "id": "classic-git-formatting-vs-change-c3",
       "code": "mcc0031",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct001"
       ],
@@ -7498,6 +7890,8 @@
     {
       "id": "classic-git-formatting-vs-change-zig",
       "code": "mcc0031",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct001"
       ],
@@ -7535,6 +7929,8 @@
     {
       "id": "classic-git-formatting-vs-change-jsharp",
       "code": "mcc0031",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct001"
       ],
@@ -7572,6 +7968,8 @@
     {
       "id": "enum-constants-java",
       "code": "mcc0032",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct003"
       ],
@@ -7614,6 +8012,8 @@
     {
       "id": "enum-constants-jsharp",
       "code": "mcc0032",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct003"
       ],
@@ -7656,6 +8056,8 @@
     {
       "id": "enum-constants-typescript",
       "code": "mcc0032",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct003"
       ],
@@ -7698,6 +8100,8 @@
     {
       "id": "enum-constants-csharp",
       "code": "mcc0032",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct003"
       ],
@@ -7740,6 +8144,8 @@
     {
       "id": "enum-constants-zig",
       "code": "mcc0032",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct003"
       ],
@@ -7782,6 +8188,8 @@
     {
       "id": "enum-constants-c3",
       "code": "mcc0032",
+      "variant": null,
+      "variantLabel": null,
       "tags": [
         "mct003"
       ],
@@ -7818,6 +8226,934 @@
         ],
         "text": "module demo;\nenum Color { RED, GREEN, BLUE, YELLOW }\n",
         "edits": [],
+        "diagnostics": []
+      }
+    },
+    {
+      "id": "refactored-condition-addition-java",
+      "code": "mcc0033",
+      "variant": null,
+      "variantLabel": "fold by named clause",
+      "tags": [
+        "mct003"
+      ],
+      "family": "refactored-condition-addition",
+      "gitMerge": {
+        "text": "package example.module;\n\npublic class RetryGateImpl {\n\n    public boolean retryDue(CallRecord record) {\n        DateTime previousAttempt = record.getPreviousAttempt();\n        DateTime callbackDue = record.getCallbackDue();\n        State state = stateOf(record);\n        boolean blockedAndCallback = state == State.BLOCKED && callbackDue != null;\n        boolean retryWindowPassed = previousAttempt != null\n                && previousAttempt.plusMinutes(retryDelay).isAfter(now);\n        boolean callbackWindowPassed = callbackDue != null && callbackDue.isAfter(now);\n        if (state != State.OPEN) {\n            return false;\n        } else if (isBlocked(record)) {\n            return false;\n<<<<<<< ours (branch 1)\n        } else if (retryWindowPassed || callbackWindowPassed) {\n=======\n        } else if ((!(state == State.BLOCKED && callbackDue != null)\n                && previousAttempt != null && previousAttempt.plusMinutes(retryDelay).isAfter(now))\n                || (callbackDue != null && callbackDue.isAfter(now))) {\n>>>>>>> theirs (branch 2)\n            return false;\n        }\n        return true;\n    }\n}\n",
+        "exitCode": 1,
+        "conflicted": true,
+        "conflicts": 1,
+        "matchesExpected": false
+      },
+      "title": "Our side refactored the retry condition into named variables; theirs added a clause to it",
+      "language": "java",
+      "liveFile": "examples/mcc0033/java/example.java",
+      "testFile": "test/mcc0033/java.test.js",
+      "testName": "REFACTORED_CONDITION_ADDITION per language: java",
+      "base": "package example;\n\npublic class RetryGate {\n\n    public boolean retryDue(CallRecord record) {\n        DateTime previousAttempt = record.getPreviousAttempt();\n        DateTime callbackDue = record.getCallbackDue();\n        State state = stateOf(record);\n        if (state != State.OPEN) {\n            return false;\n        } else if (isBlocked(record)) {\n            return false;\n        } else if ((previousAttempt != null && previousAttempt.plusMinutes(retryDelay).isAfter(now))\n                || (callbackDue != null && callbackDue.isAfter(now))) {\n            return false;\n        }\n        return true;\n    }\n}\n",
+      "ours": "package example.module;\n\npublic class RetryGateImpl {\n\n    public boolean retryDue(CallRecord record) {\n        DateTime previousAttempt = record.getPreviousAttempt();\n        DateTime callbackDue = record.getCallbackDue();\n        State state = stateOf(record);\n        boolean blockedAndCallback = state == State.BLOCKED && callbackDue != null;\n        boolean retryWindowPassed = previousAttempt != null\n                && previousAttempt.plusMinutes(retryDelay).isAfter(now);\n        boolean callbackWindowPassed = callbackDue != null && callbackDue.isAfter(now);\n        if (state != State.OPEN) {\n            return false;\n        } else if (isBlocked(record)) {\n            return false;\n        } else if (retryWindowPassed || callbackWindowPassed) {\n            return false;\n        }\n        return true;\n    }\n}\n",
+      "theirs": "package example;\n\npublic class RetryGate {\n\n    public boolean retryDue(CallRecord record) {\n        DateTime previousAttempt = record.getPreviousAttempt();\n        DateTime callbackDue = record.getCallbackDue();\n        State state = stateOf(record);\n        if (state != State.OPEN) {\n            return false;\n        } else if (isBlocked(record)) {\n            return false;\n        } else if ((!(state == State.BLOCKED && callbackDue != null)\n                && previousAttempt != null && previousAttempt.plusMinutes(retryDelay).isAfter(now))\n                || (callbackDue != null && callbackDue.isAfter(now))) {\n            return false;\n        }\n        return true;\n    }\n}\n",
+      "result": {
+        "language": "java",
+        "kind": "SUGGESTION",
+        "strategy": "REFACTORED_CONDITION_ADDITION",
+        "explanation": "Branch 1 refactored the condition into named variables; branch 2 added one conjunct to the same condition as the base carried it. Folded the added term into the declaration branch 1 named the atoms after, as `!blockedAndCallback`; branch 1's if lines stay as branch 1 wrote them.",
+        "evidence": [
+          "the other side's change is confined to one condition: (previousAttempt != null && previousAttempt.plusMinutes(retr...",
+          "the added conjunct is !(state == State.BLOCKED && callbackDue != null)",
+          "branch 1 names the disjunct's atoms as retryWindowPassed"
+        ],
+        "text": "package example.module;\n\npublic class RetryGateImpl {\n\n    public boolean retryDue(CallRecord record) {\n        DateTime previousAttempt = record.getPreviousAttempt();\n        DateTime callbackDue = record.getCallbackDue();\n        State state = stateOf(record);\n        boolean blockedAndCallback = state == State.BLOCKED && callbackDue != null;\n        boolean retryWindowPassed = previousAttempt != null\n                && previousAttempt.plusMinutes(retryDelay).isAfter(now) && !blockedAndCallback;\n        boolean callbackWindowPassed = callbackDue != null && callbackDue.isAfter(now);\n        if (state != State.OPEN) {\n            return false;\n        } else if (isBlocked(record)) {\n            return false;\n        } else if (retryWindowPassed || callbackWindowPassed) {\n            return false;\n        }\n        return true;\n    }\n}\n",
+        "edits": [
+          {
+            "startIndex": 478,
+            "endIndex": 478,
+            "newText": " && !blockedAndCallback"
+          }
+        ],
+        "diagnostics": []
+      }
+    },
+    {
+      "id": "refactored-condition-addition-raw-term-java",
+      "code": "mcc0033",
+      "variant": "raw-term",
+      "variantLabel": "raw-term fold",
+      "tags": [
+        "mct003"
+      ],
+      "family": "refactored-condition-addition",
+      "gitMerge": {
+        "text": "package example.module;\n\npublic class RetryGateImpl {\n\n    public boolean retryDue(CallRecord record) {\n        DateTime previousAttempt = record.getPreviousAttempt();\n        DateTime callbackDue = record.getCallbackDue();\n        State state = stateOf(record);\n        boolean retryWindowPassed = previousAttempt != null\n                && previousAttempt.plusMinutes(retryDelay).isAfter(now);\n        boolean callbackWindowPassed = callbackDue != null && callbackDue.isAfter(now);\n        if (state != State.OPEN) {\n            return false;\n        } else if (isBlocked(record)) {\n            return false;\n<<<<<<< ours (branch 1)\n        } else if (retryWindowPassed || callbackWindowPassed) {\n=======\n        } else if ((previousAttempt != null && previousAttempt.plusMinutes(retryDelay).isAfter(now)\n                && record.getPriority() >= urgentThreshold)\n                || (callbackDue != null && callbackDue.isAfter(now))) {\n>>>>>>> theirs (branch 2)\n            return false;\n        }\n        return true;\n    }\n}\n",
+        "exitCode": 1,
+        "conflicted": true,
+        "conflicts": 1,
+        "matchesExpected": false
+      },
+      "title": "Variant: the added clause names atoms the refactor left unnamed, so the fold carries the term itself",
+      "language": "java",
+      "liveFile": "examples/mcc0033/java/variants/raw-term/example.java",
+      "testFile": "test/mcc0033/java.test.js",
+      "testName": "REFACTORED_CONDITION_ADDITION raw-term variant: java",
+      "base": "package example;\n\npublic class RetryGate {\n\n    public boolean retryDue(CallRecord record) {\n        DateTime previousAttempt = record.getPreviousAttempt();\n        DateTime callbackDue = record.getCallbackDue();\n        State state = stateOf(record);\n        if (state != State.OPEN) {\n            return false;\n        } else if (isBlocked(record)) {\n            return false;\n        } else if ((previousAttempt != null && previousAttempt.plusMinutes(retryDelay).isAfter(now))\n                || (callbackDue != null && callbackDue.isAfter(now))) {\n            return false;\n        }\n        return true;\n    }\n}\n",
+      "ours": "package example.module;\n\npublic class RetryGateImpl {\n\n    public boolean retryDue(CallRecord record) {\n        DateTime previousAttempt = record.getPreviousAttempt();\n        DateTime callbackDue = record.getCallbackDue();\n        State state = stateOf(record);\n        boolean retryWindowPassed = previousAttempt != null\n                && previousAttempt.plusMinutes(retryDelay).isAfter(now);\n        boolean callbackWindowPassed = callbackDue != null && callbackDue.isAfter(now);\n        if (state != State.OPEN) {\n            return false;\n        } else if (isBlocked(record)) {\n            return false;\n        } else if (retryWindowPassed || callbackWindowPassed) {\n            return false;\n        }\n        return true;\n    }\n}\n",
+      "theirs": "package example;\n\npublic class RetryGate {\n\n    public boolean retryDue(CallRecord record) {\n        DateTime previousAttempt = record.getPreviousAttempt();\n        DateTime callbackDue = record.getCallbackDue();\n        State state = stateOf(record);\n        if (state != State.OPEN) {\n            return false;\n        } else if (isBlocked(record)) {\n            return false;\n        } else if ((previousAttempt != null && previousAttempt.plusMinutes(retryDelay).isAfter(now)\n                && record.getPriority() >= urgentThreshold)\n                || (callbackDue != null && callbackDue.isAfter(now))) {\n            return false;\n        }\n        return true;\n    }\n}\n",
+      "result": {
+        "language": "java",
+        "kind": "SUGGESTION",
+        "strategy": "REFACTORED_CONDITION_ADDITION",
+        "explanation": "Branch 1 refactored the condition into named variables; branch 2 added one conjunct to the same condition as the base carried it. Folded the added term into the declaration branch 1 named the atoms after, as `record.getPriority() >= urgentThreshold`; branch 1's if lines stay as branch 1 wrote them.",
+        "evidence": [
+          "the other side's change is confined to one condition: (previousAttempt != null && previousAttempt.plusMinutes(retr...",
+          "the added conjunct is record.getPriority() >= urgentThreshold",
+          "branch 1 names the disjunct's atoms as retryWindowPassed"
+        ],
+        "text": "package example.module;\n\npublic class RetryGateImpl {\n\n    public boolean retryDue(CallRecord record) {\n        DateTime previousAttempt = record.getPreviousAttempt();\n        DateTime callbackDue = record.getCallbackDue();\n        State state = stateOf(record);\n        boolean retryWindowPassed = previousAttempt != null\n                && previousAttempt.plusMinutes(retryDelay).isAfter(now) && record.getPriority() >= urgentThreshold;\n        boolean callbackWindowPassed = callbackDue != null && callbackDue.isAfter(now);\n        if (state != State.OPEN) {\n            return false;\n        } else if (isBlocked(record)) {\n            return false;\n        } else if (retryWindowPassed || callbackWindowPassed) {\n            return false;\n        }\n        return true;\n    }\n}\n",
+        "edits": [
+          {
+            "startIndex": 394,
+            "endIndex": 394,
+            "newText": " && record.getPriority() >= urgentThreshold"
+          }
+        ],
+        "diagnostics": []
+      }
+    },
+    {
+      "id": "refactored-condition-addition-two-disjuncts-refusal-java",
+      "code": "mcc0033",
+      "variant": "two-disjuncts-refusal",
+      "variantLabel": "boundary: two disjuncts",
+      "tags": [
+        "mct003",
+        "mct010"
+      ],
+      "family": "refactored-condition-addition",
+      "gitMerge": {
+        "text": "package example.module;\n\npublic class RetryGateImpl {\n\n    public boolean retryDue(CallRecord record) {\n        DateTime previousAttempt = record.getPreviousAttempt();\n        DateTime callbackDue = record.getCallbackDue();\n        State state = stateOf(record);\n        boolean blockedAndCallback = state == State.BLOCKED && callbackDue != null;\n        boolean retryWindowPassed = previousAttempt != null\n                && previousAttempt.plusMinutes(retryDelay).isAfter(now);\n        boolean callbackWindowPassed = callbackDue != null && callbackDue.isAfter(now);\n        if (state != State.OPEN) {\n            return false;\n        } else if (isBlocked(record)) {\n            return false;\n<<<<<<< ours (branch 1)\n        } else if (retryWindowPassed || callbackWindowPassed) {\n=======\n        } else if ((!(state == State.BLOCKED && callbackDue != null)\n                && previousAttempt != null && previousAttempt.plusMinutes(retryDelay).isAfter(now))\n                || (callbackDue != null && callbackDue.isAfter(now) && !record.isPaused())) {\n>>>>>>> theirs (branch 2)\n            return false;\n        }\n        return true;\n    }\n}\n",
+        "exitCode": 1,
+        "conflicted": true,
+        "conflicts": 1,
+        "matchesExpected": false
+      },
+      "title": "Variant: the other side adds a term to two disjuncts - wider than the fold, left to a human",
+      "language": "java",
+      "liveFile": "examples/mcc0033/java/variants/two-disjuncts-refusal/example.java",
+      "testFile": "test/mcc0033/java.test.js",
+      "testName": "REFACTORED_CONDITION_ADDITION two-disjuncts refusal variant: java",
+      "base": "package example;\n\npublic class RetryGate {\n\n    public boolean retryDue(CallRecord record) {\n        DateTime previousAttempt = record.getPreviousAttempt();\n        DateTime callbackDue = record.getCallbackDue();\n        State state = stateOf(record);\n        if (state != State.OPEN) {\n            return false;\n        } else if (isBlocked(record)) {\n            return false;\n        } else if ((previousAttempt != null && previousAttempt.plusMinutes(retryDelay).isAfter(now))\n                || (callbackDue != null && callbackDue.isAfter(now))) {\n            return false;\n        }\n        return true;\n    }\n}\n",
+      "ours": "package example.module;\n\npublic class RetryGateImpl {\n\n    public boolean retryDue(CallRecord record) {\n        DateTime previousAttempt = record.getPreviousAttempt();\n        DateTime callbackDue = record.getCallbackDue();\n        State state = stateOf(record);\n        boolean blockedAndCallback = state == State.BLOCKED && callbackDue != null;\n        boolean retryWindowPassed = previousAttempt != null\n                && previousAttempt.plusMinutes(retryDelay).isAfter(now);\n        boolean callbackWindowPassed = callbackDue != null && callbackDue.isAfter(now);\n        if (state != State.OPEN) {\n            return false;\n        } else if (isBlocked(record)) {\n            return false;\n        } else if (retryWindowPassed || callbackWindowPassed) {\n            return false;\n        }\n        return true;\n    }\n}\n",
+      "theirs": "package example;\n\npublic class RetryGate {\n\n    public boolean retryDue(CallRecord record) {\n        DateTime previousAttempt = record.getPreviousAttempt();\n        DateTime callbackDue = record.getCallbackDue();\n        State state = stateOf(record);\n        if (state != State.OPEN) {\n            return false;\n        } else if (isBlocked(record)) {\n            return false;\n        } else if ((!(state == State.BLOCKED && callbackDue != null)\n                && previousAttempt != null && previousAttempt.plusMinutes(retryDelay).isAfter(now))\n                || (callbackDue != null && callbackDue.isAfter(now) && !record.isPaused())) {\n            return false;\n        }\n        return true;\n    }\n}\n",
+      "result": {
+        "language": "java",
+        "kind": "MANUAL",
+        "strategy": "NO_COMPILER_FREE_RULE",
+        "text": null,
+        "edits": [],
+        "explanation": "Code outside imports and attached documentation differs across the three sides. No structural rule in this engine claimed that change. NO_COMPILER_FREE_RULE is scoped to this compiler-free engine: it does not mean no solver exists. The Java add-on module (merge-syntax/java) has compiler-backed type-aware resolvers for some conflicts (javac via OpenRewrite, with a classpath); it was not consulted here.",
+        "evidence": [
+          "core token streams differ"
+        ],
+        "diagnostics": []
+      }
+    },
+    {
+      "id": "refactored-condition-addition-javascript",
+      "code": "mcc0033",
+      "variant": null,
+      "variantLabel": "fold by named clause",
+      "tags": [
+        "mct003"
+      ],
+      "family": "refactored-condition-addition",
+      "gitMerge": {
+        "text": "function retryDue(record) {\n    const previousAttempt = record.getPreviousAttempt();\n    const callbackDue = record.getCallbackDue();\n    const state = stateOf(record);\n    const blockedAndCallback = state === State.BLOCKED && callbackDue !== null;\n    const retryWindowPassed = previousAttempt !== null\n            && previousAttempt.plusMinutes(retryDelay).isAfter(now);\n    const callbackWindowPassed = callbackDue !== null && callbackDue.isAfter(now);\n    if (state !== State.OPEN) {\n        return false;\n    } else if (isBlocked(record)) {\n        return false;\n<<<<<<< ours (branch 1)\n    } else if (retryWindowPassed || callbackWindowPassed) {\n=======\n    } else if ((!(state === State.BLOCKED && callbackDue !== null)\n            && previousAttempt !== null && previousAttempt.plusMinutes(retryDelay).isAfter(now))\n            || (callbackDue !== null && callbackDue.isAfter(now))) {\n>>>>>>> theirs (branch 2)\n        return false;\n    }\n    return true;\n}\n",
+        "exitCode": 1,
+        "conflicted": true,
+        "conflicts": 1,
+        "matchesExpected": false
+      },
+      "title": "Our side refactored the retry condition into named variables; theirs added a clause to it",
+      "language": "javascript",
+      "liveFile": "examples/mcc0033/javascript/example.js",
+      "testFile": "test/mcc0033/javascript.test.js",
+      "testName": "REFACTORED_CONDITION_ADDITION per language: javascript",
+      "base": "function retryDue(record) {\n    const previousAttempt = record.getPreviousAttempt();\n    const callbackDue = record.getCallbackDue();\n    const state = stateOf(record);\n    if (state !== State.OPEN) {\n        return false;\n    } else if (isBlocked(record)) {\n        return false;\n    } else if ((previousAttempt !== null && previousAttempt.plusMinutes(retryDelay).isAfter(now))\n            || (callbackDue !== null && callbackDue.isAfter(now))) {\n        return false;\n    }\n    return true;\n}\n",
+      "ours": "function retryDue(record) {\n    const previousAttempt = record.getPreviousAttempt();\n    const callbackDue = record.getCallbackDue();\n    const state = stateOf(record);\n    const blockedAndCallback = state === State.BLOCKED && callbackDue !== null;\n    const retryWindowPassed = previousAttempt !== null\n            && previousAttempt.plusMinutes(retryDelay).isAfter(now);\n    const callbackWindowPassed = callbackDue !== null && callbackDue.isAfter(now);\n    if (state !== State.OPEN) {\n        return false;\n    } else if (isBlocked(record)) {\n        return false;\n    } else if (retryWindowPassed || callbackWindowPassed) {\n        return false;\n    }\n    return true;\n}\n",
+      "theirs": "function retryDue(record) {\n    const previousAttempt = record.getPreviousAttempt();\n    const callbackDue = record.getCallbackDue();\n    const state = stateOf(record);\n    if (state !== State.OPEN) {\n        return false;\n    } else if (isBlocked(record)) {\n        return false;\n    } else if ((!(state === State.BLOCKED && callbackDue !== null)\n            && previousAttempt !== null && previousAttempt.plusMinutes(retryDelay).isAfter(now))\n            || (callbackDue !== null && callbackDue.isAfter(now))) {\n        return false;\n    }\n    return true;\n}\n",
+      "result": {
+        "language": "javascript",
+        "kind": "MANUAL",
+        "strategy": "NO_COMPILER_FREE_RULE",
+        "text": null,
+        "edits": [],
+        "explanation": "Code outside imports and attached documentation differs across the three sides. No structural rule in this engine claimed that change. NO_COMPILER_FREE_RULE is scoped to this compiler-free engine: it does not mean no solver exists. The Java add-on module (merge-syntax/java) has compiler-backed type-aware resolvers for some conflicts (javac via OpenRewrite, with a classpath); it was not consulted here.",
+        "evidence": [
+          "core token streams differ"
+        ],
+        "diagnostics": []
+      }
+    },
+    {
+      "id": "refactored-condition-addition-raw-term-javascript",
+      "code": "mcc0033",
+      "variant": "raw-term",
+      "variantLabel": "raw-term fold",
+      "tags": [
+        "mct003"
+      ],
+      "family": "refactored-condition-addition",
+      "gitMerge": {
+        "text": "function retryDue(record) {\n    const previousAttempt = record.getPreviousAttempt();\n    const callbackDue = record.getCallbackDue();\n    const state = stateOf(record);\n    const blockedAndCallback = state === State.BLOCKED && callbackDue !== null;\n    const retryWindowPassed = previousAttempt !== null\n            && previousAttempt.plusMinutes(retryDelay).isAfter(now);\n    const callbackWindowPassed = callbackDue !== null && callbackDue.isAfter(now);\n    if (state !== State.OPEN) {\n        return false;\n    } else if (isBlocked(record)) {\n        return false;\n<<<<<<< ours (branch 1)\n    } else if (retryWindowPassed || callbackWindowPassed) {\n=======\n    } else if ((previousAttempt !== null && previousAttempt.plusMinutes(retryDelay).isAfter(now)\n            && record.getPriority() >= urgentThreshold)\n            || (callbackDue !== null && callbackDue.isAfter(now))) {\n>>>>>>> theirs (branch 2)\n        return false;\n    }\n    return true;\n}\n",
+        "exitCode": 1,
+        "conflicted": true,
+        "conflicts": 1,
+        "matchesExpected": false
+      },
+      "title": "Variant: the added clause names atoms the refactor left unnamed, so the fold carries the term itself",
+      "language": "javascript",
+      "liveFile": "examples/mcc0033/javascript/variants/raw-term/example.js",
+      "testFile": "test/mcc0033/javascript.test.js",
+      "testName": "REFACTORED_CONDITION_ADDITION raw-term variant: javascript",
+      "base": "function retryDue(record) {\n    const previousAttempt = record.getPreviousAttempt();\n    const callbackDue = record.getCallbackDue();\n    const state = stateOf(record);\n    if (state !== State.OPEN) {\n        return false;\n    } else if (isBlocked(record)) {\n        return false;\n    } else if ((previousAttempt !== null && previousAttempt.plusMinutes(retryDelay).isAfter(now))\n            || (callbackDue !== null && callbackDue.isAfter(now))) {\n        return false;\n    }\n    return true;\n}\n",
+      "ours": "function retryDue(record) {\n    const previousAttempt = record.getPreviousAttempt();\n    const callbackDue = record.getCallbackDue();\n    const state = stateOf(record);\n    const blockedAndCallback = state === State.BLOCKED && callbackDue !== null;\n    const retryWindowPassed = previousAttempt !== null\n            && previousAttempt.plusMinutes(retryDelay).isAfter(now);\n    const callbackWindowPassed = callbackDue !== null && callbackDue.isAfter(now);\n    if (state !== State.OPEN) {\n        return false;\n    } else if (isBlocked(record)) {\n        return false;\n    } else if (retryWindowPassed || callbackWindowPassed) {\n        return false;\n    }\n    return true;\n}\n",
+      "theirs": "function retryDue(record) {\n    const previousAttempt = record.getPreviousAttempt();\n    const callbackDue = record.getCallbackDue();\n    const state = stateOf(record);\n    if (state !== State.OPEN) {\n        return false;\n    } else if (isBlocked(record)) {\n        return false;\n    } else if ((previousAttempt !== null && previousAttempt.plusMinutes(retryDelay).isAfter(now)\n            && record.getPriority() >= urgentThreshold)\n            || (callbackDue !== null && callbackDue.isAfter(now))) {\n        return false;\n    }\n    return true;\n}\n",
+      "result": {
+        "language": "javascript",
+        "kind": "MANUAL",
+        "strategy": "NO_COMPILER_FREE_RULE",
+        "text": null,
+        "edits": [],
+        "explanation": "Code outside imports and attached documentation differs across the three sides. No structural rule in this engine claimed that change. NO_COMPILER_FREE_RULE is scoped to this compiler-free engine: it does not mean no solver exists. The Java add-on module (merge-syntax/java) has compiler-backed type-aware resolvers for some conflicts (javac via OpenRewrite, with a classpath); it was not consulted here.",
+        "evidence": [
+          "core token streams differ"
+        ],
+        "diagnostics": []
+      }
+    },
+    {
+      "id": "refactored-condition-addition-two-disjuncts-refusal-javascript",
+      "code": "mcc0033",
+      "variant": "two-disjuncts-refusal",
+      "variantLabel": "boundary: two disjuncts",
+      "tags": [
+        "mct003",
+        "mct010"
+      ],
+      "family": "refactored-condition-addition",
+      "gitMerge": {
+        "text": "function retryDue(record) {\n    const previousAttempt = record.getPreviousAttempt();\n    const callbackDue = record.getCallbackDue();\n    const state = stateOf(record);\n    const blockedAndCallback = state === State.BLOCKED && callbackDue !== null;\n    const retryWindowPassed = previousAttempt !== null\n            && previousAttempt.plusMinutes(retryDelay).isAfter(now);\n    const callbackWindowPassed = callbackDue !== null && callbackDue.isAfter(now);\n    if (state !== State.OPEN) {\n        return false;\n    } else if (isBlocked(record)) {\n        return false;\n<<<<<<< ours (branch 1)\n    } else if (retryWindowPassed || callbackWindowPassed) {\n=======\n    } else if ((!(state === State.BLOCKED && callbackDue !== null)\n            && previousAttempt !== null && previousAttempt.plusMinutes(retryDelay).isAfter(now))\n            || (callbackDue !== null && callbackDue.isAfter(now) && !record.isPaused())) {\n>>>>>>> theirs (branch 2)\n        return false;\n    }\n    return true;\n}\n",
+        "exitCode": 1,
+        "conflicted": true,
+        "conflicts": 1,
+        "matchesExpected": false
+      },
+      "title": "Variant: the other side adds a term to two disjuncts - wider than the fold, left to a human",
+      "language": "javascript",
+      "liveFile": "examples/mcc0033/javascript/variants/two-disjuncts-refusal/example.js",
+      "testFile": "test/mcc0033/javascript.test.js",
+      "testName": "REFACTORED_CONDITION_ADDITION two-disjuncts refusal variant: javascript",
+      "base": "function retryDue(record) {\n    const previousAttempt = record.getPreviousAttempt();\n    const callbackDue = record.getCallbackDue();\n    const state = stateOf(record);\n    if (state !== State.OPEN) {\n        return false;\n    } else if (isBlocked(record)) {\n        return false;\n    } else if ((previousAttempt !== null && previousAttempt.plusMinutes(retryDelay).isAfter(now))\n            || (callbackDue !== null && callbackDue.isAfter(now))) {\n        return false;\n    }\n    return true;\n}\n",
+      "ours": "function retryDue(record) {\n    const previousAttempt = record.getPreviousAttempt();\n    const callbackDue = record.getCallbackDue();\n    const state = stateOf(record);\n    const blockedAndCallback = state === State.BLOCKED && callbackDue !== null;\n    const retryWindowPassed = previousAttempt !== null\n            && previousAttempt.plusMinutes(retryDelay).isAfter(now);\n    const callbackWindowPassed = callbackDue !== null && callbackDue.isAfter(now);\n    if (state !== State.OPEN) {\n        return false;\n    } else if (isBlocked(record)) {\n        return false;\n    } else if (retryWindowPassed || callbackWindowPassed) {\n        return false;\n    }\n    return true;\n}\n",
+      "theirs": "function retryDue(record) {\n    const previousAttempt = record.getPreviousAttempt();\n    const callbackDue = record.getCallbackDue();\n    const state = stateOf(record);\n    if (state !== State.OPEN) {\n        return false;\n    } else if (isBlocked(record)) {\n        return false;\n    } else if ((!(state === State.BLOCKED && callbackDue !== null)\n            && previousAttempt !== null && previousAttempt.plusMinutes(retryDelay).isAfter(now))\n            || (callbackDue !== null && callbackDue.isAfter(now) && !record.isPaused())) {\n        return false;\n    }\n    return true;\n}\n",
+      "result": {
+        "language": "javascript",
+        "kind": "MANUAL",
+        "strategy": "NO_COMPILER_FREE_RULE",
+        "text": null,
+        "edits": [],
+        "explanation": "Code outside imports and attached documentation differs across the three sides. No structural rule in this engine claimed that change. NO_COMPILER_FREE_RULE is scoped to this compiler-free engine: it does not mean no solver exists. The Java add-on module (merge-syntax/java) has compiler-backed type-aware resolvers for some conflicts (javac via OpenRewrite, with a classpath); it was not consulted here.",
+        "evidence": [
+          "core token streams differ"
+        ],
+        "diagnostics": []
+      }
+    },
+    {
+      "id": "refactored-condition-addition-typescript",
+      "code": "mcc0033",
+      "variant": null,
+      "variantLabel": "fold by named clause",
+      "tags": [
+        "mct003"
+      ],
+      "family": "refactored-condition-addition",
+      "gitMerge": {
+        "text": "function retryDue(record: CallRecord): boolean {\n    const previousAttempt = record.getPreviousAttempt();\n    const callbackDue = record.getCallbackDue();\n    const state = stateOf(record);\n    const blockedAndCallback = state === State.BLOCKED && callbackDue !== null;\n    const retryWindowPassed = previousAttempt !== null\n            && previousAttempt.plusMinutes(retryDelay).isAfter(now);\n    const callbackWindowPassed = callbackDue !== null && callbackDue.isAfter(now);\n    if (state !== State.OPEN) {\n        return false;\n    } else if (isBlocked(record)) {\n        return false;\n<<<<<<< ours (branch 1)\n    } else if (retryWindowPassed || callbackWindowPassed) {\n=======\n    } else if ((!(state === State.BLOCKED && callbackDue !== null)\n            && previousAttempt !== null && previousAttempt.plusMinutes(retryDelay).isAfter(now))\n            || (callbackDue !== null && callbackDue.isAfter(now))) {\n>>>>>>> theirs (branch 2)\n        return false;\n    }\n    return true;\n}\n",
+        "exitCode": 1,
+        "conflicted": true,
+        "conflicts": 1,
+        "matchesExpected": false
+      },
+      "title": "Our side refactored the retry condition into named variables; theirs added a clause to it",
+      "language": "typescript",
+      "liveFile": "examples/mcc0033/typescript/example.ts",
+      "testFile": "test/mcc0033/typescript.test.js",
+      "testName": "REFACTORED_CONDITION_ADDITION per language: typescript",
+      "base": "function retryDue(record: CallRecord): boolean {\n    const previousAttempt = record.getPreviousAttempt();\n    const callbackDue = record.getCallbackDue();\n    const state = stateOf(record);\n    if (state !== State.OPEN) {\n        return false;\n    } else if (isBlocked(record)) {\n        return false;\n    } else if ((previousAttempt !== null && previousAttempt.plusMinutes(retryDelay).isAfter(now))\n            || (callbackDue !== null && callbackDue.isAfter(now))) {\n        return false;\n    }\n    return true;\n}\n",
+      "ours": "function retryDue(record: CallRecord): boolean {\n    const previousAttempt = record.getPreviousAttempt();\n    const callbackDue = record.getCallbackDue();\n    const state = stateOf(record);\n    const blockedAndCallback = state === State.BLOCKED && callbackDue !== null;\n    const retryWindowPassed = previousAttempt !== null\n            && previousAttempt.plusMinutes(retryDelay).isAfter(now);\n    const callbackWindowPassed = callbackDue !== null && callbackDue.isAfter(now);\n    if (state !== State.OPEN) {\n        return false;\n    } else if (isBlocked(record)) {\n        return false;\n    } else if (retryWindowPassed || callbackWindowPassed) {\n        return false;\n    }\n    return true;\n}\n",
+      "theirs": "function retryDue(record: CallRecord): boolean {\n    const previousAttempt = record.getPreviousAttempt();\n    const callbackDue = record.getCallbackDue();\n    const state = stateOf(record);\n    if (state !== State.OPEN) {\n        return false;\n    } else if (isBlocked(record)) {\n        return false;\n    } else if ((!(state === State.BLOCKED && callbackDue !== null)\n            && previousAttempt !== null && previousAttempt.plusMinutes(retryDelay).isAfter(now))\n            || (callbackDue !== null && callbackDue.isAfter(now))) {\n        return false;\n    }\n    return true;\n}\n",
+      "result": {
+        "language": "typescript",
+        "kind": "MANUAL",
+        "strategy": "NO_COMPILER_FREE_RULE",
+        "text": null,
+        "edits": [],
+        "explanation": "Code outside imports and attached documentation differs across the three sides. No structural rule in this engine claimed that change. NO_COMPILER_FREE_RULE is scoped to this compiler-free engine: it does not mean no solver exists. The Java add-on module (merge-syntax/java) has compiler-backed type-aware resolvers for some conflicts (javac via OpenRewrite, with a classpath); it was not consulted here.",
+        "evidence": [
+          "core token streams differ"
+        ],
+        "diagnostics": []
+      }
+    },
+    {
+      "id": "refactored-condition-addition-raw-term-typescript",
+      "code": "mcc0033",
+      "variant": "raw-term",
+      "variantLabel": "raw-term fold",
+      "tags": [
+        "mct003"
+      ],
+      "family": "refactored-condition-addition",
+      "gitMerge": {
+        "text": "function retryDue(record: CallRecord): boolean {\n    const previousAttempt = record.getPreviousAttempt();\n    const callbackDue = record.getCallbackDue();\n    const state = stateOf(record);\n    const blockedAndCallback = state === State.BLOCKED && callbackDue !== null;\n    const retryWindowPassed = previousAttempt !== null\n            && previousAttempt.plusMinutes(retryDelay).isAfter(now);\n    const callbackWindowPassed = callbackDue !== null && callbackDue.isAfter(now);\n    if (state !== State.OPEN) {\n        return false;\n    } else if (isBlocked(record)) {\n        return false;\n<<<<<<< ours (branch 1)\n    } else if (retryWindowPassed || callbackWindowPassed) {\n=======\n    } else if ((previousAttempt !== null && previousAttempt.plusMinutes(retryDelay).isAfter(now)\n            && record.getPriority() >= urgentThreshold)\n            || (callbackDue !== null && callbackDue.isAfter(now))) {\n>>>>>>> theirs (branch 2)\n        return false;\n    }\n    return true;\n}\n",
+        "exitCode": 1,
+        "conflicted": true,
+        "conflicts": 1,
+        "matchesExpected": false
+      },
+      "title": "Variant: the added clause names atoms the refactor left unnamed, so the fold carries the term itself",
+      "language": "typescript",
+      "liveFile": "examples/mcc0033/typescript/variants/raw-term/example.ts",
+      "testFile": "test/mcc0033/typescript.test.js",
+      "testName": "REFACTORED_CONDITION_ADDITION raw-term variant: typescript",
+      "base": "function retryDue(record: CallRecord): boolean {\n    const previousAttempt = record.getPreviousAttempt();\n    const callbackDue = record.getCallbackDue();\n    const state = stateOf(record);\n    if (state !== State.OPEN) {\n        return false;\n    } else if (isBlocked(record)) {\n        return false;\n    } else if ((previousAttempt !== null && previousAttempt.plusMinutes(retryDelay).isAfter(now))\n            || (callbackDue !== null && callbackDue.isAfter(now))) {\n        return false;\n    }\n    return true;\n}\n",
+      "ours": "function retryDue(record: CallRecord): boolean {\n    const previousAttempt = record.getPreviousAttempt();\n    const callbackDue = record.getCallbackDue();\n    const state = stateOf(record);\n    const blockedAndCallback = state === State.BLOCKED && callbackDue !== null;\n    const retryWindowPassed = previousAttempt !== null\n            && previousAttempt.plusMinutes(retryDelay).isAfter(now);\n    const callbackWindowPassed = callbackDue !== null && callbackDue.isAfter(now);\n    if (state !== State.OPEN) {\n        return false;\n    } else if (isBlocked(record)) {\n        return false;\n    } else if (retryWindowPassed || callbackWindowPassed) {\n        return false;\n    }\n    return true;\n}\n",
+      "theirs": "function retryDue(record: CallRecord): boolean {\n    const previousAttempt = record.getPreviousAttempt();\n    const callbackDue = record.getCallbackDue();\n    const state = stateOf(record);\n    if (state !== State.OPEN) {\n        return false;\n    } else if (isBlocked(record)) {\n        return false;\n    } else if ((previousAttempt !== null && previousAttempt.plusMinutes(retryDelay).isAfter(now)\n            && record.getPriority() >= urgentThreshold)\n            || (callbackDue !== null && callbackDue.isAfter(now))) {\n        return false;\n    }\n    return true;\n}\n",
+      "result": {
+        "language": "typescript",
+        "kind": "MANUAL",
+        "strategy": "NO_COMPILER_FREE_RULE",
+        "text": null,
+        "edits": [],
+        "explanation": "Code outside imports and attached documentation differs across the three sides. No structural rule in this engine claimed that change. NO_COMPILER_FREE_RULE is scoped to this compiler-free engine: it does not mean no solver exists. The Java add-on module (merge-syntax/java) has compiler-backed type-aware resolvers for some conflicts (javac via OpenRewrite, with a classpath); it was not consulted here.",
+        "evidence": [
+          "core token streams differ"
+        ],
+        "diagnostics": []
+      }
+    },
+    {
+      "id": "refactored-condition-addition-two-disjuncts-refusal-typescript",
+      "code": "mcc0033",
+      "variant": "two-disjuncts-refusal",
+      "variantLabel": "boundary: two disjuncts",
+      "tags": [
+        "mct003",
+        "mct010"
+      ],
+      "family": "refactored-condition-addition",
+      "gitMerge": {
+        "text": "function retryDue(record: CallRecord): boolean {\n    const previousAttempt = record.getPreviousAttempt();\n    const callbackDue = record.getCallbackDue();\n    const state = stateOf(record);\n    const blockedAndCallback = state === State.BLOCKED && callbackDue !== null;\n    const retryWindowPassed = previousAttempt !== null\n            && previousAttempt.plusMinutes(retryDelay).isAfter(now);\n    const callbackWindowPassed = callbackDue !== null && callbackDue.isAfter(now);\n    if (state !== State.OPEN) {\n        return false;\n    } else if (isBlocked(record)) {\n        return false;\n<<<<<<< ours (branch 1)\n    } else if (retryWindowPassed || callbackWindowPassed) {\n=======\n    } else if ((!(state === State.BLOCKED && callbackDue !== null)\n            && previousAttempt !== null && previousAttempt.plusMinutes(retryDelay).isAfter(now))\n            || (callbackDue !== null && callbackDue.isAfter(now) && !record.isPaused())) {\n>>>>>>> theirs (branch 2)\n        return false;\n    }\n    return true;\n}\n",
+        "exitCode": 1,
+        "conflicted": true,
+        "conflicts": 1,
+        "matchesExpected": false
+      },
+      "title": "Variant: the other side adds a term to two disjuncts - wider than the fold, left to a human",
+      "language": "typescript",
+      "liveFile": "examples/mcc0033/typescript/variants/two-disjuncts-refusal/example.ts",
+      "testFile": "test/mcc0033/typescript.test.js",
+      "testName": "REFACTORED_CONDITION_ADDITION two-disjuncts refusal variant: typescript",
+      "base": "function retryDue(record: CallRecord): boolean {\n    const previousAttempt = record.getPreviousAttempt();\n    const callbackDue = record.getCallbackDue();\n    const state = stateOf(record);\n    if (state !== State.OPEN) {\n        return false;\n    } else if (isBlocked(record)) {\n        return false;\n    } else if ((previousAttempt !== null && previousAttempt.plusMinutes(retryDelay).isAfter(now))\n            || (callbackDue !== null && callbackDue.isAfter(now))) {\n        return false;\n    }\n    return true;\n}\n",
+      "ours": "function retryDue(record: CallRecord): boolean {\n    const previousAttempt = record.getPreviousAttempt();\n    const callbackDue = record.getCallbackDue();\n    const state = stateOf(record);\n    const blockedAndCallback = state === State.BLOCKED && callbackDue !== null;\n    const retryWindowPassed = previousAttempt !== null\n            && previousAttempt.plusMinutes(retryDelay).isAfter(now);\n    const callbackWindowPassed = callbackDue !== null && callbackDue.isAfter(now);\n    if (state !== State.OPEN) {\n        return false;\n    } else if (isBlocked(record)) {\n        return false;\n    } else if (retryWindowPassed || callbackWindowPassed) {\n        return false;\n    }\n    return true;\n}\n",
+      "theirs": "function retryDue(record: CallRecord): boolean {\n    const previousAttempt = record.getPreviousAttempt();\n    const callbackDue = record.getCallbackDue();\n    const state = stateOf(record);\n    if (state !== State.OPEN) {\n        return false;\n    } else if (isBlocked(record)) {\n        return false;\n    } else if ((!(state === State.BLOCKED && callbackDue !== null)\n            && previousAttempt !== null && previousAttempt.plusMinutes(retryDelay).isAfter(now))\n            || (callbackDue !== null && callbackDue.isAfter(now) && !record.isPaused())) {\n        return false;\n    }\n    return true;\n}\n",
+      "result": {
+        "language": "typescript",
+        "kind": "MANUAL",
+        "strategy": "NO_COMPILER_FREE_RULE",
+        "text": null,
+        "edits": [],
+        "explanation": "Code outside imports and attached documentation differs across the three sides. No structural rule in this engine claimed that change. NO_COMPILER_FREE_RULE is scoped to this compiler-free engine: it does not mean no solver exists. The Java add-on module (merge-syntax/java) has compiler-backed type-aware resolvers for some conflicts (javac via OpenRewrite, with a classpath); it was not consulted here.",
+        "evidence": [
+          "core token streams differ"
+        ],
+        "diagnostics": []
+      }
+    },
+    {
+      "id": "refactored-condition-addition-python",
+      "code": "mcc0033",
+      "variant": null,
+      "variantLabel": "fold by named clause",
+      "tags": [
+        "mct003"
+      ],
+      "family": "refactored-condition-addition",
+      "gitMerge": {
+        "text": "def retryDue(record):\n    previous_attempt = record.get_previous_attempt()\n    callback_due = record.get_callback_due()\n    state = state_of(record)\n    blocked_and_callback = state == State.BLOCKED and callback_due is not None\n    retry_window_passed = (previous_attempt is not None\n            and previous_attempt.plus_minutes(retry_delay).is_after(now))\n    callback_window_passed = callback_due is not None and callback_due.is_after(now)\n    if state != State.OPEN:\n        return False\n    elif is_blocked(record):\n        return False\n<<<<<<< ours (branch 1)\n    elif (retry_window_passed or callback_window_passed):\n=======\n    elif ((not (state == State.BLOCKED and callback_due is not None) and previous_attempt is not None and previous_attempt.plus_minutes(retry_delay).is_after(now))\n            or (callback_due is not None and callback_due.is_after(now))):\n>>>>>>> theirs (branch 2)\n        return False\n    return True\n",
+        "exitCode": 1,
+        "conflicted": true,
+        "conflicts": 1,
+        "matchesExpected": false
+      },
+      "title": "Our side refactored the retry condition into named variables; theirs added a clause to it",
+      "language": "python",
+      "liveFile": "examples/mcc0033/python/example.py",
+      "testFile": "test/mcc0033/python.test.js",
+      "testName": "REFACTORED_CONDITION_ADDITION per language: python",
+      "base": "def retryDue(record):\n    previous_attempt = record.get_previous_attempt()\n    callback_due = record.get_callback_due()\n    state = state_of(record)\n    if state != State.OPEN:\n        return False\n    elif is_blocked(record):\n        return False\n    elif ((previous_attempt is not None and previous_attempt.plus_minutes(retry_delay).is_after(now))\n            or (callback_due is not None and callback_due.is_after(now))):\n        return False\n    return True\n",
+      "ours": "def retryDue(record):\n    previous_attempt = record.get_previous_attempt()\n    callback_due = record.get_callback_due()\n    state = state_of(record)\n    blocked_and_callback = state == State.BLOCKED and callback_due is not None\n    retry_window_passed = (previous_attempt is not None\n            and previous_attempt.plus_minutes(retry_delay).is_after(now))\n    callback_window_passed = callback_due is not None and callback_due.is_after(now)\n    if state != State.OPEN:\n        return False\n    elif is_blocked(record):\n        return False\n    elif (retry_window_passed or callback_window_passed):\n        return False\n    return True\n",
+      "theirs": "def retryDue(record):\n    previous_attempt = record.get_previous_attempt()\n    callback_due = record.get_callback_due()\n    state = state_of(record)\n    if state != State.OPEN:\n        return False\n    elif is_blocked(record):\n        return False\n    elif ((not (state == State.BLOCKED and callback_due is not None) and previous_attempt is not None and previous_attempt.plus_minutes(retry_delay).is_after(now))\n            or (callback_due is not None and callback_due.is_after(now))):\n        return False\n    return True\n",
+      "result": {
+        "language": "python",
+        "kind": "MANUAL",
+        "strategy": "NO_COMPILER_FREE_RULE",
+        "text": null,
+        "edits": [],
+        "explanation": "Code outside imports and attached documentation differs across the three sides. No structural rule in this engine claimed that change. NO_COMPILER_FREE_RULE is scoped to this compiler-free engine: it does not mean no solver exists. The Java add-on module (merge-syntax/java) has compiler-backed type-aware resolvers for some conflicts (javac via OpenRewrite, with a classpath); it was not consulted here.",
+        "evidence": [
+          "core token streams differ"
+        ],
+        "diagnostics": []
+      }
+    },
+    {
+      "id": "refactored-condition-addition-raw-term-python",
+      "code": "mcc0033",
+      "variant": "raw-term",
+      "variantLabel": "raw-term fold",
+      "tags": [
+        "mct003"
+      ],
+      "family": "refactored-condition-addition",
+      "gitMerge": {
+        "text": "def retryDue(record):\n    previous_attempt = record.get_previous_attempt()\n    callback_due = record.get_callback_due()\n    state = state_of(record)\n    blocked_and_callback = state == State.BLOCKED and callback_due is not None\n    retry_window_passed = (previous_attempt is not None\n            and previous_attempt.plus_minutes(retry_delay).is_after(now))\n    callback_window_passed = callback_due is not None and callback_due.is_after(now)\n    if state != State.OPEN:\n        return False\n    elif is_blocked(record):\n        return False\n<<<<<<< ours (branch 1)\n    elif (retry_window_passed or callback_window_passed):\n=======\n    elif ((previous_attempt is not None and previous_attempt.plus_minutes(retry_delay).is_after(now)\n            and record.get_priority() >= urgent_threshold)\n            or (callback_due is not None and callback_due.is_after(now))):\n>>>>>>> theirs (branch 2)\n        return False\n    return True\n",
+        "exitCode": 1,
+        "conflicted": true,
+        "conflicts": 1,
+        "matchesExpected": false
+      },
+      "title": "Variant: the added clause names atoms the refactor left unnamed, so the fold carries the term itself",
+      "language": "python",
+      "liveFile": "examples/mcc0033/python/variants/raw-term/example.py",
+      "testFile": "test/mcc0033/python.test.js",
+      "testName": "REFACTORED_CONDITION_ADDITION raw-term variant: python",
+      "base": "def retryDue(record):\n    previous_attempt = record.get_previous_attempt()\n    callback_due = record.get_callback_due()\n    state = state_of(record)\n    if state != State.OPEN:\n        return False\n    elif is_blocked(record):\n        return False\n    elif ((previous_attempt is not None and previous_attempt.plus_minutes(retry_delay).is_after(now))\n            or (callback_due is not None and callback_due.is_after(now))):\n        return False\n    return True\n",
+      "ours": "def retryDue(record):\n    previous_attempt = record.get_previous_attempt()\n    callback_due = record.get_callback_due()\n    state = state_of(record)\n    blocked_and_callback = state == State.BLOCKED and callback_due is not None\n    retry_window_passed = (previous_attempt is not None\n            and previous_attempt.plus_minutes(retry_delay).is_after(now))\n    callback_window_passed = callback_due is not None and callback_due.is_after(now)\n    if state != State.OPEN:\n        return False\n    elif is_blocked(record):\n        return False\n    elif (retry_window_passed or callback_window_passed):\n        return False\n    return True\n",
+      "theirs": "def retryDue(record):\n    previous_attempt = record.get_previous_attempt()\n    callback_due = record.get_callback_due()\n    state = state_of(record)\n    if state != State.OPEN:\n        return False\n    elif is_blocked(record):\n        return False\n    elif ((previous_attempt is not None and previous_attempt.plus_minutes(retry_delay).is_after(now)\n            and record.get_priority() >= urgent_threshold)\n            or (callback_due is not None and callback_due.is_after(now))):\n        return False\n    return True\n",
+      "result": {
+        "language": "python",
+        "kind": "MANUAL",
+        "strategy": "NO_COMPILER_FREE_RULE",
+        "text": null,
+        "edits": [],
+        "explanation": "Code outside imports and attached documentation differs across the three sides. No structural rule in this engine claimed that change. NO_COMPILER_FREE_RULE is scoped to this compiler-free engine: it does not mean no solver exists. The Java add-on module (merge-syntax/java) has compiler-backed type-aware resolvers for some conflicts (javac via OpenRewrite, with a classpath); it was not consulted here.",
+        "evidence": [
+          "core token streams differ"
+        ],
+        "diagnostics": []
+      }
+    },
+    {
+      "id": "refactored-condition-addition-two-disjuncts-refusal-python",
+      "code": "mcc0033",
+      "variant": "two-disjuncts-refusal",
+      "variantLabel": "boundary: two disjuncts",
+      "tags": [
+        "mct003",
+        "mct010"
+      ],
+      "family": "refactored-condition-addition",
+      "gitMerge": {
+        "text": "def retryDue(record):\n    previous_attempt = record.get_previous_attempt()\n    callback_due = record.get_callback_due()\n    state = state_of(record)\n    blocked_and_callback = state == State.BLOCKED and callback_due is not None\n    retry_window_passed = (previous_attempt is not None\n            and previous_attempt.plus_minutes(retry_delay).is_after(now))\n    callback_window_passed = callback_due is not None and callback_due.is_after(now)\n    if state != State.OPEN:\n        return False\n    elif is_blocked(record):\n        return False\n<<<<<<< ours (branch 1)\n    elif (retry_window_passed or callback_window_passed):\n=======\n    elif ((not (state == State.BLOCKED and callback_due is not None) and previous_attempt is not None and previous_attempt.plus_minutes(retry_delay).is_after(now))\n            or (callback_due is not None and callback_due.is_after(now) and not record.is_paused())):\n>>>>>>> theirs (branch 2)\n        return False\n    return True\n",
+        "exitCode": 1,
+        "conflicted": true,
+        "conflicts": 1,
+        "matchesExpected": false
+      },
+      "title": "Variant: the other side adds a term to two disjuncts - wider than the fold, left to a human",
+      "language": "python",
+      "liveFile": "examples/mcc0033/python/variants/two-disjuncts-refusal/example.py",
+      "testFile": "test/mcc0033/python.test.js",
+      "testName": "REFACTORED_CONDITION_ADDITION two-disjuncts refusal variant: python",
+      "base": "def retryDue(record):\n    previous_attempt = record.get_previous_attempt()\n    callback_due = record.get_callback_due()\n    state = state_of(record)\n    if state != State.OPEN:\n        return False\n    elif is_blocked(record):\n        return False\n    elif ((previous_attempt is not None and previous_attempt.plus_minutes(retry_delay).is_after(now))\n            or (callback_due is not None and callback_due.is_after(now))):\n        return False\n    return True\n",
+      "ours": "def retryDue(record):\n    previous_attempt = record.get_previous_attempt()\n    callback_due = record.get_callback_due()\n    state = state_of(record)\n    blocked_and_callback = state == State.BLOCKED and callback_due is not None\n    retry_window_passed = (previous_attempt is not None\n            and previous_attempt.plus_minutes(retry_delay).is_after(now))\n    callback_window_passed = callback_due is not None and callback_due.is_after(now)\n    if state != State.OPEN:\n        return False\n    elif is_blocked(record):\n        return False\n    elif (retry_window_passed or callback_window_passed):\n        return False\n    return True\n",
+      "theirs": "def retryDue(record):\n    previous_attempt = record.get_previous_attempt()\n    callback_due = record.get_callback_due()\n    state = state_of(record)\n    if state != State.OPEN:\n        return False\n    elif is_blocked(record):\n        return False\n    elif ((not (state == State.BLOCKED and callback_due is not None) and previous_attempt is not None and previous_attempt.plus_minutes(retry_delay).is_after(now))\n            or (callback_due is not None and callback_due.is_after(now) and not record.is_paused())):\n        return False\n    return True\n",
+      "result": {
+        "language": "python",
+        "kind": "MANUAL",
+        "strategy": "NO_COMPILER_FREE_RULE",
+        "text": null,
+        "edits": [],
+        "explanation": "Code outside imports and attached documentation differs across the three sides. No structural rule in this engine claimed that change. NO_COMPILER_FREE_RULE is scoped to this compiler-free engine: it does not mean no solver exists. The Java add-on module (merge-syntax/java) has compiler-backed type-aware resolvers for some conflicts (javac via OpenRewrite, with a classpath); it was not consulted here.",
+        "evidence": [
+          "core token streams differ"
+        ],
+        "diagnostics": []
+      }
+    },
+    {
+      "id": "refactored-condition-addition-csharp",
+      "code": "mcc0033",
+      "variant": null,
+      "variantLabel": "fold by named clause",
+      "tags": [
+        "mct003"
+      ],
+      "family": "refactored-condition-addition",
+      "gitMerge": {
+        "text": "class RetryGate {\n\n    bool retryDue(CallRecord record) {\n        DateTime previousAttempt = record.getPreviousAttempt();\n        DateTime callbackDue = record.getCallbackDue();\n        DateTime state = stateOf(record);\n        bool blockedAndCallback = state == State.BLOCKED && callbackDue != null;\n        bool retryWindowPassed = previousAttempt != null\n                && previousAttempt.plusMinutes(retryDelay).isAfter(now);\n        bool callbackWindowPassed = callbackDue != null && callbackDue.isAfter(now);\n        if (state != State.OPEN) {\n            return false;\n        } else if (isBlocked(record)) {\n            return false;\n<<<<<<< ours (branch 1)\n        } else if (retryWindowPassed || callbackWindowPassed) {\n=======\n        } else if ((!(state == State.BLOCKED && callbackDue != null)\n                && previousAttempt != null && previousAttempt.plusMinutes(retryDelay).isAfter(now))\n                || (callbackDue != null && callbackDue.isAfter(now))) {\n>>>>>>> theirs (branch 2)\n            return false;\n        }\n        return true;\n    }\n}\n",
+        "exitCode": 1,
+        "conflicted": true,
+        "conflicts": 1,
+        "matchesExpected": false
+      },
+      "title": "Our side refactored the retry condition into named variables; theirs added a clause to it",
+      "language": "csharp",
+      "liveFile": "examples/mcc0033/csharp/example.cs",
+      "testFile": "test/mcc0033/csharp.test.js",
+      "testName": "REFACTORED_CONDITION_ADDITION per language: csharp",
+      "base": "class RetryGate {\n\n    bool retryDue(CallRecord record) {\n        DateTime previousAttempt = record.getPreviousAttempt();\n        DateTime callbackDue = record.getCallbackDue();\n        DateTime state = stateOf(record);\n        if (state != State.OPEN) {\n            return false;\n        } else if (isBlocked(record)) {\n            return false;\n        } else if ((previousAttempt != null && previousAttempt.plusMinutes(retryDelay).isAfter(now))\n                || (callbackDue != null && callbackDue.isAfter(now))) {\n            return false;\n        }\n        return true;\n    }\n}\n",
+      "ours": "class RetryGate {\n\n    bool retryDue(CallRecord record) {\n        DateTime previousAttempt = record.getPreviousAttempt();\n        DateTime callbackDue = record.getCallbackDue();\n        DateTime state = stateOf(record);\n        bool blockedAndCallback = state == State.BLOCKED && callbackDue != null;\n        bool retryWindowPassed = previousAttempt != null\n                && previousAttempt.plusMinutes(retryDelay).isAfter(now);\n        bool callbackWindowPassed = callbackDue != null && callbackDue.isAfter(now);\n        if (state != State.OPEN) {\n            return false;\n        } else if (isBlocked(record)) {\n            return false;\n        } else if (retryWindowPassed || callbackWindowPassed) {\n            return false;\n        }\n        return true;\n    }\n}\n",
+      "theirs": "class RetryGate {\n\n    bool retryDue(CallRecord record) {\n        DateTime previousAttempt = record.getPreviousAttempt();\n        DateTime callbackDue = record.getCallbackDue();\n        DateTime state = stateOf(record);\n        if (state != State.OPEN) {\n            return false;\n        } else if (isBlocked(record)) {\n            return false;\n        } else if ((!(state == State.BLOCKED && callbackDue != null)\n                && previousAttempt != null && previousAttempt.plusMinutes(retryDelay).isAfter(now))\n                || (callbackDue != null && callbackDue.isAfter(now))) {\n            return false;\n        }\n        return true;\n    }\n}\n",
+      "result": {
+        "language": "csharp",
+        "kind": "MANUAL",
+        "strategy": "NO_COMPILER_FREE_RULE",
+        "text": null,
+        "edits": [],
+        "explanation": "Code outside imports and attached documentation differs across the three sides. No structural rule in this engine claimed that change. NO_COMPILER_FREE_RULE is scoped to this compiler-free engine: it does not mean no solver exists. The Java add-on module (merge-syntax/java) has compiler-backed type-aware resolvers for some conflicts (javac via OpenRewrite, with a classpath); it was not consulted here.",
+        "evidence": [
+          "core token streams differ"
+        ],
+        "diagnostics": []
+      }
+    },
+    {
+      "id": "refactored-condition-addition-raw-term-csharp",
+      "code": "mcc0033",
+      "variant": "raw-term",
+      "variantLabel": "raw-term fold",
+      "tags": [
+        "mct003"
+      ],
+      "family": "refactored-condition-addition",
+      "gitMerge": {
+        "text": "class RetryGate {\n\n    bool retryDue(CallRecord record) {\n        DateTime previousAttempt = record.getPreviousAttempt();\n        DateTime callbackDue = record.getCallbackDue();\n        DateTime state = stateOf(record);\n        bool blockedAndCallback = state == State.BLOCKED && callbackDue != null;\n        bool retryWindowPassed = previousAttempt != null\n                && previousAttempt.plusMinutes(retryDelay).isAfter(now);\n        bool callbackWindowPassed = callbackDue != null && callbackDue.isAfter(now);\n        if (state != State.OPEN) {\n            return false;\n        } else if (isBlocked(record)) {\n            return false;\n<<<<<<< ours (branch 1)\n        } else if (retryWindowPassed || callbackWindowPassed) {\n=======\n        } else if ((previousAttempt != null && previousAttempt.plusMinutes(retryDelay).isAfter(now)\n                && record.getPriority() >= urgentThreshold)\n                || (callbackDue != null && callbackDue.isAfter(now))) {\n>>>>>>> theirs (branch 2)\n            return false;\n        }\n        return true;\n    }\n}\n",
+        "exitCode": 1,
+        "conflicted": true,
+        "conflicts": 1,
+        "matchesExpected": false
+      },
+      "title": "Variant: the added clause names atoms the refactor left unnamed, so the fold carries the term itself",
+      "language": "csharp",
+      "liveFile": "examples/mcc0033/csharp/variants/raw-term/example.cs",
+      "testFile": "test/mcc0033/csharp.test.js",
+      "testName": "REFACTORED_CONDITION_ADDITION raw-term variant: csharp",
+      "base": "class RetryGate {\n\n    bool retryDue(CallRecord record) {\n        DateTime previousAttempt = record.getPreviousAttempt();\n        DateTime callbackDue = record.getCallbackDue();\n        DateTime state = stateOf(record);\n        if (state != State.OPEN) {\n            return false;\n        } else if (isBlocked(record)) {\n            return false;\n        } else if ((previousAttempt != null && previousAttempt.plusMinutes(retryDelay).isAfter(now))\n                || (callbackDue != null && callbackDue.isAfter(now))) {\n            return false;\n        }\n        return true;\n    }\n}\n",
+      "ours": "class RetryGate {\n\n    bool retryDue(CallRecord record) {\n        DateTime previousAttempt = record.getPreviousAttempt();\n        DateTime callbackDue = record.getCallbackDue();\n        DateTime state = stateOf(record);\n        bool blockedAndCallback = state == State.BLOCKED && callbackDue != null;\n        bool retryWindowPassed = previousAttempt != null\n                && previousAttempt.plusMinutes(retryDelay).isAfter(now);\n        bool callbackWindowPassed = callbackDue != null && callbackDue.isAfter(now);\n        if (state != State.OPEN) {\n            return false;\n        } else if (isBlocked(record)) {\n            return false;\n        } else if (retryWindowPassed || callbackWindowPassed) {\n            return false;\n        }\n        return true;\n    }\n}\n",
+      "theirs": "class RetryGate {\n\n    bool retryDue(CallRecord record) {\n        DateTime previousAttempt = record.getPreviousAttempt();\n        DateTime callbackDue = record.getCallbackDue();\n        DateTime state = stateOf(record);\n        if (state != State.OPEN) {\n            return false;\n        } else if (isBlocked(record)) {\n            return false;\n        } else if ((previousAttempt != null && previousAttempt.plusMinutes(retryDelay).isAfter(now)\n                && record.getPriority() >= urgentThreshold)\n                || (callbackDue != null && callbackDue.isAfter(now))) {\n            return false;\n        }\n        return true;\n    }\n}\n",
+      "result": {
+        "language": "csharp",
+        "kind": "MANUAL",
+        "strategy": "NO_COMPILER_FREE_RULE",
+        "text": null,
+        "edits": [],
+        "explanation": "Code outside imports and attached documentation differs across the three sides. No structural rule in this engine claimed that change. NO_COMPILER_FREE_RULE is scoped to this compiler-free engine: it does not mean no solver exists. The Java add-on module (merge-syntax/java) has compiler-backed type-aware resolvers for some conflicts (javac via OpenRewrite, with a classpath); it was not consulted here.",
+        "evidence": [
+          "core token streams differ"
+        ],
+        "diagnostics": []
+      }
+    },
+    {
+      "id": "refactored-condition-addition-two-disjuncts-refusal-csharp",
+      "code": "mcc0033",
+      "variant": "two-disjuncts-refusal",
+      "variantLabel": "boundary: two disjuncts",
+      "tags": [
+        "mct003",
+        "mct010"
+      ],
+      "family": "refactored-condition-addition",
+      "gitMerge": {
+        "text": "class RetryGate {\n\n    bool retryDue(CallRecord record) {\n        DateTime previousAttempt = record.getPreviousAttempt();\n        DateTime callbackDue = record.getCallbackDue();\n        DateTime state = stateOf(record);\n        bool blockedAndCallback = state == State.BLOCKED && callbackDue != null;\n        bool retryWindowPassed = previousAttempt != null\n                && previousAttempt.plusMinutes(retryDelay).isAfter(now);\n        bool callbackWindowPassed = callbackDue != null && callbackDue.isAfter(now);\n        if (state != State.OPEN) {\n            return false;\n        } else if (isBlocked(record)) {\n            return false;\n<<<<<<< ours (branch 1)\n        } else if (retryWindowPassed || callbackWindowPassed) {\n=======\n        } else if ((!(state == State.BLOCKED && callbackDue != null)\n                && previousAttempt != null && previousAttempt.plusMinutes(retryDelay).isAfter(now))\n                || (callbackDue != null && callbackDue.isAfter(now) && !record.isPaused())) {\n>>>>>>> theirs (branch 2)\n            return false;\n        }\n        return true;\n    }\n}\n",
+        "exitCode": 1,
+        "conflicted": true,
+        "conflicts": 1,
+        "matchesExpected": false
+      },
+      "title": "Variant: the other side adds a term to two disjuncts - wider than the fold, left to a human",
+      "language": "csharp",
+      "liveFile": "examples/mcc0033/csharp/variants/two-disjuncts-refusal/example.cs",
+      "testFile": "test/mcc0033/csharp.test.js",
+      "testName": "REFACTORED_CONDITION_ADDITION two-disjuncts refusal variant: csharp",
+      "base": "class RetryGate {\n\n    bool retryDue(CallRecord record) {\n        DateTime previousAttempt = record.getPreviousAttempt();\n        DateTime callbackDue = record.getCallbackDue();\n        DateTime state = stateOf(record);\n        if (state != State.OPEN) {\n            return false;\n        } else if (isBlocked(record)) {\n            return false;\n        } else if ((previousAttempt != null && previousAttempt.plusMinutes(retryDelay).isAfter(now))\n                || (callbackDue != null && callbackDue.isAfter(now))) {\n            return false;\n        }\n        return true;\n    }\n}\n",
+      "ours": "class RetryGate {\n\n    bool retryDue(CallRecord record) {\n        DateTime previousAttempt = record.getPreviousAttempt();\n        DateTime callbackDue = record.getCallbackDue();\n        DateTime state = stateOf(record);\n        bool blockedAndCallback = state == State.BLOCKED && callbackDue != null;\n        bool retryWindowPassed = previousAttempt != null\n                && previousAttempt.plusMinutes(retryDelay).isAfter(now);\n        bool callbackWindowPassed = callbackDue != null && callbackDue.isAfter(now);\n        if (state != State.OPEN) {\n            return false;\n        } else if (isBlocked(record)) {\n            return false;\n        } else if (retryWindowPassed || callbackWindowPassed) {\n            return false;\n        }\n        return true;\n    }\n}\n",
+      "theirs": "class RetryGate {\n\n    bool retryDue(CallRecord record) {\n        DateTime previousAttempt = record.getPreviousAttempt();\n        DateTime callbackDue = record.getCallbackDue();\n        DateTime state = stateOf(record);\n        if (state != State.OPEN) {\n            return false;\n        } else if (isBlocked(record)) {\n            return false;\n        } else if ((!(state == State.BLOCKED && callbackDue != null)\n                && previousAttempt != null && previousAttempt.plusMinutes(retryDelay).isAfter(now))\n                || (callbackDue != null && callbackDue.isAfter(now) && !record.isPaused())) {\n            return false;\n        }\n        return true;\n    }\n}\n",
+      "result": {
+        "language": "csharp",
+        "kind": "MANUAL",
+        "strategy": "NO_COMPILER_FREE_RULE",
+        "text": null,
+        "edits": [],
+        "explanation": "Code outside imports and attached documentation differs across the three sides. No structural rule in this engine claimed that change. NO_COMPILER_FREE_RULE is scoped to this compiler-free engine: it does not mean no solver exists. The Java add-on module (merge-syntax/java) has compiler-backed type-aware resolvers for some conflicts (javac via OpenRewrite, with a classpath); it was not consulted here.",
+        "evidence": [
+          "core token streams differ"
+        ],
+        "diagnostics": []
+      }
+    },
+    {
+      "id": "refactored-condition-addition-c3",
+      "code": "mcc0033",
+      "variant": null,
+      "variantLabel": "fold by named clause",
+      "tags": [
+        "mct003"
+      ],
+      "family": "refactored-condition-addition",
+      "gitMerge": {
+        "text": "fn bool retryDue(CallRecord record) {\n    DateTime previousAttempt = record.getPreviousAttempt();\n    DateTime callbackDue = record.getCallbackDue();\n    DateTime state = stateOf(record);\n    bool blockedAndCallback = state == State.BLOCKED && callbackDue != null;\n    bool retryWindowPassed = previousAttempt != null\n            && previousAttempt.plusMinutes(retryDelay).isAfter(now);\n    bool callbackWindowPassed = callbackDue != null && callbackDue.isAfter(now);\n    if (state != State.OPEN) {\n        return false;\n    } else if (isBlocked(record)) {\n        return false;\n<<<<<<< ours (branch 1)\n    } else if (retryWindowPassed || callbackWindowPassed) {\n=======\n    } else if ((!(state == State.BLOCKED && callbackDue != null)\n            && previousAttempt != null && previousAttempt.plusMinutes(retryDelay).isAfter(now))\n            || (callbackDue != null && callbackDue.isAfter(now))) {\n>>>>>>> theirs (branch 2)\n        return false;\n    }\n    return true;\n}\n",
+        "exitCode": 1,
+        "conflicted": true,
+        "conflicts": 1,
+        "matchesExpected": false
+      },
+      "title": "Our side refactored the retry condition into named variables; theirs added a clause to it",
+      "language": "c3",
+      "liveFile": "examples/mcc0033/c3/example.c3",
+      "testFile": "test/mcc0033/c3.test.js",
+      "testName": "REFACTORED_CONDITION_ADDITION per language: c3",
+      "base": "fn bool retryDue(CallRecord record) {\n    DateTime previousAttempt = record.getPreviousAttempt();\n    DateTime callbackDue = record.getCallbackDue();\n    DateTime state = stateOf(record);\n    if (state != State.OPEN) {\n        return false;\n    } else if (isBlocked(record)) {\n        return false;\n    } else if ((previousAttempt != null && previousAttempt.plusMinutes(retryDelay).isAfter(now))\n            || (callbackDue != null && callbackDue.isAfter(now))) {\n        return false;\n    }\n    return true;\n}\n",
+      "ours": "fn bool retryDue(CallRecord record) {\n    DateTime previousAttempt = record.getPreviousAttempt();\n    DateTime callbackDue = record.getCallbackDue();\n    DateTime state = stateOf(record);\n    bool blockedAndCallback = state == State.BLOCKED && callbackDue != null;\n    bool retryWindowPassed = previousAttempt != null\n            && previousAttempt.plusMinutes(retryDelay).isAfter(now);\n    bool callbackWindowPassed = callbackDue != null && callbackDue.isAfter(now);\n    if (state != State.OPEN) {\n        return false;\n    } else if (isBlocked(record)) {\n        return false;\n    } else if (retryWindowPassed || callbackWindowPassed) {\n        return false;\n    }\n    return true;\n}\n",
+      "theirs": "fn bool retryDue(CallRecord record) {\n    DateTime previousAttempt = record.getPreviousAttempt();\n    DateTime callbackDue = record.getCallbackDue();\n    DateTime state = stateOf(record);\n    if (state != State.OPEN) {\n        return false;\n    } else if (isBlocked(record)) {\n        return false;\n    } else if ((!(state == State.BLOCKED && callbackDue != null)\n            && previousAttempt != null && previousAttempt.plusMinutes(retryDelay).isAfter(now))\n            || (callbackDue != null && callbackDue.isAfter(now))) {\n        return false;\n    }\n    return true;\n}\n",
+      "result": {
+        "language": "c3",
+        "kind": "MANUAL",
+        "strategy": "NO_COMPILER_FREE_RULE",
+        "text": null,
+        "edits": [],
+        "explanation": "Code outside imports and attached documentation differs across the three sides. No structural rule in this engine claimed that change. NO_COMPILER_FREE_RULE is scoped to this compiler-free engine: it does not mean no solver exists. The Java add-on module (merge-syntax/java) has compiler-backed type-aware resolvers for some conflicts (javac via OpenRewrite, with a classpath); it was not consulted here.",
+        "evidence": [
+          "core token streams differ"
+        ],
+        "diagnostics": []
+      }
+    },
+    {
+      "id": "refactored-condition-addition-raw-term-c3",
+      "code": "mcc0033",
+      "variant": "raw-term",
+      "variantLabel": "raw-term fold",
+      "tags": [
+        "mct003"
+      ],
+      "family": "refactored-condition-addition",
+      "gitMerge": {
+        "text": "fn bool retryDue(CallRecord record) {\n    DateTime previousAttempt = record.getPreviousAttempt();\n    DateTime callbackDue = record.getCallbackDue();\n    DateTime state = stateOf(record);\n    bool blockedAndCallback = state == State.BLOCKED && callbackDue != null;\n    bool retryWindowPassed = previousAttempt != null\n            && previousAttempt.plusMinutes(retryDelay).isAfter(now);\n    bool callbackWindowPassed = callbackDue != null && callbackDue.isAfter(now);\n    if (state != State.OPEN) {\n        return false;\n    } else if (isBlocked(record)) {\n        return false;\n<<<<<<< ours (branch 1)\n    } else if (retryWindowPassed || callbackWindowPassed) {\n=======\n    } else if ((previousAttempt != null && previousAttempt.plusMinutes(retryDelay).isAfter(now)\n            && record.getPriority() >= urgentThreshold)\n            || (callbackDue != null && callbackDue.isAfter(now))) {\n>>>>>>> theirs (branch 2)\n        return false;\n    }\n    return true;\n}\n",
+        "exitCode": 1,
+        "conflicted": true,
+        "conflicts": 1,
+        "matchesExpected": false
+      },
+      "title": "Variant: the added clause names atoms the refactor left unnamed, so the fold carries the term itself",
+      "language": "c3",
+      "liveFile": "examples/mcc0033/c3/variants/raw-term/example.c3",
+      "testFile": "test/mcc0033/c3.test.js",
+      "testName": "REFACTORED_CONDITION_ADDITION raw-term variant: c3",
+      "base": "fn bool retryDue(CallRecord record) {\n    DateTime previousAttempt = record.getPreviousAttempt();\n    DateTime callbackDue = record.getCallbackDue();\n    DateTime state = stateOf(record);\n    if (state != State.OPEN) {\n        return false;\n    } else if (isBlocked(record)) {\n        return false;\n    } else if ((previousAttempt != null && previousAttempt.plusMinutes(retryDelay).isAfter(now))\n            || (callbackDue != null && callbackDue.isAfter(now))) {\n        return false;\n    }\n    return true;\n}\n",
+      "ours": "fn bool retryDue(CallRecord record) {\n    DateTime previousAttempt = record.getPreviousAttempt();\n    DateTime callbackDue = record.getCallbackDue();\n    DateTime state = stateOf(record);\n    bool blockedAndCallback = state == State.BLOCKED && callbackDue != null;\n    bool retryWindowPassed = previousAttempt != null\n            && previousAttempt.plusMinutes(retryDelay).isAfter(now);\n    bool callbackWindowPassed = callbackDue != null && callbackDue.isAfter(now);\n    if (state != State.OPEN) {\n        return false;\n    } else if (isBlocked(record)) {\n        return false;\n    } else if (retryWindowPassed || callbackWindowPassed) {\n        return false;\n    }\n    return true;\n}\n",
+      "theirs": "fn bool retryDue(CallRecord record) {\n    DateTime previousAttempt = record.getPreviousAttempt();\n    DateTime callbackDue = record.getCallbackDue();\n    DateTime state = stateOf(record);\n    if (state != State.OPEN) {\n        return false;\n    } else if (isBlocked(record)) {\n        return false;\n    } else if ((previousAttempt != null && previousAttempt.plusMinutes(retryDelay).isAfter(now)\n            && record.getPriority() >= urgentThreshold)\n            || (callbackDue != null && callbackDue.isAfter(now))) {\n        return false;\n    }\n    return true;\n}\n",
+      "result": {
+        "language": "c3",
+        "kind": "MANUAL",
+        "strategy": "NO_COMPILER_FREE_RULE",
+        "text": null,
+        "edits": [],
+        "explanation": "Code outside imports and attached documentation differs across the three sides. No structural rule in this engine claimed that change. NO_COMPILER_FREE_RULE is scoped to this compiler-free engine: it does not mean no solver exists. The Java add-on module (merge-syntax/java) has compiler-backed type-aware resolvers for some conflicts (javac via OpenRewrite, with a classpath); it was not consulted here.",
+        "evidence": [
+          "core token streams differ"
+        ],
+        "diagnostics": []
+      }
+    },
+    {
+      "id": "refactored-condition-addition-two-disjuncts-refusal-c3",
+      "code": "mcc0033",
+      "variant": "two-disjuncts-refusal",
+      "variantLabel": "boundary: two disjuncts",
+      "tags": [
+        "mct003",
+        "mct010"
+      ],
+      "family": "refactored-condition-addition",
+      "gitMerge": {
+        "text": "fn bool retryDue(CallRecord record) {\n    DateTime previousAttempt = record.getPreviousAttempt();\n    DateTime callbackDue = record.getCallbackDue();\n    DateTime state = stateOf(record);\n    bool blockedAndCallback = state == State.BLOCKED && callbackDue != null;\n    bool retryWindowPassed = previousAttempt != null\n            && previousAttempt.plusMinutes(retryDelay).isAfter(now);\n    bool callbackWindowPassed = callbackDue != null && callbackDue.isAfter(now);\n    if (state != State.OPEN) {\n        return false;\n    } else if (isBlocked(record)) {\n        return false;\n<<<<<<< ours (branch 1)\n    } else if (retryWindowPassed || callbackWindowPassed) {\n=======\n    } else if ((!(state == State.BLOCKED && callbackDue != null)\n            && previousAttempt != null && previousAttempt.plusMinutes(retryDelay).isAfter(now))\n            || (callbackDue != null && callbackDue.isAfter(now) && !record.isPaused())) {\n>>>>>>> theirs (branch 2)\n        return false;\n    }\n    return true;\n}\n",
+        "exitCode": 1,
+        "conflicted": true,
+        "conflicts": 1,
+        "matchesExpected": false
+      },
+      "title": "Variant: the other side adds a term to two disjuncts - wider than the fold, left to a human",
+      "language": "c3",
+      "liveFile": "examples/mcc0033/c3/variants/two-disjuncts-refusal/example.c3",
+      "testFile": "test/mcc0033/c3.test.js",
+      "testName": "REFACTORED_CONDITION_ADDITION two-disjuncts refusal variant: c3",
+      "base": "fn bool retryDue(CallRecord record) {\n    DateTime previousAttempt = record.getPreviousAttempt();\n    DateTime callbackDue = record.getCallbackDue();\n    DateTime state = stateOf(record);\n    if (state != State.OPEN) {\n        return false;\n    } else if (isBlocked(record)) {\n        return false;\n    } else if ((previousAttempt != null && previousAttempt.plusMinutes(retryDelay).isAfter(now))\n            || (callbackDue != null && callbackDue.isAfter(now))) {\n        return false;\n    }\n    return true;\n}\n",
+      "ours": "fn bool retryDue(CallRecord record) {\n    DateTime previousAttempt = record.getPreviousAttempt();\n    DateTime callbackDue = record.getCallbackDue();\n    DateTime state = stateOf(record);\n    bool blockedAndCallback = state == State.BLOCKED && callbackDue != null;\n    bool retryWindowPassed = previousAttempt != null\n            && previousAttempt.plusMinutes(retryDelay).isAfter(now);\n    bool callbackWindowPassed = callbackDue != null && callbackDue.isAfter(now);\n    if (state != State.OPEN) {\n        return false;\n    } else if (isBlocked(record)) {\n        return false;\n    } else if (retryWindowPassed || callbackWindowPassed) {\n        return false;\n    }\n    return true;\n}\n",
+      "theirs": "fn bool retryDue(CallRecord record) {\n    DateTime previousAttempt = record.getPreviousAttempt();\n    DateTime callbackDue = record.getCallbackDue();\n    DateTime state = stateOf(record);\n    if (state != State.OPEN) {\n        return false;\n    } else if (isBlocked(record)) {\n        return false;\n    } else if ((!(state == State.BLOCKED && callbackDue != null)\n            && previousAttempt != null && previousAttempt.plusMinutes(retryDelay).isAfter(now))\n            || (callbackDue != null && callbackDue.isAfter(now) && !record.isPaused())) {\n        return false;\n    }\n    return true;\n}\n",
+      "result": {
+        "language": "c3",
+        "kind": "MANUAL",
+        "strategy": "NO_COMPILER_FREE_RULE",
+        "text": null,
+        "edits": [],
+        "explanation": "Code outside imports and attached documentation differs across the three sides. No structural rule in this engine claimed that change. NO_COMPILER_FREE_RULE is scoped to this compiler-free engine: it does not mean no solver exists. The Java add-on module (merge-syntax/java) has compiler-backed type-aware resolvers for some conflicts (javac via OpenRewrite, with a classpath); it was not consulted here.",
+        "evidence": [
+          "core token streams differ"
+        ],
+        "diagnostics": []
+      }
+    },
+    {
+      "id": "refactored-condition-addition-zig",
+      "code": "mcc0033",
+      "variant": null,
+      "variantLabel": "fold by named clause",
+      "tags": [
+        "mct003"
+      ],
+      "family": "refactored-condition-addition",
+      "gitMerge": {
+        "text": "pub fn retryDue(record: CallRecord) bool {\n    const previousAttempt = record.getPreviousAttempt();\n    const callbackDue = record.getCallbackDue();\n    const state = stateOf(record);\n    const blockedAndCallback = state == State.BLOCKED and callbackDue != null;\n    const retryWindowPassed = previousAttempt != null\n            and previousAttempt.plusMinutes(retryDelay).isAfter(now);\n    const callbackWindowPassed = callbackDue != null and callbackDue.isAfter(now);\n    if (state != State.OPEN) {\n        return false;\n    } else if (isBlocked(record)) {\n        return false;\n<<<<<<< ours (branch 1)\n    } else if (retryWindowPassed or callbackWindowPassed) {\n=======\n    } else if ((!(state == State.BLOCKED and callbackDue != null)\n            and previousAttempt != null and previousAttempt.plusMinutes(retryDelay).isAfter(now))\n            or (callbackDue != null and callbackDue.isAfter(now))) {\n>>>>>>> theirs (branch 2)\n        return false;\n    }\n    return true;\n}\n",
+        "exitCode": 1,
+        "conflicted": true,
+        "conflicts": 1,
+        "matchesExpected": false
+      },
+      "title": "Our side refactored the retry condition into named variables; theirs added a clause to it",
+      "language": "zig",
+      "liveFile": "examples/mcc0033/zig/example.zig",
+      "testFile": "test/mcc0033/zig.test.js",
+      "testName": "REFACTORED_CONDITION_ADDITION per language: zig",
+      "base": "pub fn retryDue(record: CallRecord) bool {\n    const previousAttempt = record.getPreviousAttempt();\n    const callbackDue = record.getCallbackDue();\n    const state = stateOf(record);\n    if (state != State.OPEN) {\n        return false;\n    } else if (isBlocked(record)) {\n        return false;\n    } else if ((previousAttempt != null and previousAttempt.plusMinutes(retryDelay).isAfter(now))\n            or (callbackDue != null and callbackDue.isAfter(now))) {\n        return false;\n    }\n    return true;\n}\n",
+      "ours": "pub fn retryDue(record: CallRecord) bool {\n    const previousAttempt = record.getPreviousAttempt();\n    const callbackDue = record.getCallbackDue();\n    const state = stateOf(record);\n    const blockedAndCallback = state == State.BLOCKED and callbackDue != null;\n    const retryWindowPassed = previousAttempt != null\n            and previousAttempt.plusMinutes(retryDelay).isAfter(now);\n    const callbackWindowPassed = callbackDue != null and callbackDue.isAfter(now);\n    if (state != State.OPEN) {\n        return false;\n    } else if (isBlocked(record)) {\n        return false;\n    } else if (retryWindowPassed or callbackWindowPassed) {\n        return false;\n    }\n    return true;\n}\n",
+      "theirs": "pub fn retryDue(record: CallRecord) bool {\n    const previousAttempt = record.getPreviousAttempt();\n    const callbackDue = record.getCallbackDue();\n    const state = stateOf(record);\n    if (state != State.OPEN) {\n        return false;\n    } else if (isBlocked(record)) {\n        return false;\n    } else if ((!(state == State.BLOCKED and callbackDue != null)\n            and previousAttempt != null and previousAttempt.plusMinutes(retryDelay).isAfter(now))\n            or (callbackDue != null and callbackDue.isAfter(now))) {\n        return false;\n    }\n    return true;\n}\n",
+      "result": {
+        "language": "zig",
+        "kind": "MANUAL",
+        "strategy": "NO_COMPILER_FREE_RULE",
+        "text": null,
+        "edits": [],
+        "explanation": "Code outside imports and attached documentation differs across the three sides. No structural rule in this engine claimed that change. NO_COMPILER_FREE_RULE is scoped to this compiler-free engine: it does not mean no solver exists. The Java add-on module (merge-syntax/java) has compiler-backed type-aware resolvers for some conflicts (javac via OpenRewrite, with a classpath); it was not consulted here.",
+        "evidence": [
+          "core token streams differ"
+        ],
+        "diagnostics": []
+      }
+    },
+    {
+      "id": "refactored-condition-addition-raw-term-zig",
+      "code": "mcc0033",
+      "variant": "raw-term",
+      "variantLabel": "raw-term fold",
+      "tags": [
+        "mct003"
+      ],
+      "family": "refactored-condition-addition",
+      "gitMerge": {
+        "text": "pub fn retryDue(record: CallRecord) bool {\n    const previousAttempt = record.getPreviousAttempt();\n    const callbackDue = record.getCallbackDue();\n    const state = stateOf(record);\n    const blockedAndCallback = state == State.BLOCKED and callbackDue != null;\n    const retryWindowPassed = previousAttempt != null\n            and previousAttempt.plusMinutes(retryDelay).isAfter(now);\n    const callbackWindowPassed = callbackDue != null and callbackDue.isAfter(now);\n    if (state != State.OPEN) {\n        return false;\n    } else if (isBlocked(record)) {\n        return false;\n<<<<<<< ours (branch 1)\n    } else if (retryWindowPassed or callbackWindowPassed) {\n=======\n    } else if ((previousAttempt != null and previousAttempt.plusMinutes(retryDelay).isAfter(now)\n            and record.getPriority() >= urgentThreshold)\n            or (callbackDue != null and callbackDue.isAfter(now))) {\n>>>>>>> theirs (branch 2)\n        return false;\n    }\n    return true;\n}\n",
+        "exitCode": 1,
+        "conflicted": true,
+        "conflicts": 1,
+        "matchesExpected": false
+      },
+      "title": "Variant: the added clause names atoms the refactor left unnamed, so the fold carries the term itself",
+      "language": "zig",
+      "liveFile": "examples/mcc0033/zig/variants/raw-term/example.zig",
+      "testFile": "test/mcc0033/zig.test.js",
+      "testName": "REFACTORED_CONDITION_ADDITION raw-term variant: zig",
+      "base": "pub fn retryDue(record: CallRecord) bool {\n    const previousAttempt = record.getPreviousAttempt();\n    const callbackDue = record.getCallbackDue();\n    const state = stateOf(record);\n    if (state != State.OPEN) {\n        return false;\n    } else if (isBlocked(record)) {\n        return false;\n    } else if ((previousAttempt != null and previousAttempt.plusMinutes(retryDelay).isAfter(now))\n            or (callbackDue != null and callbackDue.isAfter(now))) {\n        return false;\n    }\n    return true;\n}\n",
+      "ours": "pub fn retryDue(record: CallRecord) bool {\n    const previousAttempt = record.getPreviousAttempt();\n    const callbackDue = record.getCallbackDue();\n    const state = stateOf(record);\n    const blockedAndCallback = state == State.BLOCKED and callbackDue != null;\n    const retryWindowPassed = previousAttempt != null\n            and previousAttempt.plusMinutes(retryDelay).isAfter(now);\n    const callbackWindowPassed = callbackDue != null and callbackDue.isAfter(now);\n    if (state != State.OPEN) {\n        return false;\n    } else if (isBlocked(record)) {\n        return false;\n    } else if (retryWindowPassed or callbackWindowPassed) {\n        return false;\n    }\n    return true;\n}\n",
+      "theirs": "pub fn retryDue(record: CallRecord) bool {\n    const previousAttempt = record.getPreviousAttempt();\n    const callbackDue = record.getCallbackDue();\n    const state = stateOf(record);\n    if (state != State.OPEN) {\n        return false;\n    } else if (isBlocked(record)) {\n        return false;\n    } else if ((previousAttempt != null and previousAttempt.plusMinutes(retryDelay).isAfter(now)\n            and record.getPriority() >= urgentThreshold)\n            or (callbackDue != null and callbackDue.isAfter(now))) {\n        return false;\n    }\n    return true;\n}\n",
+      "result": {
+        "language": "zig",
+        "kind": "MANUAL",
+        "strategy": "NO_COMPILER_FREE_RULE",
+        "text": null,
+        "edits": [],
+        "explanation": "Code outside imports and attached documentation differs across the three sides. No structural rule in this engine claimed that change. NO_COMPILER_FREE_RULE is scoped to this compiler-free engine: it does not mean no solver exists. The Java add-on module (merge-syntax/java) has compiler-backed type-aware resolvers for some conflicts (javac via OpenRewrite, with a classpath); it was not consulted here.",
+        "evidence": [
+          "core token streams differ"
+        ],
+        "diagnostics": []
+      }
+    },
+    {
+      "id": "refactored-condition-addition-two-disjuncts-refusal-zig",
+      "code": "mcc0033",
+      "variant": "two-disjuncts-refusal",
+      "variantLabel": "boundary: two disjuncts",
+      "tags": [
+        "mct003",
+        "mct010"
+      ],
+      "family": "refactored-condition-addition",
+      "gitMerge": {
+        "text": "pub fn retryDue(record: CallRecord) bool {\n    const previousAttempt = record.getPreviousAttempt();\n    const callbackDue = record.getCallbackDue();\n    const state = stateOf(record);\n    const blockedAndCallback = state == State.BLOCKED and callbackDue != null;\n    const retryWindowPassed = previousAttempt != null\n            and previousAttempt.plusMinutes(retryDelay).isAfter(now);\n    const callbackWindowPassed = callbackDue != null and callbackDue.isAfter(now);\n    if (state != State.OPEN) {\n        return false;\n    } else if (isBlocked(record)) {\n        return false;\n<<<<<<< ours (branch 1)\n    } else if (retryWindowPassed or callbackWindowPassed) {\n=======\n    } else if ((!(state == State.BLOCKED and callbackDue != null)\n            and previousAttempt != null and previousAttempt.plusMinutes(retryDelay).isAfter(now))\n            or (callbackDue != null and callbackDue.isAfter(now) and !record.isPaused())) {\n>>>>>>> theirs (branch 2)\n        return false;\n    }\n    return true;\n}\n",
+        "exitCode": 1,
+        "conflicted": true,
+        "conflicts": 1,
+        "matchesExpected": false
+      },
+      "title": "Variant: the other side adds a term to two disjuncts - wider than the fold, left to a human",
+      "language": "zig",
+      "liveFile": "examples/mcc0033/zig/variants/two-disjuncts-refusal/example.zig",
+      "testFile": "test/mcc0033/zig.test.js",
+      "testName": "REFACTORED_CONDITION_ADDITION two-disjuncts refusal variant: zig",
+      "base": "pub fn retryDue(record: CallRecord) bool {\n    const previousAttempt = record.getPreviousAttempt();\n    const callbackDue = record.getCallbackDue();\n    const state = stateOf(record);\n    if (state != State.OPEN) {\n        return false;\n    } else if (isBlocked(record)) {\n        return false;\n    } else if ((previousAttempt != null and previousAttempt.plusMinutes(retryDelay).isAfter(now))\n            or (callbackDue != null and callbackDue.isAfter(now))) {\n        return false;\n    }\n    return true;\n}\n",
+      "ours": "pub fn retryDue(record: CallRecord) bool {\n    const previousAttempt = record.getPreviousAttempt();\n    const callbackDue = record.getCallbackDue();\n    const state = stateOf(record);\n    const blockedAndCallback = state == State.BLOCKED and callbackDue != null;\n    const retryWindowPassed = previousAttempt != null\n            and previousAttempt.plusMinutes(retryDelay).isAfter(now);\n    const callbackWindowPassed = callbackDue != null and callbackDue.isAfter(now);\n    if (state != State.OPEN) {\n        return false;\n    } else if (isBlocked(record)) {\n        return false;\n    } else if (retryWindowPassed or callbackWindowPassed) {\n        return false;\n    }\n    return true;\n}\n",
+      "theirs": "pub fn retryDue(record: CallRecord) bool {\n    const previousAttempt = record.getPreviousAttempt();\n    const callbackDue = record.getCallbackDue();\n    const state = stateOf(record);\n    if (state != State.OPEN) {\n        return false;\n    } else if (isBlocked(record)) {\n        return false;\n    } else if ((!(state == State.BLOCKED and callbackDue != null)\n            and previousAttempt != null and previousAttempt.plusMinutes(retryDelay).isAfter(now))\n            or (callbackDue != null and callbackDue.isAfter(now) and !record.isPaused())) {\n        return false;\n    }\n    return true;\n}\n",
+      "result": {
+        "language": "zig",
+        "kind": "MANUAL",
+        "strategy": "NO_COMPILER_FREE_RULE",
+        "text": null,
+        "edits": [],
+        "explanation": "Code outside imports and attached documentation differs across the three sides. No structural rule in this engine claimed that change. NO_COMPILER_FREE_RULE is scoped to this compiler-free engine: it does not mean no solver exists. The Java add-on module (merge-syntax/java) has compiler-backed type-aware resolvers for some conflicts (javac via OpenRewrite, with a classpath); it was not consulted here.",
+        "evidence": [
+          "core token streams differ"
+        ],
+        "diagnostics": []
+      }
+    },
+    {
+      "id": "refactored-condition-addition-jsharp",
+      "code": "mcc0033",
+      "variant": null,
+      "variantLabel": "fold by named clause",
+      "tags": [
+        "mct003"
+      ],
+      "family": "refactored-condition-addition",
+      "gitMerge": {
+        "text": "class RetryGate {\n\n    boolean retryDue(CallRecord record) {\n        DateTime previousAttempt = record.getPreviousAttempt();\n        DateTime callbackDue = record.getCallbackDue();\n        DateTime state = stateOf(record);\n        boolean blockedAndCallback = state == State.BLOCKED && callbackDue != null;\n        boolean retryWindowPassed = previousAttempt != null\n                && previousAttempt.plusMinutes(retryDelay).isAfter(now);\n        boolean callbackWindowPassed = callbackDue != null && callbackDue.isAfter(now);\n        if (state != State.OPEN) {\n            return false;\n        } else if (isBlocked(record)) {\n            return false;\n<<<<<<< ours (branch 1)\n        } else if (retryWindowPassed || callbackWindowPassed) {\n=======\n        } else if ((!(state == State.BLOCKED && callbackDue != null)\n                && previousAttempt != null && previousAttempt.plusMinutes(retryDelay).isAfter(now))\n                || (callbackDue != null && callbackDue.isAfter(now))) {\n>>>>>>> theirs (branch 2)\n            return false;\n        }\n        return true;\n    }\n}\n",
+        "exitCode": 1,
+        "conflicted": true,
+        "conflicts": 1,
+        "matchesExpected": false
+      },
+      "title": "Our side refactored the retry condition into named variables; theirs added a clause to it",
+      "language": "jsharp",
+      "liveFile": "examples/mcc0033/jsharp/example.jsl",
+      "testFile": "test/mcc0033/jsharp.test.js",
+      "testName": "REFACTORED_CONDITION_ADDITION per language: jsharp",
+      "base": "class RetryGate {\n\n    boolean retryDue(CallRecord record) {\n        DateTime previousAttempt = record.getPreviousAttempt();\n        DateTime callbackDue = record.getCallbackDue();\n        DateTime state = stateOf(record);\n        if (state != State.OPEN) {\n            return false;\n        } else if (isBlocked(record)) {\n            return false;\n        } else if ((previousAttempt != null && previousAttempt.plusMinutes(retryDelay).isAfter(now))\n                || (callbackDue != null && callbackDue.isAfter(now))) {\n            return false;\n        }\n        return true;\n    }\n}\n",
+      "ours": "class RetryGate {\n\n    boolean retryDue(CallRecord record) {\n        DateTime previousAttempt = record.getPreviousAttempt();\n        DateTime callbackDue = record.getCallbackDue();\n        DateTime state = stateOf(record);\n        boolean blockedAndCallback = state == State.BLOCKED && callbackDue != null;\n        boolean retryWindowPassed = previousAttempt != null\n                && previousAttempt.plusMinutes(retryDelay).isAfter(now);\n        boolean callbackWindowPassed = callbackDue != null && callbackDue.isAfter(now);\n        if (state != State.OPEN) {\n            return false;\n        } else if (isBlocked(record)) {\n            return false;\n        } else if (retryWindowPassed || callbackWindowPassed) {\n            return false;\n        }\n        return true;\n    }\n}\n",
+      "theirs": "class RetryGate {\n\n    boolean retryDue(CallRecord record) {\n        DateTime previousAttempt = record.getPreviousAttempt();\n        DateTime callbackDue = record.getCallbackDue();\n        DateTime state = stateOf(record);\n        if (state != State.OPEN) {\n            return false;\n        } else if (isBlocked(record)) {\n            return false;\n        } else if ((!(state == State.BLOCKED && callbackDue != null)\n                && previousAttempt != null && previousAttempt.plusMinutes(retryDelay).isAfter(now))\n                || (callbackDue != null && callbackDue.isAfter(now))) {\n            return false;\n        }\n        return true;\n    }\n}\n",
+      "result": {
+        "language": "jsharp",
+        "kind": "SUGGESTION",
+        "strategy": "REFACTORED_CONDITION_ADDITION",
+        "explanation": "Branch 1 refactored the condition into named variables; branch 2 added one conjunct to the same condition as the base carried it. Folded the added term into the declaration branch 1 named the atoms after, as `!blockedAndCallback`; branch 1's if lines stay as branch 1 wrote them.",
+        "evidence": [
+          "the other side's change is confined to one condition: (previousAttempt != null && previousAttempt.plusMinutes(retr...",
+          "the added conjunct is !(state == State.BLOCKED && callbackDue != null)",
+          "branch 1 names the disjunct's atoms as retryWindowPassed"
+        ],
+        "text": "class RetryGate {\n\n    boolean retryDue(CallRecord record) {\n        DateTime previousAttempt = record.getPreviousAttempt();\n        DateTime callbackDue = record.getCallbackDue();\n        DateTime state = stateOf(record);\n        boolean blockedAndCallback = state == State.BLOCKED && callbackDue != null;\n        boolean retryWindowPassed = previousAttempt != null\n                && previousAttempt.plusMinutes(retryDelay).isAfter(now) && !blockedAndCallback;\n        boolean callbackWindowPassed = callbackDue != null && callbackDue.isAfter(now);\n        if (state != State.OPEN) {\n            return false;\n        } else if (isBlocked(record)) {\n            return false;\n        } else if (retryWindowPassed || callbackWindowPassed) {\n            return false;\n        }\n        return true;\n    }\n}\n",
+        "edits": [
+          {
+            "startIndex": 438,
+            "endIndex": 438,
+            "newText": " && !blockedAndCallback"
+          }
+        ],
+        "diagnostics": []
+      }
+    },
+    {
+      "id": "refactored-condition-addition-raw-term-jsharp",
+      "code": "mcc0033",
+      "variant": "raw-term",
+      "variantLabel": "raw-term fold",
+      "tags": [
+        "mct003"
+      ],
+      "family": "refactored-condition-addition",
+      "gitMerge": {
+        "text": "class RetryGate {\n\n    boolean retryDue(CallRecord record) {\n        DateTime previousAttempt = record.getPreviousAttempt();\n        DateTime callbackDue = record.getCallbackDue();\n        DateTime state = stateOf(record);\n        boolean blockedAndCallback = state == State.BLOCKED && callbackDue != null;\n        boolean retryWindowPassed = previousAttempt != null\n                && previousAttempt.plusMinutes(retryDelay).isAfter(now);\n        boolean callbackWindowPassed = callbackDue != null && callbackDue.isAfter(now);\n        if (state != State.OPEN) {\n            return false;\n        } else if (isBlocked(record)) {\n            return false;\n<<<<<<< ours (branch 1)\n        } else if (retryWindowPassed || callbackWindowPassed) {\n=======\n        } else if ((previousAttempt != null && previousAttempt.plusMinutes(retryDelay).isAfter(now)\n                && record.getPriority() >= urgentThreshold)\n                || (callbackDue != null && callbackDue.isAfter(now))) {\n>>>>>>> theirs (branch 2)\n            return false;\n        }\n        return true;\n    }\n}\n",
+        "exitCode": 1,
+        "conflicted": true,
+        "conflicts": 1,
+        "matchesExpected": false
+      },
+      "title": "Variant: the added clause names atoms the refactor left unnamed, so the fold carries the term itself",
+      "language": "jsharp",
+      "liveFile": "examples/mcc0033/jsharp/variants/raw-term/example.jsl",
+      "testFile": "test/mcc0033/jsharp.test.js",
+      "testName": "REFACTORED_CONDITION_ADDITION raw-term variant: jsharp",
+      "base": "class RetryGate {\n\n    boolean retryDue(CallRecord record) {\n        DateTime previousAttempt = record.getPreviousAttempt();\n        DateTime callbackDue = record.getCallbackDue();\n        DateTime state = stateOf(record);\n        if (state != State.OPEN) {\n            return false;\n        } else if (isBlocked(record)) {\n            return false;\n        } else if ((previousAttempt != null && previousAttempt.plusMinutes(retryDelay).isAfter(now))\n                || (callbackDue != null && callbackDue.isAfter(now))) {\n            return false;\n        }\n        return true;\n    }\n}\n",
+      "ours": "class RetryGate {\n\n    boolean retryDue(CallRecord record) {\n        DateTime previousAttempt = record.getPreviousAttempt();\n        DateTime callbackDue = record.getCallbackDue();\n        DateTime state = stateOf(record);\n        boolean blockedAndCallback = state == State.BLOCKED && callbackDue != null;\n        boolean retryWindowPassed = previousAttempt != null\n                && previousAttempt.plusMinutes(retryDelay).isAfter(now);\n        boolean callbackWindowPassed = callbackDue != null && callbackDue.isAfter(now);\n        if (state != State.OPEN) {\n            return false;\n        } else if (isBlocked(record)) {\n            return false;\n        } else if (retryWindowPassed || callbackWindowPassed) {\n            return false;\n        }\n        return true;\n    }\n}\n",
+      "theirs": "class RetryGate {\n\n    boolean retryDue(CallRecord record) {\n        DateTime previousAttempt = record.getPreviousAttempt();\n        DateTime callbackDue = record.getCallbackDue();\n        DateTime state = stateOf(record);\n        if (state != State.OPEN) {\n            return false;\n        } else if (isBlocked(record)) {\n            return false;\n        } else if ((previousAttempt != null && previousAttempt.plusMinutes(retryDelay).isAfter(now)\n                && record.getPriority() >= urgentThreshold)\n                || (callbackDue != null && callbackDue.isAfter(now))) {\n            return false;\n        }\n        return true;\n    }\n}\n",
+      "result": {
+        "language": "jsharp",
+        "kind": "SUGGESTION",
+        "strategy": "REFACTORED_CONDITION_ADDITION",
+        "explanation": "Branch 1 refactored the condition into named variables; branch 2 added one conjunct to the same condition as the base carried it. Folded the added term into the declaration branch 1 named the atoms after, as `record.getPriority() >= urgentThreshold`; branch 1's if lines stay as branch 1 wrote them.",
+        "evidence": [
+          "the other side's change is confined to one condition: (previousAttempt != null && previousAttempt.plusMinutes(retr...",
+          "the added conjunct is record.getPriority() >= urgentThreshold",
+          "branch 1 names the disjunct's atoms as retryWindowPassed"
+        ],
+        "text": "class RetryGate {\n\n    boolean retryDue(CallRecord record) {\n        DateTime previousAttempt = record.getPreviousAttempt();\n        DateTime callbackDue = record.getCallbackDue();\n        DateTime state = stateOf(record);\n        boolean blockedAndCallback = state == State.BLOCKED && callbackDue != null;\n        boolean retryWindowPassed = previousAttempt != null\n                && previousAttempt.plusMinutes(retryDelay).isAfter(now) && record.getPriority() >= urgentThreshold;\n        boolean callbackWindowPassed = callbackDue != null && callbackDue.isAfter(now);\n        if (state != State.OPEN) {\n            return false;\n        } else if (isBlocked(record)) {\n            return false;\n        } else if (retryWindowPassed || callbackWindowPassed) {\n            return false;\n        }\n        return true;\n    }\n}\n",
+        "edits": [
+          {
+            "startIndex": 438,
+            "endIndex": 438,
+            "newText": " && record.getPriority() >= urgentThreshold"
+          }
+        ],
+        "diagnostics": []
+      }
+    },
+    {
+      "id": "refactored-condition-addition-two-disjuncts-refusal-jsharp",
+      "code": "mcc0033",
+      "variant": "two-disjuncts-refusal",
+      "variantLabel": "boundary: two disjuncts",
+      "tags": [
+        "mct003",
+        "mct010"
+      ],
+      "family": "refactored-condition-addition",
+      "gitMerge": {
+        "text": "class RetryGate {\n\n    boolean retryDue(CallRecord record) {\n        DateTime previousAttempt = record.getPreviousAttempt();\n        DateTime callbackDue = record.getCallbackDue();\n        DateTime state = stateOf(record);\n        boolean blockedAndCallback = state == State.BLOCKED && callbackDue != null;\n        boolean retryWindowPassed = previousAttempt != null\n                && previousAttempt.plusMinutes(retryDelay).isAfter(now);\n        boolean callbackWindowPassed = callbackDue != null && callbackDue.isAfter(now);\n        if (state != State.OPEN) {\n            return false;\n        } else if (isBlocked(record)) {\n            return false;\n<<<<<<< ours (branch 1)\n        } else if (retryWindowPassed || callbackWindowPassed) {\n=======\n        } else if ((!(state == State.BLOCKED && callbackDue != null)\n                && previousAttempt != null && previousAttempt.plusMinutes(retryDelay).isAfter(now))\n                || (callbackDue != null && callbackDue.isAfter(now) && !record.isPaused())) {\n>>>>>>> theirs (branch 2)\n            return false;\n        }\n        return true;\n    }\n}\n",
+        "exitCode": 1,
+        "conflicted": true,
+        "conflicts": 1,
+        "matchesExpected": false
+      },
+      "title": "Variant: the other side adds a term to two disjuncts - wider than the fold, left to a human",
+      "language": "jsharp",
+      "liveFile": "examples/mcc0033/jsharp/variants/two-disjuncts-refusal/example.jsl",
+      "testFile": "test/mcc0033/jsharp.test.js",
+      "testName": "REFACTORED_CONDITION_ADDITION two-disjuncts refusal variant: jsharp",
+      "base": "class RetryGate {\n\n    boolean retryDue(CallRecord record) {\n        DateTime previousAttempt = record.getPreviousAttempt();\n        DateTime callbackDue = record.getCallbackDue();\n        DateTime state = stateOf(record);\n        if (state != State.OPEN) {\n            return false;\n        } else if (isBlocked(record)) {\n            return false;\n        } else if ((previousAttempt != null && previousAttempt.plusMinutes(retryDelay).isAfter(now))\n                || (callbackDue != null && callbackDue.isAfter(now))) {\n            return false;\n        }\n        return true;\n    }\n}\n",
+      "ours": "class RetryGate {\n\n    boolean retryDue(CallRecord record) {\n        DateTime previousAttempt = record.getPreviousAttempt();\n        DateTime callbackDue = record.getCallbackDue();\n        DateTime state = stateOf(record);\n        boolean blockedAndCallback = state == State.BLOCKED && callbackDue != null;\n        boolean retryWindowPassed = previousAttempt != null\n                && previousAttempt.plusMinutes(retryDelay).isAfter(now);\n        boolean callbackWindowPassed = callbackDue != null && callbackDue.isAfter(now);\n        if (state != State.OPEN) {\n            return false;\n        } else if (isBlocked(record)) {\n            return false;\n        } else if (retryWindowPassed || callbackWindowPassed) {\n            return false;\n        }\n        return true;\n    }\n}\n",
+      "theirs": "class RetryGate {\n\n    boolean retryDue(CallRecord record) {\n        DateTime previousAttempt = record.getPreviousAttempt();\n        DateTime callbackDue = record.getCallbackDue();\n        DateTime state = stateOf(record);\n        if (state != State.OPEN) {\n            return false;\n        } else if (isBlocked(record)) {\n            return false;\n        } else if ((!(state == State.BLOCKED && callbackDue != null)\n                && previousAttempt != null && previousAttempt.plusMinutes(retryDelay).isAfter(now))\n                || (callbackDue != null && callbackDue.isAfter(now) && !record.isPaused())) {\n            return false;\n        }\n        return true;\n    }\n}\n",
+      "result": {
+        "language": "jsharp",
+        "kind": "MANUAL",
+        "strategy": "NO_COMPILER_FREE_RULE",
+        "text": null,
+        "edits": [],
+        "explanation": "Code outside imports and attached documentation differs across the three sides. No structural rule in this engine claimed that change. NO_COMPILER_FREE_RULE is scoped to this compiler-free engine: it does not mean no solver exists. The Java add-on module (merge-syntax/java) has compiler-backed type-aware resolvers for some conflicts (javac via OpenRewrite, with a classpath); it was not consulted here.",
+        "evidence": [
+          "core token streams differ"
+        ],
         "diagnostics": []
       }
     }

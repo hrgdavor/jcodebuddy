@@ -21,11 +21,16 @@ import {
 const files = [{ filePath: 'src/W.java' }, { filePath: 'src/Other.java' }]
 
 test('the views and the layouts are the ones the nav and the selector offer', () => {
-  assert.deepEqual(VIEWS, ['init', 'summary', 'detail'])
+  assert.deepEqual(VIEWS, ['init', 'summary', 'moves', 'detail'])
   // The fourth layout is `diff`: not an arrangement of the panes but their replacement — the
   // card's body becomes the file's changes strip. The user's hor/ver words map onto columns/rows.
   assert.deepEqual(LAYOUTS, ['columns', 'rows', 'grid', 'diff'])
   assert.equal(DEFAULT_LAYOUT, 'columns', 'the three panes start side by side')
+})
+
+test('the moves view is a known view, so the route can name it', () => {
+  assert.equal(normalizeView('moves'), 'moves')
+  assert.equal(normalizeView('MOVES'), 'moves')
 })
 
 test('normalize accepts exactly the known values', () => {

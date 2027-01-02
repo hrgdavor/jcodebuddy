@@ -27,6 +27,9 @@
  *
  * Options:
  *   --report <json>    the merge report to render (default: serve.js's own default)
+ *   --repo <dir>       the repository the served endpoints resolve against (the merge-prep
+ *                      button's preparation and the apply endpoint's fallback root); forwarded
+ *                      to serve.js so the launcher names it once for the whole loop
  *   --scenario <mcc>   build a report from ONE catalog scenario (mccNNNN, every language variant)
  *                      and render that, so the UI under edit shows that scenario's data; the
  *                      deep links below let the preview open one variant directly. Mutually
@@ -231,6 +234,11 @@ console.log(`[edit-review] serving ${reviewRoot} on ${port} (dev build, watch re
 const serveArgs = [join(reviewRoot, 'src_build', 'serve.js'), '--watch', '--dev', '--port', String(port)]
 if (report) serveArgs.push('--report', resolve(report))
 else if (scenarioReportFile) serveArgs.push('--report', scenarioReportFile)
+// The repository the served endpoints resolve against, forwarded so the merge-prep button and the
+// apply fallback have a root without the page having to know one (the report's paths are
+// repository-relative and the page's own build root is not the repository under review).
+const repo = valueOf('--repo')
+if (repo) serveArgs.push('--repo', resolve(repo))
 const serve = spawn(process.execPath, serveArgs, { cwd: reviewRoot, stdio: 'inherit' })
 children.push(serve)
 if (!(await waitFor(`http://127.0.0.1:${port}/`, () => serve.exitCode === null))) {

@@ -292,6 +292,50 @@ export function ParamAddPanel({ conflict }) {
 }
 
 /**
+ * The "what moved" panel beside one conflict's answer: the block-level facts of the move, in the
+ * order the reviewer needs them - what moved and where to (scope), how much of it preparation
+ * placed, the patch to apply at the destination when there is one, and the one trap: whatever the
+ * other side changed inside this block that preparation left behind, which accepting alone would
+ * lose. The resolver's explanation says the same thing in one sentence; this panel is where the
+ * numbers and the patch live.
+ *
+ * <p>The report carries the facts ({@code conflict.moveBlockSummary} beside
+ * {@code conflict.movePreparation}, written by MergeReportWriter when the kickoff stamped a
+ * preparation); nothing here recomputes them, the same reader-of-facts posture DEC-027 gives the
+ * rest of the page. A conflict no preparation explains has neither key and shows no panel.</p>
+ */
+export function MovePrepPanel({ conflict }) {
+  const prep = conflict?.movePreparation
+  const summary = conflict?.moveBlockSummary
+  // Same empty-child-list rule as ParamAddPanel: a function component answering null stringifies
+  // as "[object Object]" text, so "no panel" is an empty list, never null.
+  if (!prep && !summary) return []
+  const from = summary?.from ?? prep?.from
+  const to = summary?.to ?? prep?.to
+  const changed = (summary?.unprepared ?? []).filter((entry) => entry.theirChangeRanges > 0)
+  return (
+    <div class="prepmove">
+      <div class="cardmeta">
+        what moved
+        {summary ? ` · ${summary.declared} member(s)` : prep?.name ? ` · ${prep.name}` : ''}
+        {` · ${from} → ${to}`}
+      </div>
+      <div class="note" x-if={summary}>
+        {summary.prepared} of {summary.declared} prepared
+        {summary.withPatch
+          ? ` · ${summary.withPatch} carry a patch to apply at the destination (below)`
+          : ' · none of the prepared carry a patch'}
+      </div>
+      <div class="note blocked" x-if={changed.length}>
+        the other side changed {changed.map((entry) => entry.name).join(', ')} inside this block and
+        preparation left it behind - apply it at {to} by hand after accepting, or refuse
+      </div>
+      <pre class="prepmovepatch" x-if={prep?.patch}>{prep.patch}</pre>
+    </div>
+  )
+}
+
+/**
  * What became of a conflict in the resolution pass, in the page's words (U4, plan step 4.20).
  *
  * <p>The state was in the report and never on the page: a conflict another claim settled reads

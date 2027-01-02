@@ -225,17 +225,59 @@ test('runMergePrep POSTs the refs and shows the wrapper\'s own output', async ()
 })
 
 test('a refused preparation is reported with the server\'s words, not swallowed', async () => {
+  // The wrapper's state gate is the commonest refusal: the undo is the reviewer's step, and a
+  // merge still in progress (or a dirty tree) is the reviewer's to fix, in the wrapper's words.
+  const result = await runMergePrep({ theirs: 'DEV' }, {
+    location: HTTP_URL,
+    fetchImpl: async () => ({
+      ok: false,
+      status: 400,
+      text: async () => JSON.stringify({
+        ok: false,
+        detail: 'a merge is in progress: undo it first (git merge --abort), then run this again',
+      }),
+    }),
+  })
+
+  assert.equal(result.ok, false)
+  assert.match(result.detail, /a merge is in progress/)
+})
+
+test('the server\'s needTheirs marker rides through so the page can ask for the ref', async () => {
+  // After the human's undo nothing in the repository discovers the ref being merged in, so the
+  // server answers with a question instead of a refusal - and the marker must survive the trip,
+  // or the page shows a refusal the reviewer cannot act on.
   const result = await runMergePrep({ theirs: '' }, {
     location: HTTP_URL,
     fetchImpl: async () => ({
       ok: false,
       status: 400,
-      text: async () => JSON.stringify({ ok: false, detail: 'no merge in progress and no theirs ref' }),
+      text: async () => JSON.stringify({
+        ok: false,
+        needTheirs: true,
+        detail: 'the ref being merged in is not known: nothing in the repository discovers it '
+          + 'after an undo, so it has to be named',
+      }),
     }),
   })
 
   assert.equal(result.ok, false)
-  assert.match(result.detail, /no merge in progress/)
+  assert.equal(result.needTheirs, true)
+  assert.match(result.detail, /has to be named/)
+})
+
+test('a successful preparation carries no needTheirs marker', async () => {
+  const result = await runMergePrep({ theirs: 'DEV' }, {
+    location: HTTP_URL,
+    fetchImpl: async () => ({
+      ok: true,
+      status: 200,
+      text: async () => JSON.stringify({ ok: true, detail: 'prepared 1 move(s)' }),
+    }),
+  })
+
+  assert.equal(result.ok, true)
+  assert.equal(result.needTheirs, false, 'the marker is a question, never a success side effect')
 })
 
 test('a file:// page names the command instead of pretending to run it', async () => {

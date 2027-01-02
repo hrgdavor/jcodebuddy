@@ -53,7 +53,7 @@
     {
       "id": "review-user",
       "label": "User mode · launcher",
-      "description": "The served page's init view: the empty Launcher waiting for a folder. The URL prefill (?folder=…, ?classpathFile=…) points it at a repository mid-merge — currently D:/wrk/_DEV/nexios-server — so only Start analysis is left to press.",
+      "description": "The served page's init view: the empty Launcher waiting for a folder. The URL prefill (?folder=…, ?classpathFile=…) points it at a repository mid-merge — currently D:/wrk/_DEV/example-repo — so only Start analysis is left to press.",
       "entry": "src/index.jsx",
       "scenario": null,
       "owns": [
@@ -70,7 +70,7 @@
         "Launcher"
       ],
       "mode": "live",
-      "previewQuery": "view=init&folder=D:/wrk/_DEV/nexios-server&classpathFile=D:/wrk/_DEV/nexios-server/classpath-lock.txt"
+      "previewQuery": "view=init&folder=D:/wrk/_DEV/example-repo&classpathFile=D:/wrk/_DEV/example-repo/classpath-lock.txt"
     },
     {
       "id": "review-detail",

@@ -1,0 +1,12 @@
+def retryDue(record):
+    previous_attempt = record.get_previous_attempt()
+    callback_due = record.get_callback_due()
+    state = state_of(record)
+    if state != State.OPEN:
+        return False
+    elif is_blocked(record):
+        return False
+    elif ((not (state == State.BLOCKED and callback_due is not None) and previous_attempt is not None and previous_attempt.plus_minutes(retry_delay).is_after(now))
+            or (callback_due is not None and callback_due.is_after(now))):
+        return False
+    return True

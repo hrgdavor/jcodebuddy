@@ -54,6 +54,11 @@ test('the scenarios overlap: one merge, several shapes, all codes carried', () =
   // The insertion families carry the one-sided shape beside the addition shape.
   assert.deepEqual(tagsOf('one-sided-insertion-java'), ['mct003', 'mct004'])
   assert.deepEqual(tagsOf('statement-insertion-java'), ['mct003'])
+  // A case's boundary variant claims the refusal shape beside the shape it studies: the tags
+  // are defined by id, and mcc0033's two-disjuncts variant names both in its id.
+  assert.deepEqual(
+    EXAMPLES.find((example) => example.variant === 'two-disjuncts-refusal')?.tags,
+    ['mct003', 'mct010'], 'the refusal variant carries both shapes it is')
 })
 
 test('tags are the identity the mcc code points at, not a renumbering of it', () => {
@@ -65,7 +70,10 @@ test('tags are the identity the mcc code points at, not a renumbering of it', ()
     if (!byScenario.has(scenario)) byScenario.set(scenario, { codes: new Set(), tagSets: new Set() })
     const entry = byScenario.get(scenario)
     entry.codes.add(example.code)
-    entry.tagSets.add(example.tags.join(','))
+    // Language variants share one tag set; a case's VARIANTS are the exception on purpose -
+    // they are the scenario's shape studies, and the boundary variant carries the refusal
+    // shape beside the shape it studies (pinned above).
+    if (!example.variant) entry.tagSets.add(example.tags.join(','))
   }
   for (const [scenario, entry] of byScenario) {
     assert.equal(entry.codes.size, 1, `${scenario}: one mcc code across its languages`)

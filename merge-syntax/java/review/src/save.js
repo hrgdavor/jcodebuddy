@@ -198,9 +198,14 @@ export async function startReview(payload, {
  * server answers `{ok, detail}` with the wrapper's own output, so the page shows exactly what the
  * terminal would have: what was prepared, what the trees contradicted, and the manifest's path.
  *
+ * <p>A missing ref is not an error but a question: the server answers
+ * `{ok: false, needTheirs: true, detail}` when nothing can discover the ref being merged in (after
+ * the human's undo, nothing does), and this function passes the marker through so the caller can
+ * ask for it and retry instead of showing a refusal the reviewer cannot act on.</p>
+ *
  * @param {{folder?: string, theirs?: string}} payload the repository to prepare and the ref being
- *   merged in (blank lets the server read the merge in progress, if there is one)
- * @returns {Promise<{ok: boolean, detail: string}>}
+ *   merged in; blank `theirs` is how the server learns to ask
+ * @returns {Promise<{ok: boolean, detail: string, needTheirs?: boolean}>}
  */
 export async function runMergePrep(payload, {
   location = globalThis.location,
@@ -227,7 +232,9 @@ export async function runMergePrep(payload, {
       parsed = null
     }
     if (parsed && typeof parsed.ok === 'boolean') {
-      return { ok: parsed.ok, detail: (parsed.detail ?? text).trim() }
+      // needTheirs is the server's question marker (no ref discoverable): it rides along so the
+      // caller can ask the reviewer for the ref and retry instead of showing the refusal.
+      return { ok: parsed.ok, detail: (parsed.detail ?? text).trim(), needTheirs: parsed.needTheirs === true }
     }
     return {
       ok: response.ok,

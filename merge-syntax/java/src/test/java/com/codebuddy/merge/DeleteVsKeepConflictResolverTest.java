@@ -203,8 +203,10 @@ class DeleteVsKeepConflictResolverTest extends AbstractResolverTest {
             "the explanation names the provenance: " + resolution.getExplanation());
         assertTrue(resolution.getExplanation().contains("modules/example/PingManagerImpl.java"),
             "the explanation names the destination: " + resolution.getExplanation());
-        assertTrue(resolution.getExplanation().contains("@@"),
-            "the short patch travels inline: " + resolution.getExplanation());
+        assertTrue(resolution.getExplanation().startsWith("Accept the prepared removal:"),
+            "the card's first sentence is the action, not a narration: " + resolution.getExplanation());
+        assertTrue(resolution.getWarnings().isEmpty(),
+            "nothing was left behind in this fixture, so no warning: " + resolution.getWarnings());
 
         FixPath path = resolution.getAlternativePaths().get(0);
         assertEquals("Accept the prepared removal", path.getDescription());
@@ -212,6 +214,34 @@ class DeleteVsKeepConflictResolverTest extends AbstractResolverTest {
             path.getOptions());
         assertEquals("Accept the prepared removal", path.getRecommended(),
             "the prepared answer is the recommendation when the move map proves it");
+    }
+
+    @Test
+    @DisplayName("a change preparation left behind is a warning on the card, not prose in a wall")
+    void aLeftBehindChangeIsAWarningOnTheCard() {
+        MovePreparation preparedEntry = new MovePreparation("member", "canPong", "Widget.java",
+            "modules/example/PingManagerImpl.java", MovePreparation.Status.PREPARED, null,
+            0, false, null, null);
+        MovePreparation unplaced = new MovePreparation("member", "getNext", "Widget.java",
+            "modules/example/PingManagerImpl.java", MovePreparation.Status.UNRESOLVABLE,
+            "the other side's change does not locate in the moved copy", 1, false, null, null);
+        MovePreparer.Manifest manifest = new MovePreparer.Manifest("base", "ours", "theirs",
+            List.of(preparedEntry, unplaced));
+        Conflict removal = new Conflict(ConflictType.DELETE_VS_KEEP, "Widget.java", "posture",
+            "", "", KEPT_SIDE);
+        Conflict stamped = MergeFileTool.withMovePreparation(List.of(removal), manifest).get(0);
+
+        ConflictResolution resolution = resolver.resolve(stamped);
+
+        assertEquals(ConflictResolution.ResolutionKind.REVIEW, resolution.getKind(),
+            "a prepared entry still offers the prepared answer beside the trap");
+        assertTrue(resolution.getExplanation().contains("getNext"),
+            "the card names the member the other side changed: " + resolution.getExplanation());
+        assertTrue(resolution.getExplanation().contains("by hand after accepting, or refuse"),
+            "the card says the one thing to do about it: " + resolution.getExplanation());
+        assertTrue(resolution.getWarnings().stream()
+                .anyMatch((warning) -> warning.startsWith("getNext:")),
+            "the warning names the entry and the destination: " + resolution.getWarnings());
     }
     //#endregion
 
@@ -246,8 +276,11 @@ class DeleteVsKeepConflictResolverTest extends AbstractResolverTest {
             1, false, null, null);
         MovePreparation file = new MovePreparation("file", null, "Old.java", "New.java",
             MovePreparation.Status.PREPARED, null, 2, false, null, null);
+        MovePreparation leftBehind = new MovePreparation("member", "getNext", "Widget.java",
+            "modules/example/PingManagerImpl.java", MovePreparation.Status.UNRESOLVABLE,
+            "the other side's change does not locate in the moved copy", 1, false, null, null);
         MovePreparer.Manifest manifest = new MovePreparer.Manifest("base", "ours", "theirs",
-            List.of(member, file));
+            List.of(member, file, leftBehind));
 
         Conflict removal = new Conflict(ConflictType.DELETE_VS_KEEP, "Widget.java", "posture",
             "", "", KEPT_SIDE);
@@ -255,6 +288,14 @@ class DeleteVsKeepConflictResolverTest extends AbstractResolverTest {
         assertEquals(1, stamped.size());
         assertEquals("canPong", stamped.get(0).getMovePreparation().name(),
             "the retyped block carries the entry the move map prepared");
+        MoveBlockSummary summary = stamped.get(0).getMoveBlockSummary();
+        assertTrue(summary != null, "the retyped block carries the block-level tally too");
+        assertEquals(2, summary.declared(), "both entries naming Widget.java are counted: " + summary);
+        assertEquals(1, summary.prepared());
+        assertEquals(1, summary.unprepared().size());
+        assertEquals("getNext", summary.unprepared().get(0).name());
+        assertTrue(summary.leavesChangesBehind(),
+            "the other side's change inside the unplaced entry is the trap the card must show");
 
         Conflict elsewhere = new Conflict(ConflictType.DELETE_VS_KEEP, "Elsewhere.java", "posture",
             "", "", KEPT_SIDE);

@@ -1,0 +1,17 @@
+function retryDue(record: CallRecord): boolean {
+    const previousAttempt = record.getPreviousAttempt();
+    const callbackDue = record.getCallbackDue();
+    const state = stateOf(record);
+    const blockedAndCallback = state === State.BLOCKED && callbackDue !== null;
+    const retryWindowPassed = previousAttempt !== null
+            && previousAttempt.plusMinutes(retryDelay).isAfter(now);
+    const callbackWindowPassed = callbackDue !== null && callbackDue.isAfter(now);
+    if (state !== State.OPEN) {
+        return false;
+    } else if (isBlocked(record)) {
+        return false;
+    } else if (retryWindowPassed || callbackWindowPassed) {
+        return false;
+    }
+    return true;
+}

@@ -77,13 +77,22 @@ test('the live report carries the actual outcome counts', () => {
   // The consolidation then removed two scenarios that re-told a story another already told:
   // formatting-overlap (the same merge as formatting) and documentation-python-attributes (the
   // same merge as documentation, in Python). Nine REVIEW files left the catalog (eight + one) and
-  // every later scenario renumbered, so review 45 -> 36 and files 213 -> 204. The counts below are
-  // the post-consolidation truth: 32 scenarios, 204 files.
+  // every later scenario renumbered, so review 45 -> 36 and files 213 -> 204. Then the
+  // refactored-condition-addition scenario (mcc0033, java) appended one SUGGESTION file: an
+  // incoming condition term folded into a locally refactored condition. The variant support
+  // (2027-01-02) then gave that case two more files inside its own folders - the raw-term fold
+  // (SUGGESTION) and the two-disjuncts boundary the rule refuses (MANUAL) - so suggestion
+  // 56 -> 57, manual 56 -> 57, files 205 -> 207. The per-language expansion (2027-01-02) then
+  // gave mcc0033 the other seven languages - twenty-one more files: jsharp folds like java
+  // (two SUGGESTION files) and the rest measure the textual rule's boundary (MANUAL), since
+  // the rule reads the `boolean` keyword and `&&`/`||`/`!` - so suggestion 57 -> 59, manual
+  // 57 -> 76, files 207 -> 228. The counts below are the current truth:
+  // 33 scenarios, 228 files.
   assert.equal(report.summary.autoResolutions, 49)
-  assert.equal(report.summary.suggestionResolutions, 55)
+  assert.equal(report.summary.suggestionResolutions, 59)
   assert.equal(report.summary.reviewResolutions, 36)
-  assert.equal(report.summary.manualResolutions, 56)
+  assert.equal(report.summary.manualResolutions, 76)
   assert.equal(report.summary.unsupportedResolutions, 8)
-  assert.equal(report.summary.files, 204)
+  assert.equal(report.summary.files, 228)
   assert.equal(report.docsHref, '../index.html')
 })

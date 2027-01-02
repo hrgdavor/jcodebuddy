@@ -28,10 +28,13 @@ import java.util.List;
  * <pre>
  * {
  *   "moves": [
- *     { "kind": "member", "name": "callNext",
+ *     { "kind": "member", "name": "retryDue",
  *       "from": "src/main/java/example/Service.java",
- *       "to":   "modules/campaign/src/main/java/example/CampaignManagerImpl.java" },
- *     { "kind": "member", "name": "campaignCallMeta",
+ *       "to":   "modules/records/src/main/java/example/RecordManagerImpl.java" },
+ *     { "kind": "member", "name": "ping", "signature": "Long orgId, Long serviceId",
+ *       "from": "src/main/java/example/Duplicates.java",
+ *       "to":   "src/main/java/example/Duplicates.java" },
+ *     { "kind": "member", "name": "callbackWindowMeta",
  *       "from": "src/main/java/example/Service.java",
  *       "to":   "src/main/java/example/Service.java" },
  *     { "kind": "file",   "from": "src/main/java/example/Old.java",
@@ -45,6 +48,12 @@ import java.util.List;
  *   <li>{@code name} identifies a member by its <b>unique name</b>: preparation parses both ends
  *       and fails with the candidate counts when the name is not unique, because a move entry that
  *       matches two members would prepare the wrong one;</li>
+ *   <li>{@code signature} is the member's parameter list as written in the source, whitespace
+ *       ignored: the one disambiguator for the rare name a Java class carries twice (an overload,
+ *       or a field sharing a method's name). It is optional - without it an ambiguous name stays
+ *       ambiguous, with the candidates named in the entry's reason so the map can be completed -
+ *       and it compares against the parameter list as the source spells it, parentheses balanced
+ *       across the lines the list spans;</li>
  *   <li>{@code from} is the path the member or the file left; {@code to} is where it landed, the
  *       same path for a member that only changed position inside its own file;</li>
  *   <li>unknown fields are ignored, so the file can grow beside the module's own keys.</li>
@@ -62,7 +71,12 @@ public record MoveMap(List<Move> moves) {
 
     /** One entry of the map: a member or a whole file, from one path to another. */
     @JsonIgnoreProperties(ignoreUnknown = true)
-    public record Move(String kind, String name, String from, String to) {
+    public record Move(String kind, String name, String from, String to, String signature) {
+
+        /** The shape before the signature existed: an ambiguous name stays ambiguous. */
+        public Move(String kind, String name, String from, String to) {
+            this(kind, name, from, to, null);
+        }
 
         public boolean isFile() {
             return "file".equals(kind);
@@ -93,6 +107,10 @@ public record MoveMap(List<Move> moves) {
             if (isFile() && name != null && !name.isBlank()) {
                 throw new IllegalStateException("file move entry carries a name it does not use: "
                     + from + " -> " + to);
+            }
+            if (isFile() && signature != null && !signature.isBlank()) {
+                throw new IllegalStateException("file move entry carries a signature it does not "
+                    + "use: " + from + " -> " + to);
             }
         }
     }

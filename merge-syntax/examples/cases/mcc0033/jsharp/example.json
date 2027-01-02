@@ -1,0 +1,16 @@
+{
+  "id": "refactored-condition-addition-jsharp",
+  "title": "Our side refactored the retry condition into named variables; theirs added a clause to it",
+  "variantLabel": "fold by named clause",
+  "expectedKind": "SUGGESTION",
+  "expectedStrategy": "REFACTORED_CONDITION_ADDITION",
+  "testName": "REFACTORED_CONDITION_ADDITION per language: jsharp",
+  "expectedText": "class RetryGate {\n\n    boolean retryDue(CallRecord record) {\n        DateTime previousAttempt = record.getPreviousAttempt();\n        DateTime callbackDue = record.getCallbackDue();\n        DateTime state = stateOf(record);\n        boolean blockedAndCallback = state == State.BLOCKED && callbackDue != null;\n        boolean retryWindowPassed = previousAttempt != null\n                && previousAttempt.plusMinutes(retryDelay).isAfter(now) && !blockedAndCallback;\n        boolean callbackWindowPassed = callbackDue != null && callbackDue.isAfter(now);\n        if (state != State.OPEN) {\n            return false;\n        } else if (isBlocked(record)) {\n            return false;\n        } else if (retryWindowPassed || callbackWindowPassed) {\n            return false;\n        }\n        return true;\n    }\n}\n",
+  "checks": {
+    "parseResult": true,
+    "parseInputs": true
+  },
+  "contains": [
+    "&& !blockedAndCallback;"
+  ]
+}

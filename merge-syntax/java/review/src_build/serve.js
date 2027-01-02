@@ -107,9 +107,10 @@ const AGENT_ENDPOINT = '/api/agent'
 
 /**
  * The endpoint a served page asks the server to run the move-preparation pass for the repository
- * under review: the wrapper undoes an in-progress merge, reads that repository's move map and runs
- * MovePreparer over the two refs, so the mechanical recovery flow is one click. Kept in step with
- * save.js's constant by a test.
+ * under review: the wrapper gates on the state the flow expects (no merge in progress, a clean
+ * tree - the undo is the human's step), reads that repository's move map and runs MovePreparer
+ * over the two refs, so the mechanical recovery flow is one click. Kept in step with save.js's
+ * constant by a test.
  */
 const MERGE_PREP_ENDPOINT = '/api/merge-prep'
 
@@ -501,16 +502,18 @@ const server = Bun.serve({
         return new Response('the payload names no repository to prepare: analyze a folder first, '
           + 'or pass folder\n', { status: 400 })
       }
-      // The ref being merged in: what the page was told, or the merge in progress. After an undo
-      // git no longer remembers it, so a payload must carry it once the merge is gone.
-      let theirs = typeof payload?.theirs === 'string' ? payload.theirs.trim() : ''
+      // The ref being merged in: only what the payload carries. After the human's undo nothing in
+      // the repository discovers it - the merge is gone, MERGE_HEAD with it - so a missing ref is
+      // not an error to swallow but a question to ask: the marker lets the page prompt for the
+      // ref and retry once, and a caller that wants no prompt reads the marker itself.
+      const theirs = typeof payload?.theirs === 'string' ? payload.theirs.trim() : ''
       if (!theirs) {
-        const mergeHead = join(folder, '.git', 'MERGE_HEAD')
-        theirs = existsSync(mergeHead) ? readFileSync(mergeHead, 'utf8').trim() : ''
-      }
-      if (!theirs) {
-        return new Response('no merge in progress (MERGE_HEAD) and no theirs ref given: type the '
-          + 'ref that is being merged\n', { status: 400 })
+        return new Response(JSON.stringify({
+          ok: false,
+          needTheirs: true,
+          detail: 'the ref being merged in is not known: nothing in the repository discovers it '
+            + 'after an undo, so it has to be named',
+        }), { status: 400, headers: { 'content-type': 'application/json' } })
       }
       if (preparing) {
         return new Response('a preparation is already running; wait for it to finish\n', { status: 409 })
@@ -551,7 +554,8 @@ const server = Bun.serve({
         return new Response('that is not a decisions document (schemaVersion 1 with a decisions list)\n',
           { status: 400 })
       }
-      if (!payload.decisions.length) {
+      const moveDecisions = Array.isArray(payload.moveDecisions) ? payload.moveDecisions : []
+      if (!payload.decisions.length && !moveDecisions.length) {
         return new Response('there is nothing to apply: no decisions were accepted\n', { status: 400 })
       }
       // The repository to apply to, chosen by what the decisions' files SAY. The payload's repoPath
@@ -575,6 +579,12 @@ const server = Bun.serve({
           best = score
           repo = candidate
         }
+      }
+      if (!repo && !decidedFiles.length) {
+        // A moves-only apply has no decided files to score the candidates against: the first
+        // existing candidate is the root (the last analyzed folder leads, then --repo, then the
+        // payload's). The moves' destinations are decided by the manifest, not by decided files.
+        repo = candidates.find((candidate) => existsSync(candidate)) ?? null
       }
       if (!repo) {
         return new Response('the repository to apply to is unknown, or none of the candidates carries '
@@ -676,6 +686,27 @@ const server = Bun.serve({
             detail: lines.slice(-2).join(' · ') || `exit ${run.exitCode}`,
           })
         }
+        // The moves view's decisions ride the same document: every entry the reviewer confirmed
+        // AND chose prepared-patch for gets its prepared destination content written into the
+        // working tree, one window splice per entry (MoveApplyTool). Refusals are data: the tool
+        // lists them with reasons and applies the rest, and the whole pass rides the response
+        // top-level so the page can show what happened at the destinations.
+        let moves = null
+        if (moveDecisions.length) {
+          const moveRun = Bun.spawnSync([javaBin, '-cp', `${toolClasses}${dependencySuffix()}`,
+            'com.codebuddy.merge.MoveApplyTool', repo, decisionsFile],
+            { cwd: repo, stdio: ['ignore', 'pipe', 'pipe'] })
+          const text = `${moveRun.stdout?.toString() ?? ''}${moveRun.stderr?.toString() ?? ''}`.trim()
+          // Same crash reading as the per-file runs: exit 0 with the JVM's own failure text is a
+          // failure, and SLF4J's no-provider lines are not the reviewer's news.
+          const crashed = /LinkageError|UnsupportedClassVersionError|Exception in thread/.test(text)
+          const moveLines = text.split('\n').map((line) => line.trim())
+            .filter((line) => line && !line.startsWith('SLF4J:'))
+          moves = {
+            ok: !crashed && moveRun.exitCode === 0,
+            detail: moveLines.join(' · ') || `exit ${moveRun.exitCode}`,
+          }
+        }
         // The rebuild list rides along top-level: the decided files that are generated, skipped
         // above, in the order the merge examined them. The page shows it beside the outcomes.
         const rebuild = results.filter((entry) => entry.generated).map((entry) => entry.filePath)
@@ -694,7 +725,8 @@ const server = Bun.serve({
           }
         }
         return new Response(JSON.stringify({
-          ok: results.every((entry) => entry.ok), results, rebuild, regenerate,
+          ok: results.every((entry) => entry.ok) && (moves?.ok ?? true),
+          results, rebuild, regenerate, moves,
         }), { headers: { 'content-type': 'application/json' } })
       } finally {
         applying = false

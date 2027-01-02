@@ -1,0 +1,18 @@
+class RetryGate {
+
+    bool retryDue(CallRecord record) {
+        DateTime previousAttempt = record.getPreviousAttempt();
+        DateTime callbackDue = record.getCallbackDue();
+        DateTime state = stateOf(record);
+        if (state != State.OPEN) {
+            return false;
+        } else if (isBlocked(record)) {
+            return false;
+        } else if ((previousAttempt != null && previousAttempt.plusMinutes(retryDelay).isAfter(now)
+                && record.getPriority() >= urgentThreshold)
+                || (callbackDue != null && callbackDue.isAfter(now))) {
+            return false;
+        }
+        return true;
+    }
+}

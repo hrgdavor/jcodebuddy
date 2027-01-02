@@ -1,0 +1,12 @@
+{
+  "id": "refactored-condition-addition-two-disjuncts-refusal-zig",
+  "title": "Variant: the other side adds a term to two disjuncts - wider than the fold, left to a human",
+  "variantLabel": "boundary: two disjuncts",
+  "expectedKind": "MANUAL",
+  "expectedStrategy": "NO_COMPILER_FREE_RULE",
+  "testName": "REFACTORED_CONDITION_ADDITION two-disjuncts refusal variant: zig",
+  "checks": {
+    "textNull": true,
+    "parseInputs": true
+  }
+}

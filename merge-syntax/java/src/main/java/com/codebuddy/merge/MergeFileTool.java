@@ -604,10 +604,56 @@ public final class MergeFileTool {
         for (Conflict conflict : detected) {
             MovePreparation preparation = matchPreparation(manifest, conflict);
             changed = changed || preparation != null;
-            stamped.add(preparation == null ? conflict
-                : conflict.withMovePreparation(preparation));
+            Conflict withEntry = preparation == null ? conflict
+                : conflict.withMovePreparation(preparation);
+            // The block is the unit the reviewer decides on: one removal-vs-keep block can cover
+            // dozens of moved members, so beside the single entry the block carries the whole
+            // declaration's tally and the changes preparation left behind. Null when no entry
+            // covers this file: the honest "the map says nothing here".
+            if (withEntry.getType() == ConflictType.DELETE_VS_KEEP) {
+                MoveBlockSummary summary = blockSummary(manifest, withEntry);
+                if (summary != null) {
+                    withEntry = withEntry.withMoveBlockSummary(summary);
+                    changed = true;
+                }
+            }
+            stamped.add(withEntry);
         }
         return changed ? stamped : detected;
+    }
+
+    /**
+     * The block-level tally of every manifest entry declaring this conflict's file: how many left,
+     * how many the preparation placed, how many of those carry a destination patch, and the
+     * entries it could not place with the changes the other side made inside them. Null when no
+     * entry covers the file.
+     */
+    static MoveBlockSummary blockSummary(MovePreparer.Manifest manifest, Conflict conflict) {
+        int declared = 0;
+        int prepared = 0;
+        int withPatch = 0;
+        String from = null;
+        String to = null;
+        List<MoveBlockSummary.Unprepared> unprepared = new ArrayList<>();
+        for (MovePreparation entry : manifest.preparations()) {
+            if (!conflict.getFilePath().equals(entry.from())) {
+                continue;
+            }
+            declared++;
+            from = entry.from();
+            to = entry.to();
+            if (entry.isPrepared()) {
+                prepared++;
+                if (entry.hasDestinationEdit()) {
+                    withPatch++;
+                }
+            } else {
+                unprepared.add(new MoveBlockSummary.Unprepared(entry.name(), entry.status().name(),
+                    entry.reason(), entry.theirChangeRanges()));
+            }
+        }
+        return declared == 0 ? null
+            : new MoveBlockSummary(from, to, declared, prepared, withPatch, List.copyOf(unprepared));
     }
 
     /**

@@ -114,6 +114,30 @@ export function hunkLines(change) {
 }
 
 /**
+ * One hunk as diff ops: the ours side as the deletion run, the theirs side as the addition run -
+ * the shape the moves view's panes diff, so the strip's hunks render through the SAME diff
+ * component (reading control in the head, per-change icons on the run heads, the line reading's
+ * intra-line markup) instead of a second row renderer none of those controls reach. Each side's
+ * line numbers ride on the op from the hunk's own half-open range, so a hunk row carries the
+ * numbers both documents give the line.
+ *
+ * @param {object|null|undefined} change
+ * @returns {Array<object>}
+ */
+export function hunkOps(change) {
+  const base = (start, index) => (Number.isInteger(start) ? start + index : index)
+  const map = (list, t, start, side) => (Array.isArray(list) ? list : []).map((text, index) => ({
+    t,
+    text: typeof text === 'string' ? text : String(text ?? ''),
+    [side]: base(start, index),
+  }))
+  return [
+    ...map(change?.oursLines, 'del', change?.oursStart, 'a'),
+    ...map(change?.theirsLines, 'add', change?.theirsStart, 'b'),
+  ]
+}
+
+/**
  * A hunk's stable DOM id: the file and the hunk's position — the jump dropdown's target for a
  * clean-merged file's hunks, the same addressing scheme `cardIdFor` gives conflict cards.
  *

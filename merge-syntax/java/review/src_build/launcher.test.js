@@ -31,9 +31,9 @@ test('a classpath file alone travels without a folder: the server reviews the fi
 })
 
 test('the URL prefill carries both targets trimmed, and blanks stay null', () => {
-  assert.deepEqual(launcherPrefill('?view=init&folder=D:/wrk/_DEV/nexios-server&classpathFile=D:/wrk/_DEV/nexios-server/classpath-lock.txt'), {
-    folder: 'D:/wrk/_DEV/nexios-server',
-    classpathFile: 'D:/wrk/_DEV/nexios-server/classpath-lock.txt',
+  assert.deepEqual(launcherPrefill('?view=init&folder=D:/wrk/_DEV/example-repo&classpathFile=D:/wrk/_DEV/example-repo/classpath-lock.txt'), {
+    folder: 'D:/wrk/_DEV/example-repo',
+    classpathFile: 'D:/wrk/_DEV/example-repo/classpath-lock.txt',
   })
   assert.deepEqual(launcherPrefill('?folder=%20%20repo%20%20'), { folder: 'repo', classpathFile: null })
   assert.deepEqual(launcherPrefill('?folder=   '), { folder: null, classpathFile: null })

@@ -34,15 +34,375 @@
   `MergeFileTool` stamps prepared entries onto the blocks they explain, and
   `DeleteVsKeepConflictResolver` answers `REVIEW` with the prepared removal - the empty side
   verbatim - the destination patch and the move-map provenance, for a reviewer to accept; nothing is
-  applied silently, and an unprepared entry leaves the block `MANUAL` naming the reason. The pass is
+  applied silently, and an unprepared entry leaves the block `MANUAL` naming the reason. The
+  stamped facts travel in the report as the conflict's `movePreparation` key (kind, name, from, to,
+  status, reason, the other side's change, and the patch), and the review page renders them as a
+  "what moved" panel beside the block's answer (2027-01-01: the writer originally dropped the key,
+  so the analysis answered from the preparation but the page could show none of it). The block is
+  the unit the reviewer decides on, so the kickoff stamps a `moveBlockSummary` beside the single
+  entry (declared, prepared, withPatch, and the unplaced entries with the changes the other side
+  made inside them): the resolver's explanation is the ONE action plus the ONE trap - "the other
+  side changed getNext inside this block and preparation left it behind: apply it at the
+  destination by hand after accepting, or refuse" - as a warning on the card, and
+  `MovePreparer` carries the change count on an entry whose placement failed so the trap keys on
+  the fact instead of on a zero it threw away. The triage then got its own page (2027-01-01): the
+  report carries the preparation manifest as a top-level `mergePrep` key (`MergeReportWriter`'s new
+  overload, absent when no preparation ran - the honest state), and the review page grew a **moves**
+  view as a tree: destination classes as parents, the members that landed there as children, each
+  group head carrying its tally (members, unchanged, need attention) and each row a status icon, the
+  assurance record ("must not return to <source class>", confirmed by default when prepared) and the
+  destination icon (the prepared patch / port by hand / nothing to update), hints on all of them, so
+  "of these N moved members which need me" is answered at a glance; a "hide unchanged" filter folds
+  the members the other side left alone. Selecting a member opens the regular diff's editor set
+  beside the tree - the same three panes and the same controls (renderer, dimming, alignment),
+  mounted through the same codeEditor machinery - over the selected member: ours as our side
+  carries it, theirs AS IF THEY HAD MADE THE MOVE TOO (their member's text spliced at the
+  destination, their intent translated into the moved location), and the merged result (the
+  prepared text where preparation placed it, the port target where it did not). Each pane is the
+  destination file with everything outside the member's window dimmed and the pane landed on that
+  window, and the member-scoped diffs light as the panes' change tints - the diff rewritten to map
+  onto the method in its moved location - the manifest carrying the whole-file sources
+  once per path per side plus each member's window in each file it is read in (a window travels even
+  on an entry whose placement failed, the one whose context the reviewer needs most); a
+  `?move=<key>` URL parameter deep-links a member. The prepared text and the write back carry the
+  destination's own line endings - the other side's lines arrive re-expressed in ours - so an
+  LF-bound tree stays LF and a CRLF one stays CRLF. Defaults follow the
+  facts. The decisions export carries them as an additive top-level `moveDecisions` key (schema
+  version unchanged, empty stays absent), and `Apply to files` runs the new `MoveApplyTool` after
+  the per-file merges: every confirmed prepared-patch entry's prepared destination content is
+  spliced over the window re-located in the working tree at apply time, refusals (a window that no
+  longer locates, a destination outside the tree) are listed with their reasons and the rest still
+  apply. The pass is
   invoked before kickoff with `MovePrepTool <repoRoot> <oursRef> <theirsRef>`, which exits 0 even
   when some entries could not be prepared: a map entry the trees contradict is data, not a failure.
   The one-command wrapper for the recovery flow is
-  `bun run merge-syntax/java/scripts/merge-report/merge-prep.js <repoRoot> --theirs <ref>`: it
-  undoes an in-progress merge (`git merge --abort`, the default; `--no-undo` keeps it), reads the
-  repository's move map, compiles the module, and runs the pass - so the mechanical flow
-  (undo, prepare, re-merge, review) is one command, not a prompt. Following the move across files
-  **automatically** stays recorded as an open improvement: the declaration is the human's.
+  `bun run merge-syntax/java/scripts/merge-report/merge-prep.js <repoRoot> --theirs <ref>`: the
+  undo is the human's step (removed from the tool by decision on 2027-01-01), so the wrapper gates
+  on the state that step leaves - it complains and refuses when a merge is still in progress or the
+  tree is dirty - then reads the repository's move map, compiles the module, and runs the pass. The
+  ref being merged in is required and asked for when nothing can discover it: after the undo git no
+  longer remembers it, so the served page prompts for it and retries. Following the move across
+  files **automatically** stays recorded as an open improvement: the declaration is the human's.
+- **2027-01-02 - a move entry's name is disambiguated by its signature.** A Java class body
+  carrying one name twice (an overload, or a field sharing a method's name) is rare but real,
+  and preparation answered AMBIGUOUS and guessed nothing. The map entry gains an optional
+  `signature` - the parameter list as the source writes it, whitespace ignored, parentheses
+  balanced across the lines the list spans - and preparation compares it against every
+  declaration the name matches at class-body depth: exactly one match prepares that
+  declaration; no match, or no signature, keeps the entry ambiguous with the candidates named
+  in the reason, so the map can be completed instead of guessed. The signature rides the
+  manifest entry and the apply pass re-locates with it, so the write lands on the declaration
+  that was prepared.
+- **2027-01-02 - the moves view carries the regular diff's controls, and the incoming change
+  is visible even when the name is ambiguous.** The editor set's layout picker (columns / rows /
+  grid / diff) and its three toggles moved to a bar above the view, so they are there whether
+  or not the set is mounted - an ambiguous entry has no window to focus, and its controls must
+  not disappear with it. An ambiguous entry shows the other side's change per candidate
+  declaration (each carrying the base's copy and the other side's copy of that declaration, so
+  the change is readable even when the name resolves to no single member), each candidate with
+  its own copy-agent prompt, and the destination's "leave alone" choice says it does not bring
+  the change in instead of claiming there is nothing to update. The export carries a
+  `moveChanges` record: one row per member, or per candidate declaration, with both sides'
+  member text and the effective decision - the record that outlives the merge page, so a human
+  or an agent reads the rows by meaning (old code, new code, where the member landed) and
+  decides by hand or through an agent, never by pasting raw lines.
+- **2027-01-02 - ambiguous entries are measured, not assumed, and their side's history reads
+  as steps.** An ambiguous entry's range count is now the measured sum over its candidates (each
+  candidate's base-to-theirs window diff), so "the other side changed nothing inside it" is a
+  fact and not a placeholder. Every entry carries `theirsHistory`: the commits on their side,
+  between the merge base and their branch, that changed the member - or, for an ambiguous name,
+  any declaration the name matches - newest first, each with the per-window line ops it made.
+  Merge commits are skipped, so a change appears in the commit that made it and not again in the
+  merge that carried it. The page renders one card per commit with the diff of the window that
+  commit changed; an empty history is itself the answer - no commit on their side changed it.
+  The export's `moveChanges` rows carry the commit subjects beside the two copies of the member.
+- **2027-01-02 - a candidate block shows measured facts, not fixed panes.** Each declaration an
+  ambiguous name matches now carries our side's copy at the destination and its window beside
+  the base's and theirs, with the range count the move made to it. The page renders one pane
+  per fact: the incoming change when their side made one, the move's product when our move
+  changed the declaration, and - when neither side touched it - a single sentence saying the
+  destination carries it verbatim and the confirmation is the whole decision. An unchanged
+  member no longer reads as a screen of identical rows and empty notes.
+- **2027-01-02 - the triage shows what has something to translate, nothing else.** `needsEyes`
+  no longer counts any non-PREPARED status: an entry needs the reviewer iff the other side
+  changed something inside it (measured, per candidate included) or a patch waits to be applied.
+  An ambiguous name whose candidates were left alone carries no incoming change - it is map
+  hygiene, not a merge decision - so quiet entries sink to the bottom, are hidden by default
+  behind "hide entries with nothing to translate", and the group heads and tally say how many
+  members have nothing to translate beside how many need attention. The view opens on the first
+  entry that actually has something to translate; a deep link still opens any entry on demand.
+- **2027-01-02 - the diff has a compact reading: the characters that changed, on one gray row.**
+  `wordDiff` diffs a line as token segments (words, whitespace, punctuation) and char-diffs each
+  change run when it is short enough, so a type name gaining a suffix highlights the suffix and
+  not the whole line; `compactOps` pairs a deletion against its addition into one row carrying
+  both line numbers and the segments, and runs the diff on trimmed texts because the two sides'
+  indentation is the move's artifact, not a change. The toolbar's `compact` toggle (on by
+  default) switches between it and the legacy whole-line rows, which stay exactly as they were.
+- **2027-01-02 - the reading of a diff is an inventory, not a mood: `dvc0001` - `dvc0005`, a
+  gallery, and a per-change icon.** The word reading confused where it should: a restructured
+  condition char-diffed into scattered strikethroughs. The rules now decide per change and are
+  documented by scenario id in `review/DIFF-MODES.md` and rendered as a gallery from the
+  toolbar's `diff rules` button (or `?diffrules`), each scenario in both readings side by side.
+  The toolbar's compact toggle is three ways - auto, on, off - auto asks the inventory: one
+  line against one line, short sides, few tokens changed, else the line reading. Every change
+  carries its own icon at the right end of its ribbon showing the reading it gets and its
+  source; clicking overrides that change alone, word - line - back to the inventory.
+- **2027-01-02 - the diff reads through the structure and the block where a change resides.**
+  The ops carry every unchanged line, so the page reconstructs each side's line list from them
+  and scans block structure - braces outside literals and comments - per side. A change run
+  heads with the construct it resides in: the innermost block, or, inside a wrapped condition,
+  the construct whose parentheses are open at the line; a folded gap names the block the fold
+  starts in, so a bare count reads as `inside if (nextPreviewA.expires > ...)`. Documented in
+  `review/DIFF-MODES.md` with the next pass's candidates inventoried beside it.
+- **2027-01-02 - the classic view reads the change inside its rows, too.** A deletion and its
+  addition that are mostly the same line - at least half of the longer side unchanged - mark the
+  characters that changed inside the rows: removed characters a harder red on the deletion,
+  added ones a harder green on the addition, so the line reading is not two whole lines replaced
+  but the change with context. A pair that is not mostly the same marks nothing, and the diff
+  runs on trimmed texts with each side's indent plain, as in the word reading. A link can now
+  open the page on a reading (`?compact=off`), the way `?diffrules` opens the gallery.
+- **2027-01-02 - the commit pane's sides say what they are.** A commit on their side diffs as
+  `hash^` against `hash`, which read as the same commit compared to itself; the panes now say
+  `their side before <hash>` and `their side after <hash>` - the commit's own change, their
+  branch before the commit against their branch at the commit.
+- **2027-01-02 - the diff controls moved into the diff components, and the detail view's hunks
+  render through them.** The reading control (auto / on / off) now lives in each diff pane's
+  head and in each hunk card's head, not in a toolbar far from the rows; the detail view's
+  silent-merge hunks render through the same component as the moves view's panes, so they
+  carry the control, the per-change icons and the line reading's intra-line markup too - the
+  hunk becomes diff ops (`hunkOps` in `changes.js`) and the strip's own row renderer is gone.
+  The structural lens stays off on hunks: block structure read off a fragment of a file would
+  misname the block the fragment sits in.
+- **2027-01-02 - the moves view and the diff components belong to jsxed again.** jsxed scopes its
+  file tree, its tabs and its source↔DOM index to the active editing set's `owns` globs, and the
+  moves view's files were in no set - so alt-clicking a diff row (or a hunk row, now that hunks
+  render through `DiffPane.jsx`) resolved to a file no set owns and led nowhere. A `review-moves`
+  set now owns the moves area, the detail set owns `DiffPane.jsx` and `diffControls.js` beside
+  the hunks that render through them, and the shell set picks up `MergePrep.jsx`, which no set
+  owned either. A regression test asserts every source file the page builds is owned by some
+  set, so a new view can no longer arrive uneditable.
+- **2027-01-02 - the inventory recognises a wrapped condition that gained one boolean clause.**
+  `dvc0006` joins `DIFF_RULES`: one side wraps one logical condition over lines and, joined,
+  it is the other side verbatim plus one clause around `&&`, `||`, `!` or a comparison. The
+  check is `reWrapClause` in `moves.js` - join each side, word-diff the joined texts, require
+  the preserved side to reappear exactly and the extra text to be boolean-operator material -
+  and auto reads it first, being the most specific shape. Compact mode then shows the change
+  as one row of the joined logical line: the physical breaks are gone, the added clause is the
+  highlight, and the preserved condition stays readable around it.
+- **2027-01-02 - a condition refactored into named variables and a term the other side added
+  to it now merge structurally.** When the line-wise placement window does not locate in the
+  moved copy - our side refactored an if-condition into `boolean` variables while the other
+  side added a conjunct to the same condition - `MovePreparer` falls to
+  `RefactoredConditionMerge`: the conflict is read as one added conjunct, the declaration the
+  refactor named the disjunct's atoms after is found, and the term is folded into it (`&&
+  !name` when the refactor named the negated clause too, else the term's own text). The
+  destination's if lines stay as our side wrote them, and a conflict wider than the shape -
+  two disjuncts changed, a change outside the condition, a slot left inline - keeps today's
+  line-wise verdict. Pinned by unit tests and by a preparation test on a real three-tree
+  repository.
+- **2027-01-02 - the compiler-free engine folds an incoming condition term into a refactored
+  condition, and the catalog names the case mcc0033.** The new rule
+  `REFACTORED_CONDITION_ADDITION` (`src/resolvers/refactored-condition.js`, dispatched before
+  the core-token gate) reads the shape where one side named a condition's atoms in boolean
+  declarations while the other added one conjunct to the same condition as the base carried it:
+  the term folds into the declaration the refactor named the atoms after (`&& !name` when the
+  refactor named the negated clause too), the local if lines stay as they were written, and any
+  wider conflict keeps the line-wise verdict. The catalog case `mcc0033`
+  (`refactored-condition-addition`, java) pins it end to end: fixtures, the expected merged
+  text, the gallery card with its strategy purpose and git-failure narrative, the regenerated
+  docs site, and the append-only frozen-code row and live-report counts.
+- **2027-01-02 - the example catalog supports several tests per case, and the gallery shows
+  them.** A case can carry variants: `examples/cases/mccNNNN/<lang>/variants/<slug>/` holds
+  the same three inputs and expectation shape beside the language folder's own fixtures, and
+  the loader exposes each as its own catalog entry sharing the scenario key, the mcc code and
+  the language's contract test file. `mcc0033` is the first case with them: the raw-term
+  fold (the added clause names atoms no declaration carries, so the fold carries the term
+  itself) and the two-disjuncts boundary (a term added to two disjuncts is wider than the
+  rule claims, and stays MANUAL). The gallery gained the display: one tab per language per
+  scenario, a labelled card per variant inside it (a `variant` badge, a `data-variant`
+  attribute), the snapshot JSON carries the variant fields, and the pins that counted tabs
+  per example now count them per scenario-language, beside new pins for the variant cards,
+  the variants-share-the-code identity, and the refusal variant's two tags.
+- **2027-01-02 - the gallery categorises cases by resolver family, with coloured
+  resolution-level icons, a language selector at the menu top, and variant tabs.** The
+  outcome grouping (Auto-merged / Suggested merge / Left to a human) is gone: a case's
+  automerge ability varies by variant and by language - the same import merge automerges in
+  Java and stays manual in Python, where ordering is meaning - so outcome is not a strict
+  grouping. The menu groups by RESOLVER FAMILY instead, one row per case in catalog order,
+  and every row and section header carries the coloured dot of each resolution level the case
+  reaches (`RESOLUTION_LEVELS`, exported from src/docs.js so the review GUI can speak the
+  same vocabulary; cards carry their own level icon beside the kind pill). The language
+  chooser moved from the floating icon to the menu top, where it narrows the whole gallery -
+  rows, icons and tabs - saved in localStorage. The per-case tabs are now the VARIANTS
+  ("Java · raw-term fold"); the hash keeps its /<language> segment as the variant's language
+  scope, and the variant itself is named by its card's id hash.
+- **2027-01-02 - the gallery's language scope is a real choice: no all-languages option,
+  an ask dialog when none is chosen, the choice in the address, and a logo per language.**
+  The selector's empty value is the not-chosen state, covered by a modal that asks for one
+  language (a logo button per language); a pick persists, narrows the gallery, and rewrites
+  the address - the shown scenario's `#mccXXXX/<language>` segment, or the bare
+  `#<language>` on the intro, which a shared link can now carry and which moves the selector
+  on load. Every option and ask button carries the language's glyph (`LANGUAGE_LOGOS`,
+  exported), so the collapsed selector shows the chosen language's logo too. Glyphs, not
+  images: the page stays self-contained at view time.
+- **2027-01-02 - the gallery's language logos are the icon tree's marks, inlined, and the
+  language control is a custom dropdown.** The selector is no longer a native select - one
+  cannot render an image inside its options or in its collapsed face - but a dropdown button
+  whose face and whose list options carry each language's mark from
+  `src/icons/language-icons/<lang>.svg`, inlined at build time so the page stays
+  self-contained (24 marks: list, ask dialog, and the hidden logos div the collapsed button
+  clones from). The glyph map (`LANGUAGE_LOGOS`) stays as the stated fallback for a language
+  the tree carries no svg for, and `build-docs.js` reports any such language instead of
+  letting one pass in silence; the catalog's eight languages all carry marks today. The ask
+  dialog, the hash-carried choice, the saved scope and the narrowing all moved with the
+  control (`selectedLanguage` / `setLanguageScope` / `chooseLanguage`), and docs.test pins
+  the per-language mark in all three places plus the not-a-native-select face.
+- **2027-01-02 - a menu row's corner is one group: the resolution-level dots sit left of the
+  mcc code.** The dots rode the row's flex flow beside the title while the code floated alone
+  in the bottom-right corner, so the two met pieces read as one space split in two. They now
+  share it: a `.menu-meta` group holds the dots and the code at the row's bottom-right, dots
+  left of the code, and the row is a plain block with the wrapping title above the corner.
+  docs.test pins the corner's order - title, then dots, then code - and the group's own CSS.
+- **2027-01-02 - with no language chosen the gallery opens on the introduction with the
+  cases disabled, a menu click opens the selection, the selector loses its label, and the
+  top item becomes home.** The covering ask dialog is gone: a load with no saved choice and
+  no language in the address lands on the introduction, every menu case carries
+  `aria-disabled` and its name recedes to the muted grey, and every click on one opens the
+  language dropdown instead of the case. The LANGUAGE label above the selector is gone - the
+  selection and its name are the label now, larger to take the space the label had - and the
+  top-level item is renamed home with an inlined house icon (`HOME_ICON_SVG`); the #intro
+  hash grammar is unchanged. docs.test pins the gating, the disabled look, the label-less
+  larger selector and the home item.
+- **2027-01-02 - the menu is one flat list ordered by case number with a search box, and the
+  language is forced by the address alone.** The family grouping heads are gone: the rail is
+  ONE flat list in mcc-number order (the right pane's sections follow the same order), with a
+  search box above it filtering the rows by title, code or language name (a `data-search` per
+  row, an empty-list note when nothing matches). The language choice is no longer saved in
+  localStorage - a load without a language in the address ALWAYS forces the selection (cases
+  disabled, a click on one opens the dropdown), so a saved browser value can never skip it;
+  the hash remains the choice's carrier. docs.test pins the flat order, the search text, and
+  the absence of any browser-saved language.
+- **2027-01-02 - the address names the variant, and the display tabs are the variants only.**
+  The hash grammar gained its third segment: `#mccXXXX/<language>/<variant>` - a row click,
+  a tab click (replaceState) and a language pick all write the selected variant's slug, and an
+  incoming hash's variant segment picks its tab on load. The display tab row is the case's
+  variants and nothing else: a case without variants carries NO tab row - its card sits
+  directly under the header, the language scope choosing which panel stands (`data-has-variants`
+  on the section drives it) - while mcc0033 keeps its three shape tabs. docs.test pins the
+  grammar, the variant writes, the tab count per variant-carrying scenario, and the
+  tab-less variant-less sections.
+- **2027-01-02 - the search query wins over the language scope, so a case code finds its
+  case.** Scoping AND-ed the query down to nothing whenever the case lived in another
+  language (searching 33 with Zig scoped matched nothing, because mcc0033 is java): a
+  non-empty query now shows every row it matches whatever the scope, and clicking an
+  out-of-scope result widens the scope to the case's first language - the way an incoming
+  hash widens it - so the pane shows what the click asked for. An empty query keeps the pure
+  scope narrowing. docs.test pins both halves.
+- **2027-01-02 - the rail keeps unavailable cases visible: disabled, and without their
+  dots.** The language scope no longer hides rows: a case the scoped language does not carry
+  stays on the rail with `aria-disabled`, its name receded and its level dots hidden (the row's
+  `.menu-levels` span hidden), and a click on it does nothing - the rail always shows the
+  whole catalog's shape and the scope only disables. Search keeps hiding only the rows it does
+  not match, and the widen-on-click for out-of-scope results is gone with the hiding, since an
+  unavailable case cannot be opened at all now. docs.test pins the availability test, the
+  hidden dots and the dead click.
+- **2027-01-02 - the display tabs are named by the shape they study, and the level dots lead
+  the tab row.** A variant tab no longer carries its language name - the scope already says the
+  language - so the base entry gained a `variantLabel` ("fold by named clause") beside the two
+  variant labels, and a tab is the shape name alone. The resolution dots move into the tab row
+  as its FIRST item when a case carries variants (`.language-tabs .section-levels`, centred on
+  the tabs' height), and stay in the section header when it carries none. docs.test pins the
+  three shape names, the absence of any language-prefixed tab label, and the dots-leading-row
+  order.
+- **2027-01-02 - the outcome palette separates its hues by hue AND lightness, so the dots
+  never blur together.** Suggestion sat at #b45309 (orange) beside manual's #b91c1c (red): the
+  same lightness, 26 degrees of hue - at dot size the two read as one mark. Suggestion moves to
+  blue (#2563eb) and review out of the warm band into a single bright yellow (#eab308, dark ink
+  on its pill because white on yellow fails contrast), so the warm band holds one yellow and
+  red stays alone in the warm-dark band; auto's green and the unsupported grey stay. The intro
+  paragraph names the four dots by their new colours and drops its stale "groups the cases by
+  resolver family" claim. docs.test pins the three hexes and the yellow pill's ink.
+- **2027-01-02 - the section header drops its top rule and its amber eyebrow: the mcc code is
+  the title's first words, in gray.** The 2px ink rule above every section and the
+  "MCC0033 · REFACTORED CONDITION" eyebrow are gone; the h2 now opens with a gray
+  `.section-code` span carrying the mcc code, and the family label survives only on the
+  cards' eyebrows and the byline count. docs.test pins the absent rule, the eyebrow-less
+  header, the gray code span and its CSS.
+- **2027-01-02 - the dots belong to each tab: one per tab, and no combined row anywhere.** The
+  previous turn's combined dot row - at the head of the tab row and in variant-less headers -
+  is gone. The menu row keeps the union of every level the scenario reaches, but each specific
+  test carries exactly one dot: a variant tab carries the level its own variant decides
+  (mcc0033: two suggestion tabs and one manual tab), and each card its one dot beside its
+  outcome pill. The `.section-levels` markup and its CSS are gone; `.language-tab
+  .level-icon` leads the tab label. docs.test pins one dot per tab with the right hue per
+  variant and the absent combined row.
+- **2027-01-02 - a click on a disabled case now actually opens the language selection.** The
+  row click called setListOpen(true), but the very same click then bubbled to the document's
+  click-outside handler, which closed the list again on the spot - the popup never appeared to
+  open at all. The row handler now takes the event and stops propagation on that path, so the
+  selection stays open until an option is picked, Escape, or a click outside it. docs.test
+  pins the propagation stop alongside the open call, and the hamburger test pins the new
+  handler signature.
+- **2027-01-02 - every click that is not the toggle or an option dismisses the language
+  popover.** The document handler treated the whole dropdown container as "inside", so a click
+  on the list's own padding - between two options - left it open. Now only the toggle button
+  and the option rows are exempt: a click on the padding, on a menu row, or anywhere outside
+  closes it. An option pick dismisses first and lands the choice after it, so the pick always
+  closes the list even if applying the choice were to throw. docs.test pins both halves.
+- **2027-01-02 - the menu row's dots narrow to the chosen language.** The row carried the
+  union of every level the scenario reaches in ANY language, so with Java scoped mcc0015
+  showed two dots (auto and suggestion) although java is a single auto-merging test. Every
+  menu dot now carries the languages that reach it (`data-langs`), and the scope filter hides
+  the ones it excludes - java scoped shows mcc0015's auto dot alone, and mcc0033 (java-only
+  variants) keeps its two - while no language chosen keeps the whole row disabled and
+  dot-less. `.level-icon[hidden]` restates the hidden state against the author display, and
+  the intro sentence and the menu comment now say per-language. docs.test pins the filter
+  line, the hidden rule and mcc0015's two dots' language sets.
+- **2027-01-02 - the language popover matches the selector's face, recedes what the shown
+  scenario lacks, and announces a receded pick.** The list rows carry the button face's style
+  and size - 18px mark, 15px bold, 11px padding - so the popover reads as a stack of the
+  selector's own face. When a scenario is shown, the languages with no case for it recede to
+  gray with a desaturated mark, refreshed on open and on every scenario change. Clicking a
+  receded option writes a notice under the selector ("No test for mccXXXX in <language>.
+  Opening the introduction in <language>."), takes the language as the scope and lands on the
+  introduction in it under #<language>. docs.test pins the face match, the receded class and
+  CSS, the notice element and text, and the redirect.
+- **2027-01-02 - the receded-pick notice is a top-of-screen toast, gone after a few seconds.**
+  The sticky panel under the language selector is gone: the notice is now a fixed toast
+  centred at the top of the screen (role=status), written by a receded pick and hidden again
+  four seconds later, the timer cleared on every pick so a new notice replaces the old one.
+  docs.test pins the toast placement, the notice's absence under the selector, and the timer.
+- **2027-01-02 - a gray menu row opens a language popover anchored to the row.** With a
+  language scoped, clicking a case the scope does not carry used to do nothing; it now opens a
+  fixed popover beside the clicked row - below it when the viewport has room, above when it
+  does not - carrying the selector's face, gray for the languages that hold no test for that
+  case and navigable for the ones that do. A gray pick writes the top toast ("No test for
+  mccXXXX in <language>.") without redirecting, since the reader is browsing support; a
+  carried pick switches the scope, selects the case in that language and scrolls to its card.
+  Escape and a click outside close it, and it and the selector's list are mutually
+  exclusive. docs.test pins the anchor, the navigation pick, the gray toast and both closes.
+- **2027-01-02 - neither language list scrolls, and the row popover's navigation pick
+  stopped swallowing its own case code.** The 320px cap and overflow on the selector list and
+  the row popover are gone: eight rows fit the selector's face stack without a scrollbar,
+  and a cap hid the first language behind one. The pick handler closed the popover before
+  navigating, and closing clears the popover's code, so the navigation ran with an empty
+  code: every section hid, the intro hid with it, and no hash was written - the "url stayed
+  and the right side went empty" report. The code is captured before the close now, for both
+  the navigation and the gray toast. docs.test pins the captured code, both navigations and
+  the absent max-height on both lists.
+- **2027-01-02 - mcc0033 carries the scenario in all eight languages, measured not assumed.**
+  The refactored-condition case had java-only variants for no reason; the other seven now
+  carry the same three shapes - the named-clause fold, the raw-term fold, the two-disjuncts
+  boundary - in their own spelling: const/bool declarations, and/or, python's if-elif. Every
+  verdict is measured from the live resolver: jsharp, spelled like java, folds exactly as
+  java does (two SUGGESTION files and the boundary refusal), while the textual rule reads the
+  `boolean` keyword and `&&`/`||`/`!` and finds no declaration to fold into elsewhere, so the
+  other six languages measure MANUAL - the boundary the rule honestly claims. Seven new
+  contract test files mirror java.test.js per language, the metadata carries all eight
+  languages, and the live report counts move: suggestion 57 -> 59, manual 57 -> 76, files
+  207 -> 228. The resolver header records the structural twin - the AST parsers sit beside
+  the rule, and which of the two is suited as the tester is a measured future comparison,
+  not an assumption - while the current textual approach stays.
 - **2027-01-01 - a removal-vs-keep collision gets its own type: `DELETE_VS_KEEP` (handling
   `MANUAL`).** Measured on a real merge the same day: one branch relocated a group of methods to
   another class, the other kept them in place, and the line merge cut the group as a one-sided

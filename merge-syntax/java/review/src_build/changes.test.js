@@ -19,6 +19,7 @@ import {
   hunkCardId,
   hunkLabel,
   hunkLines,
+  hunkOps,
 } from '../src/changes.js'
 import { fileBadge } from '../src/status.js'
 import { jumpEntries } from '../src/sourcePanes.js'
@@ -218,4 +219,25 @@ test('fileBadge is the awareness fact: conflicted counts its blocks, clean count
   assert.equal(old.kind, 'clean')
   assert.equal(old.label, 'clean — git merged alone, no changes')
   assert.equal(old.changes, 0)
+})
+
+test('a hunk becomes diff ops, so the strip renders through the page\'s diff component', () => {
+  const ops = hunkOps({
+    kind: 'REPLACEMENT',
+    oursStart: 555, oursEnd: 557, theirsStart: 553, theirsEnd: 563,
+    oursLines: ['a', 'b'],
+    theirsLines: ['c', 'd', 'e'],
+  })
+  assert.deepEqual(ops, [
+    { t: 'del', text: 'a', a: 555 },
+    { t: 'del', text: 'b', a: 556 },
+    { t: 'add', text: 'c', b: 553 },
+    { t: 'add', text: 'd', b: 554 },
+    { t: 'add', text: 'e', b: 555 },
+  ], 'each side\'s lines carry that side\'s number from the hunk\'s own half-open range')
+  assert.deepEqual(hunkOps(null), [], 'no hunk, no ops')
+  assert.deepEqual(
+    hunkOps({ oursStart: 3, oursEnd: 4, theirsStart: 0, theirsEnd: 0, oursLines: ['x'], theirsLines: [] }),
+    [{ t: 'del', text: 'x', a: 3 }],
+    'a pure deletion is a deletion run with nothing to pair against')
 })

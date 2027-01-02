@@ -2,6 +2,7 @@
 // {enabled:true, blockMarker: "implicit"}
 package com.codebuddy.merge;
 
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -89,11 +90,11 @@ public final class DeleteVsKeepConflictResolver extends AbstractConflictResolver
                 + carriedSignificantCount(baseFileLines, kept) + " of " + kept.size()
                 + " significant line(s), first: " + (kept.isEmpty() ? "" : kept.get(0)) + ")";
         String preparationNote = preparation == null
-            ? ""
+            ? leftBehindNote(conflict.getMoveBlockSummary())
             : " The move map names this content, but preparation could not place the other side's "
                 + "change (" + preparation.status() + ": " + preparation.reason()
                 + "), so the block stays with a human.";
-        return ConflictResolution.manual(conflict)
+        ConflictResolution.Builder builder = ConflictResolution.manual(conflict)
             .analysisLevel(AnalysisLevel.STRUCTURE)
             .explanation(evidence
                 + ": one branch removed that content here while the other kept it, so the empty side "
@@ -103,16 +104,66 @@ public final class DeleteVsKeepConflictResolver extends AbstractConflictResolver
                 + "branch wrote, so no answer is applied and none is offered: a reviewer chooses "
                 + "between the removal and the kept side."
                 + preparationNote)
-            .alternativePaths(describeOptions(conflict))
-            .build();
+            .alternativePaths(describeOptions(conflict));
+        List<String> warnings = leftBehindWarnings(conflict.getMoveBlockSummary());
+        if (!warnings.isEmpty()) {
+            builder.warnings(warnings);
+        }
+        return builder.build();
+    }
+
+    /**
+     * The one sentence a manual card owes when the move map named this content but preparation
+     * placed none of it: the scope of what the map declared, in the block's own words.
+     */
+    private static String leftBehindNote(MoveBlockSummary summary) {
+        if (summary == null || summary.unprepared().isEmpty()) {
+            return "";
+        }
+        return " The move map named this content (" + summary.declared() + " member(s), "
+            + summary.from() + " to " + summary.to() + "), but preparation placed none of it: "
+            + joinNames(summary.unprepared()) + ".";
+    }
+
+    /**
+     * The warnings a card owes when the other side changed content inside this block that
+     * preparation left behind: accepting the removal would lose those changes unless the reviewer
+     * applies them at the destination by hand. One warning per entry the other side touched.
+     */
+    private static List<String> leftBehindWarnings(MoveBlockSummary summary) {
+        if (summary == null) {
+            return List.of();
+        }
+        List<String> warnings = new ArrayList<>();
+        for (MoveBlockSummary.Unprepared entry : summary.unprepared()) {
+            if (entry.theirChangeRanges() <= 0) {
+                continue;
+            }
+            warnings.add(entry.name() + ": the other side changed " + entry.theirChangeRanges()
+                + " line range(s) inside it and preparation left it behind (" + entry.status()
+                + (entry.reason() == null ? "" : ": " + entry.reason()) + "). Apply it at "
+                + summary.to() + " by hand after accepting, or refuse.");
+        }
+        return warnings;
+    }
+
+    /** The entries' names, for a sentence; "a file entry" when one is unnamed. */
+    private static String joinNames(List<MoveBlockSummary.Unprepared> entries) {
+        List<String> names = new ArrayList<>();
+        for (MoveBlockSummary.Unprepared entry : entries) {
+            names.add(entry.name() == null ? "a file entry" : entry.name());
+        }
+        return String.join(", ", names);
     }
 
     /**
      * The prepared reading: the move map proved this removal was a move, and the preparation run
-     * placed the other side's change at the destination. The offered answer keeps the removal - the
-     * empty side verbatim - because the kept copy now lives at the destination, and the destination
-     * edit travels with the manifest's patch. Kind {@code REVIEW}: the tool is prepared to apply it
-     * and wants a nod, never a silent application.
+     * placed the other side's change at the destination. The card says the ONE thing to do (accept:
+     * the kept side here duplicates what now lives at the destination) and the ONE trap (whatever
+     * the other side changed inside this block that preparation left behind: apply it by hand or
+     * refuse). The block-level summary carries both facts; the single entry's patch travels with
+     * the manifest and the page's panel, not in this sentence. Kind {@code REVIEW}: the tool is
+     * prepared to apply it and wants a nod, never a silent application.
      */
     private ConflictResolution preparedResolution(Conflict conflict, MovePreparation preparation) {
         String first = conflict.getBranch1Code();
@@ -122,27 +173,25 @@ public final class DeleteVsKeepConflictResolver extends AbstractConflictResolver
         ConflictResolution.ResolutionStrategy strategy = firstIsEmpty
             ? ConflictResolution.ResolutionStrategy.PREFER_BRANCH1
             : ConflictResolution.ResolutionStrategy.PREFER_BRANCH2;
-        String destinationEdit = !preparation.hasDestinationEdit()
-            ? "The other side changed " + preparation.theirChangeRanges()
-                + " line(s) in the moved content"
-                + (preparation.theirChangeRanges() == 0 ? ", and there is no destination edit to apply."
-                    : ", but the change needed no placement here.")
-            : "The other side's change (" + preparation.theirChangeRanges() + " line range(s)"
-                + (preparation.destDiffersFromBase()
-                    ? ", applied onto the moved copy even though the move refactor touched it"
-                    : "")
-                + ") is prepared at " + preparation.to()
-                + " and recorded in " + MovePreparer.MANIFEST_RELATIVE_PATH + "."
-                + inlinePatch(preparation);
-        return reviewResolution(conflict, strategy)
+        MoveBlockSummary summary = conflict.getMoveBlockSummary();
+        String destination = summary != null ? summary.to() : preparation.to();
+        String scope = summary == null
+            ? "the move map declared this content moved to " + destination
+            : summary.declared() + " member(s) declared moved from " + summary.from() + " to "
+                + destination + ", " + summary.prepared() + " prepared";
+        List<MoveBlockSummary.Unprepared> changed = summary == null
+            ? List.of()
+            : summary.unprepared().stream().filter((entry) -> entry.theirChangeRanges() > 0).toList();
+        String trap = changed.isEmpty()
+            ? " The other side changed nothing inside this block that preparation left behind."
+            : " The other side changed " + joinNames(changed)
+                + " inside this block and preparation left it behind: apply it at " + destination
+                + " by hand after accepting, or refuse.";
+        ConflictResolution.Builder builder = reviewResolution(conflict, strategy)
             .analysisLevel(AnalysisLevel.STRUCTURE)
             .resolvedCode(resolved)
-            .explanation("The move map declared this content moved from " + preparation.from()
-                + " to " + preparation.to() + ", the base evidence proves the removal here, and the "
-                + "preparation run placed the other side's change at the destination. The prepared "
-                + "answer keeps the removal - the empty side verbatim - because the kept copy now "
-                + "lives at " + preparation.to() + "; keeping it here would duplicate the logic. "
-                + destinationEdit + " Nothing is applied until a reviewer accepts.")
+            .explanation("Accept the prepared removal: the kept side here duplicates content the "
+                + "move map placed at " + destination + " (" + scope + ")." + trap)
             .alternativePaths(List.of(
                 newFixPath(conflict)
                     .description("Accept the prepared removal")
@@ -158,20 +207,11 @@ public final class DeleteVsKeepConflictResolver extends AbstractConflictResolver
                         + "(" + MovePreparer.MANIFEST_RELATIVE_PATH + "). Refusing keeps the kept "
                         + "side here, duplicating logic the removing branch relocated.")
                     .build(),
-                manualFixPath(conflict)))
-            .build();
-    }
-
-    /** The patch inline when it is short enough to read in the explanation, the path otherwise. */
-    private static String inlinePatch(MovePreparation preparation) {
-        String patch = preparation.patch();
-        if (patch == null || patch.isBlank()) {
-            return "";
+                manualFixPath(conflict)));
+        for (String warning : leftBehindWarnings(summary)) {
+            builder.warning(warning);
         }
-        long lines = patch.lines().count();
-        return lines <= 40
-            ? " The patch:\n" + patch.stripTrailing()
-            : " The patch (" + lines + " lines) is in " + MovePreparer.MANIFEST_RELATIVE_PATH + ".";
+        return builder.build();
     }
 
     @Override

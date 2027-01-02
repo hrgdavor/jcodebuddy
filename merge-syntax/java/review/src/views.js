@@ -1,9 +1,12 @@
 /**
  * The page's view modes and the conflict layouts, as rules rather than as components.
  *
- * <p>The page has three views, switched by the top nav: <b>init</b> (the analysis launcher — shown
+ * <p>The page has four views, switched by the top nav: <b>init</b> (the analysis launcher — shown
  * when there is no report to review, or whenever the reviewer opens it), <b>summary</b> (the run's
- * counts and the file list), and <b>detail</b> (the open file's conflicts). A `?file=<path>`
+ * counts and the file list), <b>moves</b> (the move map's triage: which moved members the other
+ * side touched, the assurance record that they must not return to the source class, and how each
+ * lands at the destination — shown only when the report carries a preparation run), and <b>detail</b>
+ * (the open file's conflicts). A `?file=<path>`
  * deep-link still lands in detail, which is the one view rule this page has always had; the rest
  * is new navigation over the same content.</p>
  *
@@ -28,7 +31,7 @@
  */
 
 /** The views the top nav switches between, in nav order. */
-export const VIEWS = ['init', 'summary', 'detail']
+export const VIEWS = ['init', 'summary', 'moves', 'detail']
 
 /** The layouts a conflict's panes can take, in selector order. `diff` replaces the panes with the strip. */
 export const LAYOUTS = ['columns', 'rows', 'grid', 'diff']

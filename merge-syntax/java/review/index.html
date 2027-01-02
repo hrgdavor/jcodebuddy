@@ -257,15 +257,15 @@
       /* The layout picker: a single-select icon button group (Task-8), one button per layout.
          The active one wears the nav's own highlight; the icons are inline SVGs stroked in
          currentColor, so the active colour carries into the glyph itself. */
-      .topbar-detail .layout-picker { display: inline-flex; gap: 2px; align-items: center; }
-      .topbar-detail .layout-btn {
+      .layout-picker { display: inline-flex; gap: 2px; align-items: center; }
+      .layout-btn {
         display: inline-flex; align-items: center; justify-content: center;
         width: 26px; height: 24px; padding: 0; border: 1px solid var(--line);
         border-radius: 6px; background: #fff; color: var(--muted); cursor: pointer;
       }
-      .topbar-detail .layout-btn:hover { color: var(--fg); border-color: var(--fg); }
-      .topbar-detail .layout-btn.active { border-color: #2f6feb; background: #eef2ff; color: #2f6feb; }
-      .topbar-detail .layout-btn svg { display: block; }
+      .layout-btn:hover { color: var(--fg); border-color: var(--fg); }
+      .layout-btn.active { border-color: #2f6feb; background: #eef2ff; color: #2f6feb; }
+      .layout-btn svg { display: block; }
       /* The jump dropdown (ask of 2026-12-28): a button plus a popup menu in place of the plain
          <select>. The button shows the current change; the menu lists every change with its
          class badge — the summary's vocabulary — and a per-class counter heads the list. The
@@ -533,21 +533,10 @@
         border: 1px solid var(--line); border-radius: 6px; background: var(--card);
         margin-bottom: 8px; overflow: hidden;
       }
-      .hunkhead {
-        font: 11px/1.6 ui-monospace, "Cascadia Mono", Consolas, monospace; color: var(--muted);
-        padding: 4px 10px; background: #fafaf8; border-bottom: 1px solid var(--line);
-      }
-      .hunkline {
-        display: flex; gap: 8px; padding: 0 10px;
-        font: 12px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace;
-        white-space: pre-wrap; word-break: break-word;
-      }
-      .hunkline.add { background: rgba(26, 127, 55, 0.07); }
-      .hunkline.del { background: rgba(180, 35, 24, 0.06); }
-      .hunkmarker { flex: none; width: 1em; text-align: center; user-select: none; }
-      .hunkline.add .hunkmarker { color: var(--auto); }
-      .hunkline.del .hunkmarker { color: var(--manual); }
-      .hunktext { min-width: 0; }
+      /* The hunk card is the .hunk box; the diff component inside it loses its own border so the
+         card keeps one edge. Its rows are uncapped (cap off): the strip shows the whole hunk, not
+         a scrolling window into it. */
+      .hunk .movediff { border: 0; border-radius: 0; }
       /* The hunk as a selector: clickable when the strip can select it, and the selected hunk
          carries a quiet ring so the strip shows what the editor set is dimming around. */
       .hunk.clickable { cursor: pointer; }
@@ -582,6 +571,148 @@
       }
       table.callsites td.site { white-space: nowrap; }
       table.callsites tr:last-child td { border-bottom: none; }
+      /* The "what moved" panel beside a prepared answer: the move's own facts (from, to, status)
+         and the patch to apply at the destination. Same column posture as .paramadd. */
+      .prepmove { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; }
+      .prepmove .note { margin-top: 2px; }
+      .prepmove code { font: 11px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace; word-break: break-all; }
+      .prepmovepatch {
+        font: 11px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace;
+        white-space: pre; overflow-x: auto; margin: 4px 0 2px;
+        background: #f6f8fa; border: 1px solid var(--line); border-radius: 4px; padding: 6px 8px;
+      }
+      /* The moves view: one triage row per moved member. Same column posture as the panels above,
+         with the confirmation and the destination decision stacked under each member's facts. */
+      .movesview { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; }
+      .movesview h1 { margin: 4px 0 2px; }
+      .movesview .cardmeta code { font: 11px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace; word-break: break-all; }
+      .movesactions { display: flex; gap: 6px; align-items: center; }
+      /* The tree on the left, the selected member's three readings on the right: the member is
+         the point, so the right column is the wider one. */
+      .movesbody {
+        display: grid; grid-template-columns: var(--movetree-w, 320px) 6px minmax(0, 1fr);
+        gap: 0 6px; align-items: start;
+      }
+      /* The one divider between the list and the diff: drag it and the list takes or gives the
+         width, the diff keeping the rest; the width rides the body's CSS variable. */
+      .movesplitter { cursor: col-resize; border-radius: 3px; align-self: stretch; background: var(--line); }
+      .movesplitter:hover { background: #b6bcc4; }
+      .movestree { display: flex; flex-direction: column; gap: 8px; max-height: 70vh; overflow-y: auto; }
+      .movegroup { border: 1px solid var(--line); border-radius: 4px; background: #fff; }
+      .movegrouphead {
+        display: flex; flex-direction: column; gap: 1px;
+        padding: 5px 8px; border-bottom: 1px solid var(--line); background: #f6f8fa;
+      }
+      .movegrouphead code { font: 11px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace; word-break: break-all; }
+      .moverow {
+        display: flex; gap: 6px; align-items: baseline;
+        padding: 3px 8px; cursor: pointer; font-size: 12px;
+      }
+      .moverow:hover { background: #f6f8fa; }
+      .moverow.sel { background: #e7ecf7; }
+      .movename { font: 12px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace; }
+      .moveicons { margin-left: auto; color: var(--muted); white-space: nowrap; }
+      .movestatus { font-weight: 600; }
+      .movestatus.ok { color: #1a7f37; }
+      .movestatus.bad { color: #b35900; }
+      .movesright { display: flex; flex-direction: column; gap: 6px; }
+      .movesdetail { display: flex; flex-direction: column; gap: 6px; }
+      .moveshead2 { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
+      .moveshead2 code { font: 12px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace; word-break: break-all; }
+      .movesstrip { display: flex; flex-direction: column; gap: 4px; border: 1px solid var(--line); border-radius: 4px; padding: 6px 8px; background: #fff; }
+      .moveconfirm { font-size: 12px; }
+      .moveconfirm code { font: 11px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace; word-break: break-all; }
+      .movedest { display: flex; flex-direction: column; gap: 2px; }
+      .movedest label { font-size: 12px; }
+      .movediffs { display: flex; flex-direction: column; gap: 8px; }
+      /* The copy-prompt button: the member's incoming change as an agent task, one click away. */
+      .movesprompt {
+        align-self: flex-start; font-size: 12px; padding: 2px 8px; cursor: pointer;
+        border: 1px solid var(--line); border-radius: 6px; background: #fff; color: var(--fg);
+      }
+      .movesprompt:hover { border-color: var(--fg); }
+      /* One candidate declaration of an ambiguous name: its head above its base -> theirs diff. */
+      .movescandidate { border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; background: #fff; }
+      .movescandidatehead { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+      .movescandidatehead code { font: 11px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace; word-break: break-all; }
+      /* Their side's commits that changed the member: one card per commit, each with the diff of
+         the windows it changed - a change arrived in steps reads as steps. */
+      .moveshistory { display: flex; flex-direction: column; gap: 6px; }
+      .historyhead { font-size: 12px; font-weight: 600; }
+      .historycommit {
+        border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; background: #fff;
+        display: flex; flex-direction: column; gap: 6px;
+      }
+      .historycommithead { display: flex; gap: 8px; align-items: baseline; }
+      .movediff { border: 1px solid var(--line); border-radius: 4px; background: #fff; }
+      .movediffhead {
+        display: flex; justify-content: space-between; gap: 8px;
+        padding: 4px 8px; border-bottom: 1px solid var(--line); background: #f6f8fa; font-size: 12px;
+      }
+      .movedifftitle { font-weight: 600; }
+      .movediffbody {
+        max-height: 26vh; overflow: auto; padding: 2px 0;
+        font: 11px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace;
+      }
+      .movediffbody.nocap { max-height: none; overflow: visible; }
+      /* One diff row: both sides' line numbers, the mark, then the text. The changed rows carry
+         the colour; the unchanged ones stay plain so the change is the view. */
+      .moveline { display: flex; white-space: pre; }
+      .moveline .lineno {
+        flex: 0 0 3.5em; text-align: right; padding-right: 6px; color: #8c959f;
+        border-right: 1px solid var(--line);
+      }
+      .moveline .mark { flex: 0 0 1.2em; text-align: center; color: #8c959f; }
+      .moveline .text { padding-left: 6px; }
+      .moveline.add { background: #e6ffec; }
+      .moveline.add .mark { color: #1a7f37; }
+      .moveline.del { background: #ffebe9; }
+      .moveline.del .mark { color: #cf222e; }
+      /* The compact reading: one row per change, its text as word-diff segments - the characters
+         that changed highlighted, the rest of the line readable around them. */
+      .moveline.chg { background: #f6f8fa; }
+      .moveline.chg .mark { color: #8c959f; }
+      .moveline .w-add { background: #e6ffec; }
+      .moveline .w-del { background: #ffebe9; text-decoration: line-through; }
+      /* The line reading's own markup: inside a mostly-same pair, the characters that changed
+         read harder than the row's own tint - removed characters a harder red on the deletion,
+         added ones a harder green on the addition. */
+      .moveline.del .w-del { background: #ffb1a8; }
+      .moveline.add .w-add { background: #9df0b8; }
+      /* The ribbon's per-change icon: the reading this change gets, and the override the reviewer
+         chose for it alone. It sits at the row's right end, on the change's own band. */
+      .diffmodebtn {
+        margin-left: auto; flex: 0 0 auto; border: 1px solid var(--line); border-radius: 4px;
+        background: #fff; color: #57606a; font: 10px/1.4 ui-monospace, "Cascadia Mono", Consolas, monospace;
+        padding: 0 5px; cursor: pointer;
+      }
+      .diffmodebtn:hover { border-color: #8c959f; }
+      /* The inventory gallery: one card per rule, its scenario rendered in both readings. */
+      .diffgallery {
+        position: fixed; inset: 32px; z-index: 60; background: #fff; border: 1px solid var(--line);
+        border-radius: 8px; overflow: auto; padding: 14px 18px; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.25);
+      }
+      .diffgalleryhead { display: flex; align-items: baseline; gap: 10px; margin-bottom: 12px; }
+      .diffgallerytitle { font-size: 15px; font-weight: 600; }
+      .diffgalleryclose { margin-left: auto; }
+      .diffrule { border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; margin-bottom: 12px; }
+      .diffrulehead { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+      .diffrulehead code { font: 12px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace; }
+      .diffrulemode { font-size: 11px; border-radius: 4px; padding: 0 6px; }
+      .diffrulemode.word { background: #e6ffec; color: #1a7f37; }
+      .diffrulemode.line { background: #ddf4ff; color: #0969da; }
+      .diffrulescenario { font-size: 12px; margin-bottom: 2px; }
+      .diffrulepanes { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 8px; }
+      .moveline.gap { color: #8c959f; background: #f6f8fa; padding-left: 8px; }
+      /* The structural lens: the block a change run resides in, headed once per block. */
+      .moveline.blockhead { color: #57606a; background: #eaeef2; font-size: 11px; }
+      .moveline.blockhead .text { padding-left: 8px; }
+      /* The moves view's editor set: the regular diff's three panes over the selected member,
+         with the regular diff's controls in a bar above. The set's height is the view's business,
+         the .panes card's is the detail view's: min-height overridden, the tracks' mins kept. */
+      .moveseditor { margin-top: 10px; }
+      .movesbartool { display: flex; gap: 6px; margin-bottom: 6px; }
+      .moves-set { min-height: 420px; height: 62vh; }
       .hunk:focus { outline: 2px solid rgba(47, 111, 235, 0.35); outline-offset: 2px; }
       /* x-if toggles the `hidden` attribute; the authored display rules above (.badge, .exportbar,
          .panes, .jumpdrop, …) would otherwise keep a hidden node painting, so the attribute owns

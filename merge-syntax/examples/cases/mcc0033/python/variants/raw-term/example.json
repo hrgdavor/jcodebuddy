@@ -1,0 +1,12 @@
+{
+  "id": "refactored-condition-addition-raw-term-python",
+  "title": "Variant: the added clause names atoms the refactor left unnamed, so the fold carries the term itself",
+  "variantLabel": "raw-term fold",
+  "expectedKind": "MANUAL",
+  "expectedStrategy": "NO_COMPILER_FREE_RULE",
+  "testName": "REFACTORED_CONDITION_ADDITION raw-term variant: python",
+  "checks": {
+    "textNull": true,
+    "parseInputs": true
+  }
+}

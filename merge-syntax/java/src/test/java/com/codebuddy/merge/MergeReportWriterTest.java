@@ -196,6 +196,134 @@ class MergeReportWriterTest {
     }
 
     @Test
+    @DisplayName("a prepared move rides on its conflict, so the page can say what moved")
+    void carriesMovePreparation() {
+        MovePreparation preparation = new MovePreparation("member", "rotateNumber",
+            "old/Service.java", "new/CampaignManager.java", MovePreparation.Status.PREPARED,
+            null, 2, false, "moved text\n",
+            "--- a/new/CampaignManager.java\n+++ b/new/CampaignManager.java\n@@ -1 +1 @@\n-old\n+new\n");
+        Conflict conflict = new Conflict(ConflictType.DELETE_VS_KEEP, "old/Service.java",
+                "removed here while the other side kept it", "kept line\n", "kept line\n", "")
+            .withMovePreparation(preparation)
+            .withMoveBlockSummary(new MoveBlockSummary("old/Service.java",
+                "new/CampaignManager.java", 3, 2, 1,
+                List.of(new MoveBlockSummary.Unprepared("getNext", "UNRESOLVABLE",
+                    "the change does not locate in the moved copy", 1))));
+        MergeConflictResolver.MergeReport report = new MergeConflictResolver.MergeReport(
+            "old/Service.java", List.of(conflict), List.of(), "feature", List.of(),
+            ComparisonPolicy.DEFAULT, List.of());
+
+        String json = MergeReportWriter.toJson(List.of(report),
+            MergeBatch.using(MergeConflictResolver.create(TestTypeContexts.jdk())).summarize());
+        JsonNode written = new ObjectMapper().readTree(json).get("files").get(0);
+        JsonNode prep = written.get("conflicts").get(0).get("movePreparation");
+        assertTrue(prep != null && !prep.isNull(),
+            "the conflict carries its preparation, or the page cannot say what moved: " + json);
+        assertEquals("member", prep.get("kind").asText());
+        assertEquals("rotateNumber", prep.get("name").asText());
+        assertEquals("old/Service.java", prep.get("from").asText());
+        assertEquals("new/CampaignManager.java", prep.get("to").asText());
+        assertEquals("PREPARED", prep.get("status").asText());
+        assertTrue(prep.get("reason").isNull());
+        assertEquals(2, prep.get("theirChangeRanges").asInt());
+        assertTrue(prep.get("hasDestinationEdit").asBoolean());
+        assertTrue(prep.get("patch").asText().contains("CampaignManager.java"));
+
+        // The block-level tally beside the entry: the page's actionable card reads the move's
+        // scope and the changes preparation left behind off it.
+        JsonNode block = written.get("conflicts").get(0).get("moveBlockSummary");
+        assertTrue(block != null && !block.isNull(),
+            "the conflict carries its block-level tally: " + json);
+        assertEquals("old/Service.java", block.get("from").asText());
+        assertEquals("new/CampaignManager.java", block.get("to").asText());
+        assertEquals(3, block.get("declared").asInt());
+        assertEquals(2, block.get("prepared").asInt());
+        assertEquals(1, block.get("withPatch").asInt());
+        assertEquals(1, block.get("unprepared").size());
+        assertEquals("getNext", block.get("unprepared").get(0).get("name").asText());
+        assertEquals("UNRESOLVABLE", block.get("unprepared").get(0).get("status").asText());
+        assertEquals(1, block.get("unprepared").get(0).get("theirChangeRanges").asInt());
+
+        // The same report shape without a preparation: the key is absent, not null. "No preparation
+        // explains this block" is the honest state, and the page hides its panel on the absent key.
+        Conflict plain = new Conflict(ConflictType.DELETE_VS_KEEP, "old/Service.java",
+            "removed here", "kept line\n", "kept line\n", "");
+        String plainJson = MergeReportWriter.toJson(List.of(new MergeConflictResolver.MergeReport(
+            "old/Service.java", List.of(plain), List.of(), "feature", List.of(),
+            ComparisonPolicy.DEFAULT, List.of())),
+            MergeBatch.using(MergeConflictResolver.create(TestTypeContexts.jdk())).summarize());
+        assertTrue(new ObjectMapper().readTree(plainJson).get("files").get(0)
+            .get("conflicts").get(0).path("movePreparation").isMissingNode(), plainJson);
+    }
+
+    @Test
+    @DisplayName("the report carries the preparation manifest for the moves view, and absence is absence")
+    void carriesMovePrepManifest() {
+        MovePreparation prepared = new MovePreparation("member", "canPong", "Widget.java",
+            "modules/example/PingManagerImpl.java", MovePreparation.Status.PREPARED, null,
+            1, false, "the whole prepared file\n",
+            "@@ -1,2 +1,2 @@\n-old\n+new\n", 3, 4, 5, 6, "the base member\n");
+        MovePreparation unplaced = new MovePreparation("member", "getNext", "Widget.java",
+            "modules/example/PingManagerImpl.java", MovePreparation.Status.UNRESOLVABLE,
+            "the change does not locate in the moved copy", 2, false, null, null);
+        MovePreparer.Manifest manifest = new MovePreparer.Manifest("base", "ours", "theirs",
+            List.of(prepared, unplaced), java.util.Map.of("modules/example/PingManagerImpl.java",
+                "ours at the destination\n"),
+            java.util.Map.of("Widget.java", "theirs at the old home\n"));
+        MergeConflictResolver.MergeReport report = new MergeConflictResolver.MergeReport(
+            "Widget.java", List.of(), List.of(), "feature", List.of(),
+            ComparisonPolicy.DEFAULT, List.of());
+
+        String json = MergeReportWriter.toJson(List.of(report),
+            MergeBatch.using(MergeConflictResolver.create(TestTypeContexts.jdk())).summarize(),
+            java.util.Set.of(), java.util.Set.of(), manifest);
+        JsonNode written = new ObjectMapper().readTree(json);
+        JsonNode mergePrep = written.get("mergePrep");
+        assertTrue(mergePrep != null && !mergePrep.isNull(),
+            "the report carries the manifest, or the moves view has nothing to triage: " + json);
+        assertEquals("base", mergePrep.get("baseRef").asText());
+        assertEquals("ours", mergePrep.get("oursRef").asText());
+        assertEquals("theirs", mergePrep.get("theirsRef").asText());
+        JsonNode entries = mergePrep.get("preparations");
+        assertTrue(entries.isArray() && entries.size() == 2, entries.toString());
+        assertEquals("canPong", entries.get(0).get("name").asText());
+        assertEquals("PREPARED", entries.get(0).get("status").asText());
+        assertEquals(1, entries.get(0).get("theirChangeRanges").asInt());
+        assertTrue(entries.get(0).get("patch").asText().contains("@@"));
+        assertEquals("UNRESOLVABLE", entries.get(1).get("status").asText());
+        assertEquals(2, entries.get(1).get("theirChangeRanges").asInt());
+        assertTrue(entries.get(1).get("patch").isNull());
+        // The panes' facts ride the row: the prepared member text, and the member's window in
+        // each file it is read in (null when the entry was never placed).
+        assertEquals("the whole prepared file\n", entries.get(0).get("preparedDest").asText());
+        assertEquals(3, entries.get(0).get("destLine").asInt());
+        assertEquals(4, entries.get(0).get("destLines").asInt());
+        assertEquals(5, entries.get(0).get("srcLine").asInt());
+        assertEquals(6, entries.get(0).get("srcLines").asInt());
+        assertTrue(entries.get(1).get("destLine").isNull());
+        // The base's own copy of the member rides the row for the page's diffs; an entry that
+        // was never placed carries none.
+        assertEquals("the base member\n", entries.get(0).get("baseMember").asText());
+        assertTrue(entries.get(1).get("baseMember").isNull());
+        assertEquals("ours at the destination\n", written.get("mergePrep")
+            .get("oursSources").get("modules/example/PingManagerImpl.java").asText());
+        assertEquals("theirs at the old home\n", written.get("mergePrep")
+            .get("theirsSources").get("Widget.java").asText());
+
+        // No manifest at all - no preparation run for this repository - is the honest absence:
+        // the key is missing, not null and not an empty list.
+        String plainJson = MergeReportWriter.toJson(List.of(report),
+            MergeBatch.using(MergeConflictResolver.create(TestTypeContexts.jdk())).summarize());
+        assertTrue(new ObjectMapper().readTree(plainJson).path("mergePrep").isMissingNode(), plainJson);
+        // A manifest that prepared nothing is the same absence: an empty list is not a triage page.
+        String emptyJson = MergeReportWriter.toJson(List.of(report),
+            MergeBatch.using(MergeConflictResolver.create(TestTypeContexts.jdk())).summarize(),
+            java.util.Set.of(), java.util.Set.of(),
+            new MovePreparer.Manifest(null, null, null, List.of()));
+        assertTrue(new ObjectMapper().readTree(emptyJson).path("mergePrep").isMissingNode(), emptyJson);
+    }
+
+    @Test
     @DisplayName("every conflict carries its per-line composition (quality plan Phase 5, note 3)")
     void compositionPerConflict() throws IOException {
         Path target = MergeReportWriter.defaultTarget(tempDir);

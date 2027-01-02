@@ -17,6 +17,7 @@ import { resolveImports } from './resolvers/imports.js'
 import { resolveKeyedEntries } from './resolvers/keyed.js'
 import { resolveGrammarFields } from './resolvers/fields.js'
 import { resolveEnumConstants } from './resolvers/enum-constants.js'
+import { resolveRefactoredCondition } from './resolvers/refactored-condition.js'
 import {
   applyVerdictConfig,
   normalizeConfig,
@@ -407,6 +408,41 @@ async function resolveMergeCore({ language, base, ours, theirs, config, scenario
       }
     }
     return { language, ...fields.result }
+  }
+
+  // Refactored condition: one branch named the condition's atoms in declarations, the other
+  // added a conjunct to the condition as the base carried it. The rule runs before the core-token
+  // gate on purpose: the refactored side's core tokens differ from the base's by design, and the
+  // fold is exactly the change the gate would otherwise refuse to see.
+  const refactored = ruleEnabled('REFACTORED_CONDITION_ADDITION')
+    ? resolveRefactoredCondition(context) : null
+  if (refactored) {
+    const parsed = await parseDocument(language, refactored.text)
+    const diagnostics = []
+    if (!parsed.ok) {
+      diagnostics.push(...parsed.errors.map((error) => `${error.type} at ${error.startIndex}`))
+    } else {
+      // The structure check does not apply to this rule: folding a conjunct into an expression
+      // necessarily adds a node to the tree. What must hold instead: the fold amended exactly one
+      // line of our side, and no other.
+      const oursLines = documents.ours.text.split('\n')
+      const mergedLines = refactored.text.split('\n')
+      const differing = oursLines
+        .map((line, index) => (line === mergedLines[index] ? null : index))
+        .filter((index) => index !== null)
+      if (mergedLines.length !== oursLines.length || differing.length !== 1) {
+        diagnostics.push('verification: the fold amended one declaration line, and no other')
+      }
+    }
+    if (diagnostics.length) {
+      return {
+        language,
+        ...failure('REVIEW', 'VERIFICATION_FAILED',
+          'A refactored-condition fold was produced, then rejected by the verification.',
+          refactored.evidence, diagnostics),
+      }
+    }
+    return { language, ...refactored }
   }
 
   const coreEqual = sameArray(codeTokenTexts(documents.base), codeTokenTexts(documents.ours))

@@ -3,6 +3,8 @@
 package com.codebuddy.merge;
 
 import com.codebuddy.merge.jetbrains.text.ComparisonPolicy;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -11,6 +13,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Serialises resolution metadata to JSON so a renderer can present it.
@@ -65,11 +68,25 @@ public final class MergeReportWriter {
     public static Path write(Path target, List<MergeConflictResolver.MergeReport> reports,
                              MergeBatch.Summary summary, java.util.Set<String> generatedPaths,
                              java.util.Set<String> compareOnlyPaths) {
+        return write(target, reports, summary, generatedPaths, compareOnlyPaths, null);
+    }
+
+    /**
+     * Write the metadata with the move-preparation manifest attached: the top-level
+     * {@code mergePrep} key the review page's moves view reads (what the preparation run placed,
+     * per map entry, with the destination patch). {@code null} - or a manifest with no entries -
+     * leaves the key out, which is the honest "prep did not run": the page shows absence, never a
+     * fabricated empty state.
+     */
+    public static Path write(Path target, List<MergeConflictResolver.MergeReport> reports,
+                             MergeBatch.Summary summary, java.util.Set<String> generatedPaths,
+                             java.util.Set<String> compareOnlyPaths,
+                             MovePreparer.Manifest movePrep) {
         try {
             if (target.getParent() != null) {
                 Files.createDirectories(target.getParent());
             }
-            Files.writeString(target, toJson(reports, summary, generatedPaths, compareOnlyPaths),
+            Files.writeString(target, toJson(reports, summary, generatedPaths, compareOnlyPaths, movePrep),
                 StandardCharsets.UTF_8);
             return target;
         } catch (IOException e) {
@@ -101,6 +118,17 @@ public final class MergeReportWriter {
     public static String toJson(List<MergeConflictResolver.MergeReport> reports,
                                 MergeBatch.Summary summary, java.util.Set<String> generatedPaths,
                                 java.util.Set<String> compareOnlyPaths) {
+        return toJson(reports, summary, generatedPaths, compareOnlyPaths, null);
+    }
+
+    /**
+     * Render the metadata as JSON with the move-preparation manifest attached: see {@link
+     * #write(Path, List, MergeBatch.Summary, java.util.Set, java.util.Set, MovePreparer.Manifest)}.
+     */
+    public static String toJson(List<MergeConflictResolver.MergeReport> reports,
+                                MergeBatch.Summary summary, java.util.Set<String> generatedPaths,
+                                java.util.Set<String> compareOnlyPaths,
+                                MovePreparer.Manifest movePrep) {
         int generatedFiles = 0;
         int compareOnlyFiles = 0;
         for (MergeConflictResolver.MergeReport report : reports) {
@@ -115,8 +143,130 @@ public final class MergeReportWriter {
         json.append("  \"schemaVersion\": 2,\n");
         json.append("  \"summary\": ").append(summaryJson(summary, generatedFiles, compareOnlyFiles))
             .append(",\n");
+        if (movePrep != null && movePrep.preparations() != null && !movePrep.preparations().isEmpty()) {
+            json.append("  \"mergePrep\": ").append(movePrepJson(movePrep)).append(",\n");
+        }
         json.append("  \"files\": ").append(filesJson(reports, generatedPaths, compareOnlyPaths)).append('\n');
         json.append("}\n");
+        return json.toString();
+    }
+
+    /**
+     * The preparation manifest as the report's {@code mergePrep} key: the refs the run read and
+     * one row per map entry. {@code preparedDest} is deliberately NOT carried: it is the whole
+     * prepared file's text and the report would double it - the apply pass reads the manifest
+     * itself, and the page needs the patch and the facts, not the payload.
+     */
+    private static String movePrepJson(MovePreparer.Manifest manifest) {
+        StringBuilder json = new StringBuilder();
+        json.append("{\n");
+        json.append("    \"baseRef\": ").append(quote(manifest.baseRef())).append(',').append('\n');
+        json.append("    \"oursRef\": ").append(quote(manifest.oursRef())).append(',').append('\n');
+        json.append("    \"theirsRef\": ").append(quote(manifest.theirsRef())).append(',').append('\n');
+        // The two files the map touches per side (ours at each destination, theirs at each old
+        // home): the moves view's panes show the selected member undimmed inside the whole file,
+        // so the member is read in its context. One copy per path per side however many moved.
+        json.append("    \"oursSources\": ").append(sourceMapJson(manifest.oursSources()))
+            .append(",\n");
+        json.append("    \"theirsSources\": ").append(sourceMapJson(manifest.theirsSources()))
+            .append(",\n");
+        json.append("    \"preparations\": [\n");
+        List<MovePreparation> preparations = manifest.preparations();
+        for (int index = 0; index < preparations.size(); index++) {
+            MovePreparation preparation = preparations.get(index);
+            json.append("      {\"kind\": ").append(quote(preparation.kind()))
+                .append(", \"name\": ").append(quote(preparation.name()))
+                .append(", \"from\": ").append(quote(preparation.from()))
+                .append(", \"to\": ").append(quote(preparation.to()))
+                .append(", \"status\": ").append(quote(preparation.status().name()))
+                .append(", \"reason\": ").append(quote(preparation.reason()))
+                .append(", \"theirChangeRanges\": ").append(preparation.theirChangeRanges())
+                .append(", \"destDiffersFromBase\": ").append(preparation.destDiffersFromBase())
+                .append(", \"patch\": ").append(quote(preparation.patch()))
+                // The prepared member text rides too: the moves view's middle pane is the member
+                // with the other side's change applied, and a reviewer reads it in context.
+                .append(", \"preparedDest\": ").append(quote(preparation.preparedDest()))
+                // The member's window in each file it is read in, for the panes to dim everything
+                // outside it. Null when the entry was never placed, or the other side does not
+                // carry the old home.
+                .append(", \"destLine\": ").append((Object) preparation.destLine())
+                .append(", \"destLines\": ").append((Object) preparation.destLines())
+                .append(", \"srcLine\": ").append((Object) preparation.srcLine())
+                .append(", \"srcLines\": ").append((Object) preparation.srcLines())
+                // The base's own copy of the member: the page's diffs read the other side's
+                // change against it inside the member, not against a whole file.
+                .append(", \"baseMember\": ").append(quote(preparation.baseMember()))
+                // The signature the map declared, and the candidates an ambiguous name matched with
+                // each side's copy of that declaration: the incoming change stays readable per
+                // candidate even when the entry resolves to no single member.
+                .append(", \"signature\": ").append(quote(preparation.signature()))
+                .append(", \"candidates\": ").append(candidateJson(preparation.candidates()))
+                // The commits on their side that changed it, newest first: a change arrived in
+                // steps reads as steps, and an empty list is itself the answer to "did they change it?".
+                .append(", \"theirsHistory\": ").append(historyJson(preparation.theirsHistory()))
+                .append('}');
+            if (index < preparations.size() - 1) {
+                json.append(',');
+            }
+            json.append('\n');
+        }
+        json.append("    ]\n");
+        json.append("  }");
+        return json.toString();
+    }
+
+    /** The candidates list as a JSON array, or null when the entry resolved to one member. */
+    private static String candidateJson(List<MovePreparation.Candidate> candidates) {
+        if (candidates == null) {
+            return "null";
+        }
+        StringBuilder json = new StringBuilder("[");
+        for (int index = 0; index < candidates.size(); index++) {
+            MovePreparation.Candidate candidate = candidates.get(index);
+            if (index > 0) {
+                json.append(", ");
+            }
+            json.append("{\"display\": ").append(quote(candidate.display()))
+                .append(", \"baseMember\": ").append(quote(candidate.baseMember()))
+                .append(", \"theirsMember\": ").append(quote(candidate.theirsMember()))
+                .append(", \"theirChangeRanges\": ").append(candidate.theirChangeRanges())
+                // Our side's copy at the destination and what the move did to it: the move's
+                // product per candidate, and the place a ported change would land.
+                .append(", \"destMember\": ").append(quote(candidate.destMember()))
+                .append(", \"destChangeRanges\": ").append(candidate.destChangeRanges())
+                .append(", \"destLine\": ").append((Object) candidate.destLine())
+                .append(", \"destLines\": ").append((Object) candidate.destLines())
+                .append('}');
+        }
+        return json.append(']').toString();
+    }
+
+    /** The commit history as JSON: the record serializer writes the same shape the manifest does. */
+    private static final ObjectMapper HISTORY_MAPPER = new ObjectMapper();
+
+    private static String historyJson(List<MovePreparation.TheirsCommit> history) {
+        try {
+            return HISTORY_MAPPER.writeValueAsString(history == null ? List.of() : history);
+        } catch (JsonProcessingException e) {
+            // The history is evidence riding the report: a serialization failure says nothing,
+            // and the entry's own facts stand.
+            return "[]";
+        }
+    }
+
+    /** One side's whole-file sources as a JSON object: path to text, compact enough to embed. */
+    private static String sourceMapJson(Map<String, String> sources) {
+        StringBuilder json = new StringBuilder();
+        json.append("{");
+        int index = 0;
+        for (Map.Entry<String, String> source : sources.entrySet()) {
+            if (index > 0) {
+                json.append(", ");
+            }
+            json.append(quote(source.getKey())).append(": ").append(quote(source.getValue()));
+            index++;
+        }
+        json.append("}");
         return json.toString();
     }
 
@@ -378,6 +528,51 @@ public final class MergeReportWriter {
                     }
                     json.append(']');
                 }
+            }
+            MovePreparation preparation = conflict.getMovePreparation();
+            if (preparation != null) {
+                // What moved, beside the answer: the kickoff stamped the preparation run's facts
+                // onto the block they explain (the move map's from/to, the status, the other side's
+                // change, and the patch to apply at the destination). The page renders them on the
+                // conflict's card - a reviewer accepting the prepared removal reads the move in the
+                // same view - and the patch travels so the destination edit needs no manifest
+                // open. Absent when no preparation explains this block, which is the honest state.
+                json.append(", \"movePreparation\": {\"kind\": ").append(quote(preparation.kind()))
+                    .append(", \"name\": ").append(quote(preparation.name()))
+                    .append(", \"from\": ").append(quote(preparation.from()))
+                    .append(", \"to\": ").append(quote(preparation.to()))
+                    .append(", \"status\": ").append(quote(preparation.status().name()))
+                    .append(", \"reason\": ").append(quote(preparation.reason()))
+                    .append(", \"theirChangeRanges\": ").append(preparation.theirChangeRanges())
+                    .append(", \"destDiffersFromBase\": ").append(preparation.destDiffersFromBase())
+                    .append(", \"hasDestinationEdit\": ").append(preparation.hasDestinationEdit())
+                    .append(", \"patch\": ").append(quote(preparation.patch()))
+                    .append('}');
+            }
+            MoveBlockSummary summary = conflict.getMoveBlockSummary();
+            if (summary != null) {
+                // The block-level tally beside the single entry: the page's actionable card reads
+                // the move's scope and the changes preparation left behind off it, so the card
+                // never names one entry as if it were the whole move.
+                json.append(", \"moveBlockSummary\": {\"from\": ").append(quote(summary.from()))
+                    .append(", \"to\": ").append(quote(summary.to()))
+                    .append(", \"declared\": ").append(summary.declared())
+                    .append(", \"prepared\": ").append(summary.prepared())
+                    .append(", \"withPatch\": ").append(summary.withPatch())
+                    .append(", \"unprepared\": [");
+                List<MoveBlockSummary.Unprepared> unprepared = summary.unprepared();
+                for (int unpreparedIndex = 0; unpreparedIndex < unprepared.size(); unpreparedIndex++) {
+                    MoveBlockSummary.Unprepared entry = unprepared.get(unpreparedIndex);
+                    json.append("{\"name\": ").append(quote(entry.name()))
+                        .append(", \"status\": ").append(quote(entry.status()))
+                        .append(", \"reason\": ").append(quote(entry.reason()))
+                        .append(", \"theirChangeRanges\": ").append(entry.theirChangeRanges())
+                        .append('}');
+                    if (unpreparedIndex < unprepared.size() - 1) {
+                        json.append(", ");
+                    }
+                }
+                json.append("]}");
             }
             json.append('}');
             if (index < conflicts.size() - 1) {

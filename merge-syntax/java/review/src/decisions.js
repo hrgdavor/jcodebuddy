@@ -152,8 +152,13 @@ function effectsFor(resolution, choice) {
  * <p>The field is <em>additive</em> and the schema version is unchanged: a document written before this existed
  * has no {@code repoPath} and still means "the directory you run the recorder from", which is exactly how those
  * files were used.</p>
+ *
+ * <p>{@code moveDecisions} is the moves view's export, additive the same way: one entry per moved
+ * member with the reviewer's assurance record and destination decision (moves.js builds the
+ * payload). Empty or absent means no moves were decided, which is what a document predating the
+ * moves view means too.</p>
  */
-export function buildDecisions({ branchName, accepted, rejected, repoPath }) {
+export function buildDecisions({ branchName, accepted, rejected, repoPath, moveDecisions }) {
   return {
     schemaVersion: SCHEMA_VERSION,
     branchName: branchName || '',
@@ -164,6 +169,10 @@ export function buildDecisions({ branchName, accepted, rejected, repoPath }) {
     rejected: (rejected ?? []).map(({ filePath, resolution, conflict }) =>
       rejectionFor(filePath, resolution, conflict),
     ),
+    // The moves decisions, additive like repoPath and leaving the schema version alone: a
+    // document written before the moves view existed has no key and still means "no moves were
+    // decided". Empty stays absent - an empty list would claim a triage pass that made no choice.
+    ...(moveDecisions?.length ? { moveDecisions } : {}),
   }
 }
 

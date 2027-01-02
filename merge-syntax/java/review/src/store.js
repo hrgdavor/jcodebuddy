@@ -43,6 +43,20 @@ export const $accepted = signal([])
 export const $rejected = signal([])
 
 /**
+ * The moves decisions the reviewer makes on the moves view: a plain map from `moveKey(entry)` to
+ * the fields they touched (`confirmed`, `destination`). Untouched entries are ABSENT from the map
+ * - moves.js's `effectiveDecision` falls back to the per-entry defaults, so the export records
+ * the page's belief without fabricating clicks that never happened, and "reset to defaults" is
+ * clearing this signal.
+ */
+export const $moveDecisions = signal({})
+
+/** Write one field of one entry's move decision. A signal publishes on a new reference, so the map is copied. */
+export const setMoveDecision = (key, field, value) => {
+  $moveDecisions({ ...$moveDecisions(), [key]: { ...($moveDecisions()[key] ?? {}), [field]: value } })
+}
+
+/**
  * The per-card UI state a reviewer builds while the page is open: the code in each editor, the
  * fix-path choice, a refusal's reason, a side's collapse, the line viewer's cursor, the block
  * confirm box.

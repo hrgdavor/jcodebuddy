@@ -1,0 +1,16 @@
+{
+  "id": "refactored-condition-addition-raw-term-jsharp",
+  "title": "Variant: the added clause names atoms the refactor left unnamed, so the fold carries the term itself",
+  "variantLabel": "raw-term fold",
+  "expectedKind": "SUGGESTION",
+  "expectedStrategy": "REFACTORED_CONDITION_ADDITION",
+  "testName": "REFACTORED_CONDITION_ADDITION raw-term variant: jsharp",
+  "expectedText": "class RetryGate {\n\n    boolean retryDue(CallRecord record) {\n        DateTime previousAttempt = record.getPreviousAttempt();\n        DateTime callbackDue = record.getCallbackDue();\n        DateTime state = stateOf(record);\n        boolean blockedAndCallback = state == State.BLOCKED && callbackDue != null;\n        boolean retryWindowPassed = previousAttempt != null\n                && previousAttempt.plusMinutes(retryDelay).isAfter(now) && record.getPriority() >= urgentThreshold;\n        boolean callbackWindowPassed = callbackDue != null && callbackDue.isAfter(now);\n        if (state != State.OPEN) {\n            return false;\n        } else if (isBlocked(record)) {\n            return false;\n        } else if (retryWindowPassed || callbackWindowPassed) {\n            return false;\n        }\n        return true;\n    }\n}\n",
+  "checks": {
+    "parseResult": true,
+    "parseInputs": true
+  },
+  "contains": [
+    "&& record.getPriority() >= urgentThreshold;"
+  ]
+}

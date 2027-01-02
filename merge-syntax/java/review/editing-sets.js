@@ -16,6 +16,7 @@
  *    port, so the sets work on any `--jsxed-port`. The summary and detail sets also carry
  *    `previewQuery`, so switching to one opens the preview on that view (`view=summary`,
  *    `view=detail`) through the page's own routing; the shell set opens on the app's default.
+ *    The moves set opens on `view=moves`.
  *    The user-mode set does the same on the init view (`view=init`) and carries the launcher's
  *    URL prefill (`folder`, `classpathFile` — read by `launcherPrefill`), so one switch points
  *    the empty launcher at the repository mid-merge and leaves only Start analysis to press.
@@ -31,7 +32,13 @@
  * `src/store.js`; the per-area helper modules still carry the logic. So `src/index.jsx` and
  * `src/store.js` are owned by every set (alt-clicking the shell or the shared state resolves in
  * any set), each area's component files go to its own set, and the area-specific modules are what
- * each set focuses on.
+ * each set focuses on. The moves view's area is `review-moves`: the moves view itself and the
+ * diff components (`DiffPane.jsx`, `DiffGallery.jsx`) plus the modules they read (`moves.js`,
+ * `movesPanes.js`, `diffControls.js`, `layoutControls.js`). The detail set also owns
+ * `DiffPane.jsx` and `diffControls.js`, because the detail view's hunks render through the same
+ * diff component: an element alt-clicked on a hunk row resolves to the file that rendered it. A
+ * file no set owns is invisible in every set's tree and tab list and filtered out of the DOM
+ * index - how a whole view once became uneditable in jsxed.
  *
  * Ownership globs are jsxed's small dialect (jsxed `src/editing-sets/glob.js`): `*` matches within
  * one path segment, `**` matches across segments, and a plain path matches that file exactly. Paths
@@ -57,9 +64,10 @@ export const editingSets = [
       'src/agent.js',
       'src/save.js',
       'src/components/Launcher.jsx',
+      'src/components/MergePrep.jsx',
       'index.html',
     ],
-    components: ['App', 'Launcher'],
+    components: ['App', 'Launcher', 'MergePrep'],
     mode: 'live',
   },
   {
@@ -68,7 +76,7 @@ export const editingSets = [
     description:
       'The served page\'s init view: the empty Launcher waiting for a folder. The URL prefill '
       + '(?folder=…, ?classpathFile=…) points it at a repository mid-merge — currently '
-      + 'D:/wrk/_DEV/nexios-server — so only Start analysis is left to press.',
+      + 'D:/wrk/_DEV/example-repo — so only Start analysis is left to press.',
     entry: 'src/index.jsx',
     owns: [
       'src/index.jsx',
@@ -82,7 +90,7 @@ export const editingSets = [
     components: ['App', 'Launcher'],
     mode: 'live',
     previewQuery:
-      'view=init&folder=D:/wrk/_DEV/nexios-server&classpathFile=D:/wrk/_DEV/nexios-server/classpath-lock.txt',
+      'view=init&folder=D:/wrk/_DEV/example-repo&classpathFile=D:/wrk/_DEV/example-repo/classpath-lock.txt',
   },
   {
     id: 'review-summary',
@@ -138,9 +146,37 @@ export const editingSets = [
       'src/components/CardActions.jsx',
       'src/components/AgentActions.jsx',
       'src/components/classHints.js',
+      'src/components/DiffPane.jsx',
+      'src/diffControls.js',
     ],
     components: ['FileShell', 'DetailBar'],
     mode: 'live',
     previewQuery: 'view=detail',
+  },
+  {
+    id: 'review-moves',
+    label: 'Moves view',
+    description:
+      'The moves view: the move list, the candidate and member panes, the placed change, the history '
+      + 'commits, the diff components the panes and the detail view\'s hunks render through, and the '
+      + 'reading inventory the diff controls ask.',
+    entry: 'src/index.jsx',
+    owns: [
+      'src/index.jsx',
+      'src/store.js',
+      'src/components/MovesView.jsx',
+      'src/components/MovesEditorSet.jsx',
+      'src/components/DiffPane.jsx',
+      'src/components/DiffGallery.jsx',
+      'src/moves.js',
+      'src/movesPanes.js',
+      'src/diffControls.js',
+      'src/layoutControls.js',
+      'src/codeEditor.js',
+      'index.html',
+    ],
+    components: ['MovesView', 'DiffPane', 'DiffGallery'],
+    mode: 'live',
+    previewQuery: 'view=moves',
   },
 ]

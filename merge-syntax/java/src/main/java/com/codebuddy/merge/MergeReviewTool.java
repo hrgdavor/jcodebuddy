@@ -351,7 +351,20 @@ public final class MergeReviewTool {
         if (reportOut.getParent() != null) {
             Files.createDirectories(reportOut.getParent());
         }
-        MergeReportWriter.write(reportOut, reports, summary, generatedPaths, compareOnlyPaths);
+        // The moves view reads the preparation manifest THROUGH the report: best-effort, because
+        // a repository where no preparation run happened is the honest absence (the key is left
+        // out) rather than a failure of this analysis. An unreadable manifest is named, not fatal.
+        MovePreparer.Manifest movePrep = null;
+        try {
+            MovePreparer.Manifest loaded = MovePreparer.loadManifest(root);
+            if (loaded.preparations() != null && !loaded.preparations().isEmpty()) {
+                movePrep = loaded;
+            }
+        } catch (IOException e) {
+            System.err.println("merge-prep manifest unreadable, the report will carry no move data: "
+                + e.getMessage());
+        }
+        MergeReportWriter.write(reportOut, reports, summary, generatedPaths, compareOnlyPaths, movePrep);
         int exitCode = summary.exitCode();
         if (exitCode == 0 && !skipped.isEmpty()) {
             // A guard violation (2) remains the more specific tooling failure. Otherwise a
